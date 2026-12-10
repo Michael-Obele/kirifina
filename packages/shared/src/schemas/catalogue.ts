@@ -67,5 +67,7 @@ export const ArtManifestRowSchema = v.strictObject({
   attribution: NonEmptyStringSchema,
   frameCount: v.pipe(v.number(), v.integer(), v.minValue(1)),
   bytes: v.pipe(v.number(), v.integer(), v.minValue(0)),
+  /** CC BY-SA change indication recorded per shipped file. */
+  change: NonEmptyStringSchema,
 });
 export type ArtManifestRow = v.InferOutput<typeof ArtManifestRowSchema>;

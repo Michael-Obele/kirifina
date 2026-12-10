@@ -6,6 +6,7 @@
       "name": "inyo",
       "devDependencies": {
         "@tauri-apps/cli": "^2.13.0",
+        "valibot": "^1.6.0",
       },
     },
     "apps/server": {

@@ -1,0 +1,5338 @@
+[
+  {
+    "id": "exercise-bench-press",
+    "slug": "bench-press",
+    "name": "Bench Press",
+    "aliases": [],
+    "primaryMuscles": [
+      "chest"
+    ],
+    "secondaryMuscles": [
+      "triceps",
+      "shoulders"
+    ],
+    "equipment": "barbell",
+    "artId": "bench-press",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-incline-bench-press",
+    "slug": "incline-bench-press",
+    "name": "Incline Bench Press",
+    "aliases": [],
+    "primaryMuscles": [
+      "chest"
+    ],
+    "secondaryMuscles": [
+      "shoulders",
+      "triceps"
+    ],
+    "equipment": "barbell",
+    "artId": "incline-bench-press",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-incline-dumbbell-press",
+    "slug": "incline-dumbbell-press",
+    "name": "Incline Dumbbell Press",
+    "aliases": [],
+    "primaryMuscles": [
+      "chest"
+    ],
+    "secondaryMuscles": [
+      "shoulders",
+      "triceps"
+    ],
+    "equipment": "dumbbell",
+    "artId": "incline-dumbbell-press",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-dumbbell-bench-press",
+    "slug": "dumbbell-bench-press",
+    "name": "Dumbbell Bench Press",
+    "aliases": [],
+    "primaryMuscles": [
+      "chest"
+    ],
+    "secondaryMuscles": [
+      "triceps",
+      "shoulders"
+    ],
+    "equipment": "dumbbell",
+    "artId": "dumbbell-bench-press",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-decline-bench-press",
+    "slug": "decline-bench-press",
+    "name": "Decline Bench Press",
+    "aliases": [],
+    "primaryMuscles": [
+      "chest"
+    ],
+    "secondaryMuscles": [
+      "triceps",
+      "shoulders"
+    ],
+    "equipment": "barbell",
+    "artId": "decline-bench-press",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-machine-chest-press",
+    "slug": "machine-chest-press",
+    "name": "Machine Chest Press",
+    "aliases": [],
+    "primaryMuscles": [
+      "chest"
+    ],
+    "secondaryMuscles": [
+      "triceps",
+      "shoulders"
+    ],
+    "equipment": "machine",
+    "artId": "machine-chest-press",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-pec-deck",
+    "slug": "pec-deck",
+    "name": "Pec Deck",
+    "aliases": [],
+    "primaryMuscles": [
+      "chest"
+    ],
+    "secondaryMuscles": [
+      "shoulders"
+    ],
+    "equipment": "machine",
+    "artId": "pec-deck",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-cable-fly",
+    "slug": "cable-fly",
+    "name": "Cable Fly",
+    "aliases": [],
+    "primaryMuscles": [
+      "chest"
+    ],
+    "secondaryMuscles": [
+      "shoulders"
+    ],
+    "equipment": "cable",
+    "artId": "cable-fly",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-push-up",
+    "slug": "push-up",
+    "name": "Push-up",
+    "aliases": [],
+    "primaryMuscles": [
+      "chest"
+    ],
+    "secondaryMuscles": [
+      "triceps",
+      "core"
+    ],
+    "equipment": "bodyweight",
+    "artId": "push-up",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-weighted-push-up",
+    "slug": "weighted-push-up",
+    "name": "Weighted Push-up",
+    "aliases": [],
+    "primaryMuscles": [
+      "chest"
+    ],
+    "secondaryMuscles": [
+      "triceps",
+      "core"
+    ],
+    "equipment": "bodyweight",
+    "artId": "weighted-push-up",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-overhead-press",
+    "slug": "overhead-press",
+    "name": "Overhead Press",
+    "aliases": [],
+    "primaryMuscles": [
+      "shoulders"
+    ],
+    "secondaryMuscles": [
+      "triceps"
+    ],
+    "equipment": "barbell",
+    "artId": "overhead-press",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-seated-dumbbell-press",
+    "slug": "seated-dumbbell-press",
+    "name": "Dumbbell Seated Shoulder Press",
+    "aliases": [],
+    "primaryMuscles": [
+      "shoulders"
+    ],
+    "secondaryMuscles": [
+      "triceps"
+    ],
+    "equipment": "dumbbell",
+    "artId": "seated-dumbbell-press",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-arnold-press",
+    "slug": "arnold-press",
+    "name": "Arnold Press",
+    "aliases": [],
+    "primaryMuscles": [
+      "shoulders"
+    ],
+    "secondaryMuscles": [
+      "triceps"
+    ],
+    "equipment": "dumbbell",
+    "artId": "arnold-press",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-lateral-raise",
+    "slug": "lateral-raise",
+    "name": "Lateral Raise",
+    "aliases": [],
+    "primaryMuscles": [
+      "shoulders"
+    ],
+    "secondaryMuscles": [
+      "back"
+    ],
+    "equipment": "dumbbell",
+    "artId": "lateral-raise",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-cable-lateral-raise",
+    "slug": "cable-lateral-raise",
+    "name": "Cable Lateral Raise",
+    "aliases": [],
+    "primaryMuscles": [
+      "shoulders"
+    ],
+    "secondaryMuscles": [
+      "back"
+    ],
+    "equipment": "cable",
+    "artId": "cable-lateral-raise",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-front-raise",
+    "slug": "front-raise",
+    "name": "Front Raise",
+    "aliases": [],
+    "primaryMuscles": [
+      "shoulders"
+    ],
+    "secondaryMuscles": [
+      "chest"
+    ],
+    "equipment": "dumbbell",
+    "artId": "front-raise",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-rear-delt-fly",
+    "slug": "rear-delt-fly",
+    "name": "Rear Delt Fly",
+    "aliases": [],
+    "primaryMuscles": [
+      "shoulders"
+    ],
+    "secondaryMuscles": [
+      "back"
+    ],
+    "equipment": "dumbbell",
+    "artId": "rear-delt-fly",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-reverse-pec-deck",
+    "slug": "reverse-pec-deck",
+    "name": "Reverse Pec Deck",
+    "aliases": [],
+    "primaryMuscles": [
+      "shoulders"
+    ],
+    "secondaryMuscles": [
+      "back"
+    ],
+    "equipment": "machine",
+    "artId": "reverse-pec-deck",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-face-pull",
+    "slug": "face-pull",
+    "name": "Face Pull",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "shoulders"
+    ],
+    "equipment": "cable",
+    "artId": "face-pull",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-upright-row",
+    "slug": "upright-row",
+    "name": "Upright Row",
+    "aliases": [],
+    "primaryMuscles": [
+      "shoulders"
+    ],
+    "secondaryMuscles": [
+      "back",
+      "biceps"
+    ],
+    "equipment": "barbell",
+    "artId": "upright-row",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-deadlift",
+    "slug": "deadlift",
+    "name": "Deadlift",
+    "aliases": [],
+    "primaryMuscles": [
+      "hamstrings"
+    ],
+    "secondaryMuscles": [
+      "back",
+      "forearms"
+    ],
+    "equipment": "barbell",
+    "artId": "deadlift",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-romanian-deadlift",
+    "slug": "romanian-deadlift",
+    "name": "Romanian Deadlift",
+    "aliases": [],
+    "primaryMuscles": [
+      "hamstrings"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "back"
+    ],
+    "equipment": "barbell",
+    "artId": "romanian-deadlift",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-barbell-row",
+    "slug": "barbell-row",
+    "name": "Barbell Row",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "biceps",
+      "shoulders"
+    ],
+    "equipment": "barbell",
+    "artId": "barbell-row",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-t-bar-row",
+    "slug": "t-bar-row",
+    "name": "T-Bar Row",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "biceps",
+      "shoulders"
+    ],
+    "equipment": "machine",
+    "artId": "t-bar-row",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-dumbbell-bent-over-row",
+    "slug": "dumbbell-bent-over-row",
+    "name": "Dumbbell Bent Over Row",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "biceps",
+      "shoulders"
+    ],
+    "equipment": "dumbbell",
+    "artId": "dumbbell-bent-over-row",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-one-arm-dumbbell-row",
+    "slug": "one-arm-dumbbell-row",
+    "name": "One-Arm Dumbbell Row",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "biceps"
+    ],
+    "equipment": "dumbbell",
+    "artId": "one-arm-dumbbell-row",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-chest-supported-row",
+    "slug": "chest-supported-row",
+    "name": "Chest Supported Row",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "biceps",
+      "shoulders"
+    ],
+    "equipment": "machine",
+    "artId": "chest-supported-row",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-seated-row",
+    "slug": "seated-row",
+    "name": "Seated Cable Row",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "biceps",
+      "shoulders"
+    ],
+    "equipment": "cable",
+    "artId": "seated-row",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-machine-row",
+    "slug": "machine-row",
+    "name": "Machine Row",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "biceps"
+    ],
+    "equipment": "machine",
+    "artId": "machine-row",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-lat-pulldown",
+    "slug": "lat-pulldown",
+    "name": "Lat Pulldown",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "biceps"
+    ],
+    "equipment": "cable",
+    "artId": "lat-pulldown",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-close-grip-lat-pulldown",
+    "slug": "close-grip-lat-pulldown",
+    "name": "Close-Grip Lat Pulldown",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "biceps"
+    ],
+    "equipment": "cable",
+    "artId": "close-grip-lat-pulldown",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-straight-arm-pulldown",
+    "slug": "straight-arm-pulldown",
+    "name": "Straight-Arm Pulldown",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "core"
+    ],
+    "equipment": "cable",
+    "artId": "straight-arm-pulldown",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-pull-up",
+    "slug": "pull-up",
+    "name": "Pull-up",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "biceps",
+      "core"
+    ],
+    "equipment": "bodyweight",
+    "artId": "pull-up",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-assisted-pull-up",
+    "slug": "assisted-pull-up",
+    "name": "Assisted Pull-up",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "biceps"
+    ],
+    "equipment": "machine",
+    "artId": "assisted-pull-up",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-weighted-pull-up",
+    "slug": "weighted-pull-up",
+    "name": "Weighted Pull-up",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "biceps"
+    ],
+    "equipment": "bodyweight",
+    "artId": "weighted-pull-up",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-chin-up",
+    "slug": "chin-up",
+    "name": "Chin-up",
+    "aliases": [],
+    "primaryMuscles": [
+      "biceps"
+    ],
+    "secondaryMuscles": [
+      "back"
+    ],
+    "equipment": "bodyweight",
+    "artId": "chin-up",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-shrug",
+    "slug": "shrug",
+    "name": "Barbell Shrug",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "forearms"
+    ],
+    "equipment": "barbell",
+    "artId": "shrug",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-squat",
+    "slug": "squat",
+    "name": "Squat",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "core"
+    ],
+    "equipment": "barbell",
+    "artId": "squat",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-front-squat",
+    "slug": "front-squat",
+    "name": "Front Squat",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "core",
+      "glutes"
+    ],
+    "equipment": "barbell",
+    "artId": "front-squat",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-hack-squat",
+    "slug": "hack-squat",
+    "name": "Hack Squat",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "glutes"
+    ],
+    "equipment": "machine",
+    "artId": "hack-squat",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-leg-press",
+    "slug": "leg-press",
+    "name": "Leg Press",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "hamstrings"
+    ],
+    "equipment": "machine",
+    "artId": "leg-press",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-bulgarian-split-squat",
+    "slug": "bulgarian-split-squat",
+    "name": "Bulgarian Split Squat",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "core"
+    ],
+    "equipment": "dumbbell",
+    "artId": "bulgarian-split-squat",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-walking-lunge",
+    "slug": "walking-lunge",
+    "name": "Walking Lunge",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "hamstrings"
+    ],
+    "equipment": "dumbbell",
+    "artId": "walking-lunge",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-step-up",
+    "slug": "step-up",
+    "name": "Step-Up",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "glutes"
+    ],
+    "equipment": "dumbbell",
+    "artId": "step-up",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-leg-extension",
+    "slug": "leg-extension",
+    "name": "Leg Extension",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [],
+    "equipment": "machine",
+    "artId": "leg-extension",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-leg-curl",
+    "slug": "leg-curl",
+    "name": "Leg Curl",
+    "aliases": [],
+    "primaryMuscles": [
+      "hamstrings"
+    ],
+    "secondaryMuscles": [
+      "calves"
+    ],
+    "equipment": "machine",
+    "artId": "leg-curl",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-seated-leg-curl",
+    "slug": "seated-leg-curl",
+    "name": "Seated Leg Curl",
+    "aliases": [],
+    "primaryMuscles": [
+      "hamstrings"
+    ],
+    "secondaryMuscles": [
+      "calves"
+    ],
+    "equipment": "machine",
+    "artId": "seated-leg-curl",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-hip-thrust",
+    "slug": "hip-thrust",
+    "name": "Hip Thrust",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "hamstrings"
+    ],
+    "equipment": "barbell",
+    "artId": "hip-thrust",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-glute-bridge",
+    "slug": "glute-bridge",
+    "name": "Glute Bridge",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "hamstrings"
+    ],
+    "equipment": "bodyweight",
+    "artId": "glute-bridge",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-good-morning",
+    "slug": "good-morning",
+    "name": "Good Morning",
+    "aliases": [],
+    "primaryMuscles": [
+      "hamstrings"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "back"
+    ],
+    "equipment": "barbell",
+    "artId": "good-morning",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-standing-calf-raise",
+    "slug": "standing-calf-raise",
+    "name": "Standing Calf Raise",
+    "aliases": [],
+    "primaryMuscles": [
+      "calves"
+    ],
+    "secondaryMuscles": [],
+    "equipment": "machine",
+    "artId": "standing-calf-raise",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-seated-calf-raise",
+    "slug": "seated-calf-raise",
+    "name": "Seated Calf Raise",
+    "aliases": [],
+    "primaryMuscles": [
+      "calves"
+    ],
+    "secondaryMuscles": [],
+    "equipment": "machine",
+    "artId": "seated-calf-raise",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-bicep-curl",
+    "slug": "bicep-curl",
+    "name": "Bicep Curl",
+    "aliases": [],
+    "primaryMuscles": [
+      "biceps"
+    ],
+    "secondaryMuscles": [
+      "forearms"
+    ],
+    "equipment": "dumbbell",
+    "artId": "bicep-curl",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-hammer-curl",
+    "slug": "hammer-curl",
+    "name": "Hammer Curl",
+    "aliases": [],
+    "primaryMuscles": [
+      "biceps"
+    ],
+    "secondaryMuscles": [
+      "forearms"
+    ],
+    "equipment": "dumbbell",
+    "artId": "hammer-curl",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-preacher-curl",
+    "slug": "preacher-curl",
+    "name": "Preacher Curl",
+    "aliases": [],
+    "primaryMuscles": [
+      "biceps"
+    ],
+    "secondaryMuscles": [
+      "forearms"
+    ],
+    "equipment": "machine",
+    "artId": "preacher-curl",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-cable-curl",
+    "slug": "cable-curl",
+    "name": "Cable Curl",
+    "aliases": [],
+    "primaryMuscles": [
+      "biceps"
+    ],
+    "secondaryMuscles": [
+      "forearms"
+    ],
+    "equipment": "cable",
+    "artId": "cable-curl",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-reverse-curl",
+    "slug": "reverse-curl",
+    "name": "Reverse Curl",
+    "aliases": [],
+    "primaryMuscles": [
+      "forearms"
+    ],
+    "secondaryMuscles": [
+      "biceps"
+    ],
+    "equipment": "barbell",
+    "artId": "reverse-curl",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-wrist-curl",
+    "slug": "wrist-curl",
+    "name": "Wrist Curl",
+    "aliases": [],
+    "primaryMuscles": [
+      "forearms"
+    ],
+    "secondaryMuscles": [],
+    "equipment": "barbell",
+    "artId": "wrist-curl",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-tricep-pushdown",
+    "slug": "tricep-pushdown",
+    "name": "Tricep Pushdown",
+    "aliases": [],
+    "primaryMuscles": [
+      "triceps"
+    ],
+    "secondaryMuscles": [
+      "shoulders"
+    ],
+    "equipment": "cable",
+    "artId": "tricep-pushdown",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-overhead-tricep-extension",
+    "slug": "overhead-tricep-extension",
+    "name": "Overhead Tricep Extension",
+    "aliases": [],
+    "primaryMuscles": [
+      "triceps"
+    ],
+    "secondaryMuscles": [
+      "shoulders"
+    ],
+    "equipment": "cable",
+    "artId": "overhead-tricep-extension",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-skull-crusher",
+    "slug": "skull-crusher",
+    "name": "Skull Crusher",
+    "aliases": [],
+    "primaryMuscles": [
+      "triceps"
+    ],
+    "secondaryMuscles": [
+      "shoulders"
+    ],
+    "equipment": "barbell",
+    "artId": "skull-crusher",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-close-grip-bench-press",
+    "slug": "close-grip-bench-press",
+    "name": "Close-Grip Bench Press",
+    "aliases": [],
+    "primaryMuscles": [
+      "triceps"
+    ],
+    "secondaryMuscles": [
+      "chest",
+      "shoulders"
+    ],
+    "equipment": "barbell",
+    "artId": "close-grip-bench-press",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-dip",
+    "slug": "dip",
+    "name": "Dip",
+    "aliases": [],
+    "primaryMuscles": [
+      "triceps"
+    ],
+    "secondaryMuscles": [
+      "chest",
+      "shoulders"
+    ],
+    "equipment": "bodyweight",
+    "artId": "dip",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-assisted-dip",
+    "slug": "assisted-dip",
+    "name": "Assisted Dip",
+    "aliases": [],
+    "primaryMuscles": [
+      "triceps"
+    ],
+    "secondaryMuscles": [
+      "chest"
+    ],
+    "equipment": "machine",
+    "artId": "assisted-dip",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-plank",
+    "slug": "plank",
+    "name": "Plank",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [
+      "shoulders"
+    ],
+    "equipment": "bodyweight",
+    "artId": "plank",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-side-plank",
+    "slug": "side-plank",
+    "name": "Side Plank",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [
+      "shoulders"
+    ],
+    "equipment": "bodyweight",
+    "artId": "side-plank",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-hanging-leg-raise",
+    "slug": "hanging-leg-raise",
+    "name": "Hanging Leg Raise",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [
+      "forearms"
+    ],
+    "equipment": "bodyweight",
+    "artId": "hanging-leg-raise",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-cable-crunch",
+    "slug": "cable-crunch",
+    "name": "Cable Crunch",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [],
+    "equipment": "cable",
+    "artId": "cable-crunch",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-ab-wheel",
+    "slug": "ab-wheel",
+    "name": "Ab Wheel Rollout",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [
+      "shoulders"
+    ],
+    "equipment": "bodyweight",
+    "artId": "ab-wheel",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-running",
+    "slug": "running",
+    "name": "Running",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "full-body"
+    ],
+    "equipment": "other",
+    "artId": "running",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-walking",
+    "slug": "walking",
+    "name": "Walking",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "full-body"
+    ],
+    "equipment": "other",
+    "artId": "walking",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-cycling",
+    "slug": "cycling",
+    "name": "Cycling",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "full-body"
+    ],
+    "equipment": "other",
+    "artId": "cycling",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-rowing",
+    "slug": "rowing",
+    "name": "Rowing",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "quadriceps",
+      "full-body"
+    ],
+    "equipment": "other",
+    "artId": "rowing",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-stair-climber",
+    "slug": "stair-climber",
+    "name": "Stair Climber",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "full-body"
+    ],
+    "equipment": "other",
+    "artId": "stair-climber",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-dumbbell-fly",
+    "slug": "dumbbell-fly",
+    "name": "Dumbbell Fly",
+    "aliases": [],
+    "primaryMuscles": [
+      "chest"
+    ],
+    "secondaryMuscles": [
+      "shoulders"
+    ],
+    "equipment": "dumbbell",
+    "artId": "dumbbell-fly",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-incline-cable-fly",
+    "slug": "incline-cable-fly",
+    "name": "Incline Cable Fly",
+    "aliases": [],
+    "primaryMuscles": [
+      "chest"
+    ],
+    "secondaryMuscles": [
+      "shoulders"
+    ],
+    "equipment": "cable",
+    "artId": "incline-cable-fly",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-decline-dumbbell-press",
+    "slug": "decline-dumbbell-press",
+    "name": "Decline Dumbbell Press",
+    "aliases": [],
+    "primaryMuscles": [
+      "chest"
+    ],
+    "secondaryMuscles": [
+      "triceps",
+      "shoulders"
+    ],
+    "equipment": "dumbbell",
+    "artId": "decline-dumbbell-press",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-smith-machine-bench-press",
+    "slug": "smith-machine-bench-press",
+    "name": "Smith Machine Bench Press",
+    "aliases": [],
+    "primaryMuscles": [
+      "chest"
+    ],
+    "secondaryMuscles": [
+      "triceps",
+      "shoulders"
+    ],
+    "equipment": "machine",
+    "artId": "smith-machine-bench-press",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-landmine-press",
+    "slug": "landmine-press",
+    "name": "Landmine Press",
+    "aliases": [],
+    "primaryMuscles": [
+      "shoulders"
+    ],
+    "secondaryMuscles": [
+      "chest",
+      "triceps"
+    ],
+    "equipment": "barbell",
+    "artId": "landmine-press",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-chest-dip",
+    "slug": "chest-dip",
+    "name": "Chest Dip",
+    "aliases": [],
+    "primaryMuscles": [
+      "chest"
+    ],
+    "secondaryMuscles": [
+      "triceps",
+      "shoulders"
+    ],
+    "equipment": "bodyweight",
+    "artId": "chest-dip",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-weighted-dip",
+    "slug": "weighted-dip",
+    "name": "Weighted Dip",
+    "aliases": [],
+    "primaryMuscles": [
+      "triceps"
+    ],
+    "secondaryMuscles": [
+      "chest",
+      "shoulders"
+    ],
+    "equipment": "bodyweight",
+    "artId": "weighted-dip",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-machine-shoulder-press",
+    "slug": "machine-shoulder-press",
+    "name": "Machine Shoulder Press",
+    "aliases": [],
+    "primaryMuscles": [
+      "shoulders"
+    ],
+    "secondaryMuscles": [
+      "triceps"
+    ],
+    "equipment": "machine",
+    "artId": "machine-shoulder-press",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-standing-dumbbell-press",
+    "slug": "standing-dumbbell-press",
+    "name": "Standing Dumbbell Press",
+    "aliases": [],
+    "primaryMuscles": [
+      "shoulders"
+    ],
+    "secondaryMuscles": [
+      "triceps",
+      "core"
+    ],
+    "equipment": "dumbbell",
+    "artId": "standing-dumbbell-press",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-push-press",
+    "slug": "push-press",
+    "name": "Push Press",
+    "aliases": [],
+    "primaryMuscles": [
+      "shoulders"
+    ],
+    "secondaryMuscles": [
+      "triceps",
+      "quadriceps"
+    ],
+    "equipment": "barbell",
+    "artId": "push-press",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-machine-lateral-raise",
+    "slug": "machine-lateral-raise",
+    "name": "Machine Lateral Raise",
+    "aliases": [],
+    "primaryMuscles": [
+      "shoulders"
+    ],
+    "secondaryMuscles": [
+      "back"
+    ],
+    "equipment": "machine",
+    "artId": "machine-lateral-raise",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-cable-front-raise",
+    "slug": "cable-front-raise",
+    "name": "Cable Front Raise",
+    "aliases": [],
+    "primaryMuscles": [
+      "shoulders"
+    ],
+    "secondaryMuscles": [
+      "chest"
+    ],
+    "equipment": "cable",
+    "artId": "cable-front-raise",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-plate-front-raise",
+    "slug": "plate-front-raise",
+    "name": "Plate Front Raise",
+    "aliases": [],
+    "primaryMuscles": [
+      "shoulders"
+    ],
+    "secondaryMuscles": [
+      "chest"
+    ],
+    "equipment": "other",
+    "artId": "plate-front-raise",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-bent-over-rear-delt-raise",
+    "slug": "bent-over-rear-delt-raise",
+    "name": "Bent-Over Rear Delt Raise",
+    "aliases": [],
+    "primaryMuscles": [
+      "shoulders"
+    ],
+    "secondaryMuscles": [
+      "back"
+    ],
+    "equipment": "dumbbell",
+    "artId": "bent-over-rear-delt-raise",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-cable-rear-delt-fly",
+    "slug": "cable-rear-delt-fly",
+    "name": "Cable Rear Delt Fly",
+    "aliases": [],
+    "primaryMuscles": [
+      "shoulders"
+    ],
+    "secondaryMuscles": [
+      "back"
+    ],
+    "equipment": "cable",
+    "artId": "cable-rear-delt-fly",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-pendlay-row",
+    "slug": "pendlay-row",
+    "name": "Pendlay Row",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "biceps",
+      "shoulders"
+    ],
+    "equipment": "barbell",
+    "artId": "pendlay-row",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-inverted-row",
+    "slug": "inverted-row",
+    "name": "Inverted Row",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "biceps",
+      "core"
+    ],
+    "equipment": "bodyweight",
+    "artId": "inverted-row",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-meadows-row",
+    "slug": "meadows-row",
+    "name": "Meadows Row",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "biceps",
+      "shoulders"
+    ],
+    "equipment": "barbell",
+    "artId": "meadows-row",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-single-arm-cable-row",
+    "slug": "single-arm-cable-row",
+    "name": "Single-Arm Cable Row",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "biceps",
+      "shoulders"
+    ],
+    "equipment": "cable",
+    "artId": "single-arm-cable-row",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-wide-grip-lat-pulldown",
+    "slug": "wide-grip-lat-pulldown",
+    "name": "Wide-Grip Lat Pulldown",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "biceps"
+    ],
+    "equipment": "cable",
+    "artId": "wide-grip-lat-pulldown",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-neutral-grip-pull-up",
+    "slug": "neutral-grip-pull-up",
+    "name": "Neutral-Grip Pull-up",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "biceps",
+      "core"
+    ],
+    "equipment": "bodyweight",
+    "artId": "neutral-grip-pull-up",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-assisted-chin-up",
+    "slug": "assisted-chin-up",
+    "name": "Assisted Chin-up",
+    "aliases": [],
+    "primaryMuscles": [
+      "biceps"
+    ],
+    "secondaryMuscles": [
+      "back"
+    ],
+    "equipment": "machine",
+    "artId": "assisted-chin-up",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-weighted-chin-up",
+    "slug": "weighted-chin-up",
+    "name": "Weighted Chin-up",
+    "aliases": [],
+    "primaryMuscles": [
+      "biceps"
+    ],
+    "secondaryMuscles": [
+      "back"
+    ],
+    "equipment": "bodyweight",
+    "artId": "weighted-chin-up",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-rack-pull",
+    "slug": "rack-pull",
+    "name": "Rack Pull",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "hamstrings"
+    ],
+    "equipment": "barbell",
+    "artId": "rack-pull",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-back-extension",
+    "slug": "back-extension",
+    "name": "Back Extension",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "hamstrings"
+    ],
+    "equipment": "bodyweight",
+    "artId": "back-extension",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-dumbbell-shrug",
+    "slug": "dumbbell-shrug",
+    "name": "Dumbbell Shrug",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "forearms"
+    ],
+    "equipment": "dumbbell",
+    "artId": "dumbbell-shrug",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-goblet-squat",
+    "slug": "goblet-squat",
+    "name": "Goblet Squat",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "core"
+    ],
+    "equipment": "dumbbell",
+    "artId": "goblet-squat",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-smith-machine-squat",
+    "slug": "smith-machine-squat",
+    "name": "Smith Machine Squat",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "core"
+    ],
+    "equipment": "machine",
+    "artId": "smith-machine-squat",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-belt-squat",
+    "slug": "belt-squat",
+    "name": "Belt Squat",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "glutes"
+    ],
+    "equipment": "machine",
+    "artId": "belt-squat",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-sumo-deadlift",
+    "slug": "sumo-deadlift",
+    "name": "Sumo Deadlift",
+    "aliases": [],
+    "primaryMuscles": [
+      "hamstrings"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "quadriceps"
+    ],
+    "equipment": "barbell",
+    "artId": "sumo-deadlift",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-trap-bar-deadlift",
+    "slug": "trap-bar-deadlift",
+    "name": "Trap Bar Deadlift",
+    "aliases": [],
+    "primaryMuscles": [
+      "hamstrings"
+    ],
+    "secondaryMuscles": [
+      "quadriceps",
+      "forearms"
+    ],
+    "equipment": "barbell",
+    "artId": "trap-bar-deadlift",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-lying-leg-curl",
+    "slug": "lying-leg-curl",
+    "name": "Lying Leg Curl",
+    "aliases": [],
+    "primaryMuscles": [
+      "hamstrings"
+    ],
+    "secondaryMuscles": [
+      "calves"
+    ],
+    "equipment": "machine",
+    "artId": "lying-leg-curl",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-nordic-hamstring-curl",
+    "slug": "nordic-hamstring-curl",
+    "name": "Nordic Hamstring Curl",
+    "aliases": [],
+    "primaryMuscles": [
+      "hamstrings"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "calves"
+    ],
+    "equipment": "bodyweight",
+    "artId": "nordic-hamstring-curl",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-single-leg-romanian-deadlift",
+    "slug": "single-leg-romanian-deadlift",
+    "name": "Single-Leg Romanian Deadlift",
+    "aliases": [],
+    "primaryMuscles": [
+      "hamstrings"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "core"
+    ],
+    "equipment": "dumbbell",
+    "artId": "single-leg-romanian-deadlift",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-reverse-lunge",
+    "slug": "reverse-lunge",
+    "name": "Reverse Lunge",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "hamstrings"
+    ],
+    "equipment": "dumbbell",
+    "artId": "reverse-lunge",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-split-squat",
+    "slug": "split-squat",
+    "name": "Split Squat",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "core"
+    ],
+    "equipment": "dumbbell",
+    "artId": "split-squat",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-cable-kickback",
+    "slug": "cable-kickback",
+    "name": "Cable Kickback",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "hamstrings"
+    ],
+    "equipment": "cable",
+    "artId": "cable-kickback",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-hip-abduction-machine",
+    "slug": "hip-abduction-machine",
+    "name": "Hip Abduction Machine",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "core"
+    ],
+    "equipment": "machine",
+    "artId": "hip-abduction-machine",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-single-leg-glute-bridge",
+    "slug": "single-leg-glute-bridge",
+    "name": "Single-Leg Glute Bridge",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "hamstrings"
+    ],
+    "equipment": "bodyweight",
+    "artId": "single-leg-glute-bridge",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-barbell-glute-bridge",
+    "slug": "barbell-glute-bridge",
+    "name": "Barbell Glute Bridge",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "hamstrings",
+      "core"
+    ],
+    "equipment": "barbell",
+    "artId": "barbell-glute-bridge",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-dumbbell-glute-bridge",
+    "slug": "dumbbell-glute-bridge",
+    "name": "Dumbbell Glute Bridge",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "hamstrings",
+      "core"
+    ],
+    "equipment": "dumbbell",
+    "artId": "dumbbell-glute-bridge",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-dumbbell-hip-thrust",
+    "slug": "dumbbell-hip-thrust",
+    "name": "Dumbbell Hip Thrust",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "hamstrings"
+    ],
+    "equipment": "dumbbell",
+    "artId": "dumbbell-hip-thrust",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-smith-machine-hip-thrust",
+    "slug": "smith-machine-hip-thrust",
+    "name": "Smith Machine Hip Thrust",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "hamstrings",
+      "core"
+    ],
+    "equipment": "machine",
+    "artId": "smith-machine-hip-thrust",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-smith-machine-romanian-deadlift",
+    "slug": "smith-machine-romanian-deadlift",
+    "name": "Smith Machine Romanian Deadlift",
+    "aliases": [],
+    "primaryMuscles": [
+      "hamstrings"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "back"
+    ],
+    "equipment": "machine",
+    "artId": "smith-machine-romanian-deadlift",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-dumbbell-romanian-deadlift",
+    "slug": "dumbbell-romanian-deadlift",
+    "name": "Dumbbell Romanian Deadlift",
+    "aliases": [],
+    "primaryMuscles": [
+      "hamstrings"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "back"
+    ],
+    "equipment": "dumbbell",
+    "artId": "dumbbell-romanian-deadlift",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-kettlebell-romanian-deadlift",
+    "slug": "kettlebell-romanian-deadlift",
+    "name": "Kettlebell Romanian Deadlift",
+    "aliases": [],
+    "primaryMuscles": [
+      "hamstrings"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "back"
+    ],
+    "equipment": "kettlebell",
+    "artId": "kettlebell-romanian-deadlift",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-cable-pull-through",
+    "slug": "cable-pull-through",
+    "name": "Cable Pull-Through",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "hamstrings",
+      "back"
+    ],
+    "equipment": "cable",
+    "artId": "cable-pull-through",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-machine-glute-kickback",
+    "slug": "machine-glute-kickback",
+    "name": "Machine Glute Kickback",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "hamstrings"
+    ],
+    "equipment": "machine",
+    "artId": "machine-glute-kickback",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-cable-standing-hip-abduction",
+    "slug": "cable-standing-hip-abduction",
+    "name": "Cable Standing Hip Abduction",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "core"
+    ],
+    "equipment": "cable",
+    "artId": "cable-standing-hip-abduction",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-cable-standing-hip-adduction",
+    "slug": "cable-standing-hip-adduction",
+    "name": "Cable Standing Hip Adduction",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "core",
+      "glutes"
+    ],
+    "equipment": "cable",
+    "artId": "cable-standing-hip-adduction",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-hip-adduction-machine",
+    "slug": "hip-adduction-machine",
+    "name": "Hip Adduction Machine",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "core"
+    ],
+    "equipment": "machine",
+    "artId": "hip-adduction-machine",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-smith-machine-bulgarian-split-squat",
+    "slug": "smith-machine-bulgarian-split-squat",
+    "name": "Smith Machine Bulgarian Split Squat",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "core"
+    ],
+    "equipment": "machine",
+    "artId": "smith-machine-bulgarian-split-squat",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-smith-machine-reverse-lunge",
+    "slug": "smith-machine-reverse-lunge",
+    "name": "Smith Machine Reverse Lunge",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "hamstrings",
+      "core"
+    ],
+    "equipment": "machine",
+    "artId": "smith-machine-reverse-lunge",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-smith-machine-split-squat",
+    "slug": "smith-machine-split-squat",
+    "name": "Smith Machine Split Squat",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "core"
+    ],
+    "equipment": "machine",
+    "artId": "smith-machine-split-squat",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-heel-elevated-goblet-squat",
+    "slug": "heel-elevated-goblet-squat",
+    "name": "Heel-Elevated Goblet Squat",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "core"
+    ],
+    "equipment": "dumbbell",
+    "artId": "heel-elevated-goblet-squat",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-dumbbell-sumo-squat",
+    "slug": "dumbbell-sumo-squat",
+    "name": "Dumbbell Sumo Squat",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "quadriceps",
+      "hamstrings"
+    ],
+    "equipment": "dumbbell",
+    "artId": "dumbbell-sumo-squat",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-dumbbell-sumo-deadlift",
+    "slug": "dumbbell-sumo-deadlift",
+    "name": "Dumbbell Sumo Deadlift",
+    "aliases": [],
+    "primaryMuscles": [
+      "hamstrings"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "quadriceps"
+    ],
+    "equipment": "dumbbell",
+    "artId": "dumbbell-sumo-deadlift",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-front-foot-elevated-split-squat",
+    "slug": "front-foot-elevated-split-squat",
+    "name": "Front-Foot Elevated Split Squat",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "core"
+    ],
+    "equipment": "dumbbell",
+    "artId": "front-foot-elevated-split-squat",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-deficit-reverse-lunge",
+    "slug": "deficit-reverse-lunge",
+    "name": "Deficit Reverse Lunge",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "quadriceps",
+      "hamstrings",
+      "core"
+    ],
+    "equipment": "dumbbell",
+    "artId": "deficit-reverse-lunge",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-dumbbell-lateral-lunge",
+    "slug": "dumbbell-lateral-lunge",
+    "name": "Dumbbell Lateral Lunge",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "hamstrings"
+    ],
+    "equipment": "dumbbell",
+    "artId": "dumbbell-lateral-lunge",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-dumbbell-curtsy-lunge",
+    "slug": "dumbbell-curtsy-lunge",
+    "name": "Dumbbell Curtsy Lunge",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "quadriceps",
+      "hamstrings",
+      "core"
+    ],
+    "equipment": "dumbbell",
+    "artId": "dumbbell-curtsy-lunge",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-landmine-squat",
+    "slug": "landmine-squat",
+    "name": "Landmine Squat",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "core"
+    ],
+    "equipment": "barbell",
+    "artId": "landmine-squat",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-landmine-romanian-deadlift",
+    "slug": "landmine-romanian-deadlift",
+    "name": "Landmine Romanian Deadlift",
+    "aliases": [],
+    "primaryMuscles": [
+      "hamstrings"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "back"
+    ],
+    "equipment": "barbell",
+    "artId": "landmine-romanian-deadlift",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-kettlebell-swing",
+    "slug": "kettlebell-swing",
+    "name": "Kettlebell Swing",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "hamstrings",
+      "core",
+      "full-body"
+    ],
+    "equipment": "kettlebell",
+    "artId": "kettlebell-swing",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-glute-focused-back-extension",
+    "slug": "glute-focused-back-extension",
+    "name": "Glute-Focused Back Extension",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "hamstrings",
+      "back"
+    ],
+    "equipment": "bodyweight",
+    "artId": "glute-focused-back-extension",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-reverse-hyperextension",
+    "slug": "reverse-hyperextension",
+    "name": "Reverse Hyperextension",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "hamstrings",
+      "back"
+    ],
+    "equipment": "machine",
+    "artId": "reverse-hyperextension",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-donkey-calf-raise",
+    "slug": "donkey-calf-raise",
+    "name": "Donkey Calf Raise",
+    "aliases": [],
+    "primaryMuscles": [
+      "calves"
+    ],
+    "secondaryMuscles": [],
+    "equipment": "machine",
+    "artId": "donkey-calf-raise",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-leg-press-calf-raise",
+    "slug": "leg-press-calf-raise",
+    "name": "Leg Press Calf Raise",
+    "aliases": [],
+    "primaryMuscles": [
+      "calves"
+    ],
+    "secondaryMuscles": [],
+    "equipment": "machine",
+    "artId": "leg-press-calf-raise",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-wall-sit",
+    "slug": "wall-sit",
+    "name": "Wall Sit",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "core"
+    ],
+    "equipment": "bodyweight",
+    "artId": "wall-sit",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-jump-squat",
+    "slug": "jump-squat",
+    "name": "Jump Squat",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "calves"
+    ],
+    "equipment": "bodyweight",
+    "artId": "jump-squat",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-incline-dumbbell-curl",
+    "slug": "incline-dumbbell-curl",
+    "name": "Incline Dumbbell Curl",
+    "aliases": [],
+    "primaryMuscles": [
+      "biceps"
+    ],
+    "secondaryMuscles": [
+      "forearms"
+    ],
+    "equipment": "dumbbell",
+    "artId": "incline-dumbbell-curl",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-concentration-curl",
+    "slug": "concentration-curl",
+    "name": "Concentration Curl",
+    "aliases": [],
+    "primaryMuscles": [
+      "biceps"
+    ],
+    "secondaryMuscles": [
+      "forearms"
+    ],
+    "equipment": "dumbbell",
+    "artId": "concentration-curl",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-ez-bar-curl",
+    "slug": "ez-bar-curl",
+    "name": "EZ-Bar Curl",
+    "aliases": [],
+    "primaryMuscles": [
+      "biceps"
+    ],
+    "secondaryMuscles": [
+      "forearms"
+    ],
+    "equipment": "barbell",
+    "artId": "ez-bar-curl",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-spider-curl",
+    "slug": "spider-curl",
+    "name": "Spider Curl",
+    "aliases": [],
+    "primaryMuscles": [
+      "biceps"
+    ],
+    "secondaryMuscles": [
+      "forearms"
+    ],
+    "equipment": "dumbbell",
+    "artId": "spider-curl",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-rope-hammer-curl",
+    "slug": "rope-hammer-curl",
+    "name": "Rope Hammer Curl",
+    "aliases": [],
+    "primaryMuscles": [
+      "biceps"
+    ],
+    "secondaryMuscles": [
+      "forearms"
+    ],
+    "equipment": "cable",
+    "artId": "rope-hammer-curl",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-drag-curl",
+    "slug": "drag-curl",
+    "name": "Drag Curl",
+    "aliases": [],
+    "primaryMuscles": [
+      "biceps"
+    ],
+    "secondaryMuscles": [
+      "forearms"
+    ],
+    "equipment": "barbell",
+    "artId": "drag-curl",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-rope-tricep-pushdown",
+    "slug": "rope-tricep-pushdown",
+    "name": "Rope Tricep Pushdown",
+    "aliases": [],
+    "primaryMuscles": [
+      "triceps"
+    ],
+    "secondaryMuscles": [
+      "shoulders"
+    ],
+    "equipment": "cable",
+    "artId": "rope-tricep-pushdown",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-dumbbell-skull-crusher",
+    "slug": "dumbbell-skull-crusher",
+    "name": "Two Dumbbell Skullcrusher",
+    "aliases": [],
+    "primaryMuscles": [
+      "triceps"
+    ],
+    "secondaryMuscles": [
+      "shoulders"
+    ],
+    "equipment": "dumbbell",
+    "artId": "dumbbell-skull-crusher",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-single-dumbbell-skullcrusher",
+    "slug": "single-dumbbell-skullcrusher",
+    "name": "Single Dumbbell Skullcrusher",
+    "aliases": [],
+    "primaryMuscles": [
+      "triceps"
+    ],
+    "secondaryMuscles": [
+      "shoulders"
+    ],
+    "equipment": "dumbbell",
+    "artId": "single-dumbbell-skullcrusher",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-dumbbell-overhead-tricep-extension",
+    "slug": "dumbbell-overhead-tricep-extension",
+    "name": "Dumbbell Overhead Tricep Extension",
+    "aliases": [],
+    "primaryMuscles": [
+      "triceps"
+    ],
+    "secondaryMuscles": [
+      "shoulders"
+    ],
+    "equipment": "dumbbell",
+    "artId": "dumbbell-overhead-tricep-extension",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-single-arm-dumbbell-tricep-extension",
+    "slug": "single-arm-dumbbell-tricep-extension",
+    "name": "Single Arm Dumbbell Tricep Extension",
+    "aliases": [],
+    "primaryMuscles": [
+      "triceps"
+    ],
+    "secondaryMuscles": [
+      "shoulders"
+    ],
+    "equipment": "dumbbell",
+    "artId": "single-arm-dumbbell-tricep-extension",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-bench-dip",
+    "slug": "bench-dip",
+    "name": "Bench Dip",
+    "aliases": [],
+    "primaryMuscles": [
+      "triceps"
+    ],
+    "secondaryMuscles": [
+      "chest",
+      "shoulders"
+    ],
+    "equipment": "bodyweight",
+    "artId": "bench-dip",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-tricep-kickback",
+    "slug": "tricep-kickback",
+    "name": "Tricep Kickback",
+    "aliases": [],
+    "primaryMuscles": [
+      "triceps"
+    ],
+    "secondaryMuscles": [
+      "shoulders"
+    ],
+    "equipment": "dumbbell",
+    "artId": "tricep-kickback",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-wrist-extension",
+    "slug": "wrist-extension",
+    "name": "Wrist Extension",
+    "aliases": [],
+    "primaryMuscles": [
+      "forearms"
+    ],
+    "secondaryMuscles": [],
+    "equipment": "dumbbell",
+    "artId": "wrist-extension",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-farmer-carry",
+    "slug": "farmer-carry",
+    "name": "Farmer Carry",
+    "aliases": [],
+    "primaryMuscles": [
+      "forearms"
+    ],
+    "secondaryMuscles": [
+      "back",
+      "core"
+    ],
+    "equipment": "dumbbell",
+    "artId": "farmer-carry",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-crunch",
+    "slug": "crunch",
+    "name": "Crunch",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [],
+    "equipment": "bodyweight",
+    "artId": "crunch",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-reverse-crunch",
+    "slug": "reverse-crunch",
+    "name": "Reverse Crunch",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [],
+    "equipment": "bodyweight",
+    "artId": "reverse-crunch",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-russian-twist",
+    "slug": "russian-twist",
+    "name": "Russian Twist",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [
+      "shoulders"
+    ],
+    "equipment": "bodyweight",
+    "artId": "russian-twist",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-bicycle-crunch",
+    "slug": "bicycle-crunch",
+    "name": "Bicycle Crunch",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [
+      "quadriceps"
+    ],
+    "equipment": "bodyweight",
+    "artId": "bicycle-crunch",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-mountain-climber",
+    "slug": "mountain-climber",
+    "name": "Mountain Climber",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [
+      "shoulders",
+      "quadriceps"
+    ],
+    "equipment": "bodyweight",
+    "artId": "mountain-climber",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-dead-bug",
+    "slug": "dead-bug",
+    "name": "Dead Bug",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [
+      "quadriceps"
+    ],
+    "equipment": "bodyweight",
+    "artId": "dead-bug",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-bird-dog",
+    "slug": "bird-dog",
+    "name": "Bird Dog",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "shoulders"
+    ],
+    "equipment": "bodyweight",
+    "artId": "bird-dog",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-pallof-press",
+    "slug": "pallof-press",
+    "name": "Pallof Press",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [
+      "shoulders"
+    ],
+    "equipment": "cable",
+    "artId": "pallof-press",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-cable-woodchop",
+    "slug": "cable-woodchop",
+    "name": "Cable Woodchop",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [
+      "shoulders"
+    ],
+    "equipment": "cable",
+    "artId": "cable-woodchop",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-half-kneeling-pallof-press",
+    "slug": "half-kneeling-pallof-press",
+    "name": "Half-Kneeling Pallof Press",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "shoulders"
+    ],
+    "equipment": "cable",
+    "artId": "half-kneeling-pallof-press",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-cable-pallof-hold",
+    "slug": "cable-pallof-hold",
+    "name": "Cable Pallof Hold",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "shoulders"
+    ],
+    "equipment": "cable",
+    "artId": "cable-pallof-hold",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-hanging-knee-raise",
+    "slug": "hanging-knee-raise",
+    "name": "Hanging Knee Raise",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [
+      "forearms"
+    ],
+    "equipment": "other",
+    "artId": "hanging-knee-raise",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-captains-chair-knee-raise",
+    "slug": "captains-chair-knee-raise",
+    "name": "Captain's Chair Knee Raise",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [
+      "shoulders"
+    ],
+    "equipment": "machine",
+    "artId": "captains-chair-knee-raise",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-decline-sit-up",
+    "slug": "decline-sit-up",
+    "name": "Decline Sit-Up",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [
+      "quadriceps"
+    ],
+    "equipment": "bench",
+    "artId": "decline-sit-up",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-weighted-crunch",
+    "slug": "weighted-crunch",
+    "name": "Weighted Crunch",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [],
+    "equipment": "other",
+    "artId": "weighted-crunch",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-weighted-russian-twist",
+    "slug": "weighted-russian-twist",
+    "name": "Weighted Russian Twist",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [
+      "shoulders"
+    ],
+    "equipment": "dumbbell",
+    "artId": "weighted-russian-twist",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-dumbbell-side-bend",
+    "slug": "dumbbell-side-bend",
+    "name": "Dumbbell Side Bend",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [
+      "forearms"
+    ],
+    "equipment": "dumbbell",
+    "artId": "dumbbell-side-bend",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-elliptical",
+    "slug": "elliptical",
+    "name": "Elliptical",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "full-body"
+    ],
+    "equipment": "other",
+    "artId": "elliptical",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-swimming",
+    "slug": "swimming",
+    "name": "Swimming",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "shoulders",
+      "full-body"
+    ],
+    "equipment": "other",
+    "artId": "swimming",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-jump-rope",
+    "slug": "jump-rope",
+    "name": "Jump Rope",
+    "aliases": [],
+    "primaryMuscles": [
+      "calves"
+    ],
+    "secondaryMuscles": [
+      "full-body",
+      "shoulders"
+    ],
+    "equipment": "other",
+    "artId": "jump-rope",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-assault-bike",
+    "slug": "assault-bike",
+    "name": "Assault Bike",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "full-body",
+      "shoulders"
+    ],
+    "equipment": "other",
+    "artId": "assault-bike",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-skierg",
+    "slug": "skierg",
+    "name": "SkiErg",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "triceps",
+      "core",
+      "full-body"
+    ],
+    "equipment": "other",
+    "artId": "skierg",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-hiking",
+    "slug": "hiking",
+    "name": "Hiking",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "full-body"
+    ],
+    "equipment": "other",
+    "artId": "hiking",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-treadmill-incline-walk",
+    "slug": "treadmill-incline-walk",
+    "name": "Treadmill Incline Walk",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "full-body"
+    ],
+    "equipment": "other",
+    "artId": "treadmill-incline-walk",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-battle-ropes",
+    "slug": "battle-ropes",
+    "name": "Battle Ropes",
+    "aliases": [],
+    "primaryMuscles": [
+      "shoulders"
+    ],
+    "secondaryMuscles": [
+      "core",
+      "full-body"
+    ],
+    "equipment": "other",
+    "artId": "battle-ropes",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-incline-push-up",
+    "slug": "incline-push-up",
+    "name": "Incline Push-up",
+    "aliases": [],
+    "primaryMuscles": [
+      "chest"
+    ],
+    "secondaryMuscles": [
+      "triceps",
+      "shoulders",
+      "core"
+    ],
+    "equipment": "bodyweight",
+    "artId": "incline-push-up",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-knee-push-up",
+    "slug": "knee-push-up",
+    "name": "Knee Push-up",
+    "aliases": [],
+    "primaryMuscles": [
+      "chest"
+    ],
+    "secondaryMuscles": [
+      "triceps",
+      "shoulders",
+      "core"
+    ],
+    "equipment": "bodyweight",
+    "artId": "knee-push-up",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-wide-push-up",
+    "slug": "wide-push-up",
+    "name": "Wide Push-up",
+    "aliases": [],
+    "primaryMuscles": [
+      "chest"
+    ],
+    "secondaryMuscles": [
+      "shoulders",
+      "triceps",
+      "core"
+    ],
+    "equipment": "bodyweight",
+    "artId": "wide-push-up",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-diamond-push-up",
+    "slug": "diamond-push-up",
+    "name": "Diamond Push-up",
+    "aliases": [],
+    "primaryMuscles": [
+      "triceps"
+    ],
+    "secondaryMuscles": [
+      "chest",
+      "shoulders",
+      "core"
+    ],
+    "equipment": "bodyweight",
+    "artId": "diamond-push-up",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-decline-push-up",
+    "slug": "decline-push-up",
+    "name": "Decline Push-up",
+    "aliases": [],
+    "primaryMuscles": [
+      "chest"
+    ],
+    "secondaryMuscles": [
+      "shoulders",
+      "triceps",
+      "core"
+    ],
+    "equipment": "bodyweight",
+    "artId": "decline-push-up",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-pike-push-up",
+    "slug": "pike-push-up",
+    "name": "Pike Push-up",
+    "aliases": [],
+    "primaryMuscles": [
+      "shoulders"
+    ],
+    "secondaryMuscles": [
+      "triceps",
+      "chest",
+      "core"
+    ],
+    "equipment": "bodyweight",
+    "artId": "pike-push-up",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-feet-elevated-pike-push-up",
+    "slug": "feet-elevated-pike-push-up",
+    "name": "Feet-Elevated Pike Push-up",
+    "aliases": [],
+    "primaryMuscles": [
+      "shoulders"
+    ],
+    "secondaryMuscles": [
+      "triceps",
+      "chest",
+      "core"
+    ],
+    "equipment": "bodyweight",
+    "artId": "feet-elevated-pike-push-up",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-archer-push-up",
+    "slug": "archer-push-up",
+    "name": "Archer Push-up",
+    "aliases": [],
+    "primaryMuscles": [
+      "chest"
+    ],
+    "secondaryMuscles": [
+      "triceps",
+      "shoulders",
+      "core"
+    ],
+    "equipment": "bodyweight",
+    "artId": "archer-push-up",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-typewriter-push-up",
+    "slug": "typewriter-push-up",
+    "name": "Typewriter Push-up",
+    "aliases": [],
+    "primaryMuscles": [
+      "chest"
+    ],
+    "secondaryMuscles": [
+      "triceps",
+      "shoulders",
+      "core"
+    ],
+    "equipment": "bodyweight",
+    "artId": "typewriter-push-up",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-explosive-push-up",
+    "slug": "explosive-push-up",
+    "name": "Explosive Push-up",
+    "aliases": [],
+    "primaryMuscles": [
+      "chest"
+    ],
+    "secondaryMuscles": [
+      "triceps",
+      "shoulders",
+      "core"
+    ],
+    "equipment": "bodyweight",
+    "artId": "explosive-push-up",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-hindu-push-up",
+    "slug": "hindu-push-up",
+    "name": "Hindu Push-up",
+    "aliases": [],
+    "primaryMuscles": [
+      "chest"
+    ],
+    "secondaryMuscles": [
+      "shoulders",
+      "triceps",
+      "core"
+    ],
+    "equipment": "bodyweight",
+    "artId": "hindu-push-up",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-scapular-push-up",
+    "slug": "scapular-push-up",
+    "name": "Scapular Push-up",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "chest",
+      "shoulders",
+      "core"
+    ],
+    "equipment": "bodyweight",
+    "artId": "scapular-push-up",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-push-up-shoulder-tap",
+    "slug": "push-up-shoulder-tap",
+    "name": "Push-up Shoulder Tap",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [
+      "chest",
+      "shoulders",
+      "triceps"
+    ],
+    "equipment": "bodyweight",
+    "artId": "push-up-shoulder-tap",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-wall-push-up",
+    "slug": "wall-push-up",
+    "name": "Wall Push-up",
+    "aliases": [],
+    "primaryMuscles": [
+      "chest"
+    ],
+    "secondaryMuscles": [
+      "triceps",
+      "shoulders"
+    ],
+    "equipment": "other",
+    "artId": "wall-push-up",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-wall-walk",
+    "slug": "wall-walk",
+    "name": "Wall Walk",
+    "aliases": [],
+    "primaryMuscles": [
+      "shoulders"
+    ],
+    "secondaryMuscles": [
+      "core",
+      "chest",
+      "triceps"
+    ],
+    "equipment": "other",
+    "artId": "wall-walk",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-wall-handstand-push-up",
+    "slug": "wall-handstand-push-up",
+    "name": "Wall Handstand Push-up",
+    "aliases": [],
+    "primaryMuscles": [
+      "shoulders"
+    ],
+    "secondaryMuscles": [
+      "triceps",
+      "core",
+      "chest"
+    ],
+    "equipment": "other",
+    "artId": "wall-handstand-push-up",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-handstand-push-up",
+    "slug": "handstand-push-up",
+    "name": "Handstand Push-up",
+    "aliases": [],
+    "primaryMuscles": [
+      "shoulders"
+    ],
+    "secondaryMuscles": [
+      "triceps",
+      "core",
+      "chest"
+    ],
+    "equipment": "bodyweight",
+    "artId": "handstand-push-up",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-chair-dip",
+    "slug": "chair-dip",
+    "name": "Chair Dip",
+    "aliases": [],
+    "primaryMuscles": [
+      "triceps"
+    ],
+    "secondaryMuscles": [
+      "chest",
+      "shoulders"
+    ],
+    "equipment": "other",
+    "artId": "chair-dip",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-doorway-row",
+    "slug": "doorway-row",
+    "name": "Doorway Row",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "biceps",
+      "core"
+    ],
+    "equipment": "other",
+    "artId": "doorway-row",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-towel-row",
+    "slug": "towel-row",
+    "name": "Towel Row",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "biceps",
+      "core"
+    ],
+    "equipment": "other",
+    "artId": "towel-row",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-prone-y-raise",
+    "slug": "prone-y-raise",
+    "name": "Prone Y Raise",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "shoulders"
+    ],
+    "equipment": "bodyweight",
+    "artId": "prone-y-raise",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-prone-t-raise",
+    "slug": "prone-t-raise",
+    "name": "Prone T Raise",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "shoulders"
+    ],
+    "equipment": "bodyweight",
+    "artId": "prone-t-raise",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-superman",
+    "slug": "superman",
+    "name": "Superman",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "hamstrings"
+    ],
+    "equipment": "bodyweight",
+    "artId": "superman",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-superman-hold",
+    "slug": "superman-hold",
+    "name": "Superman Hold",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "hamstrings"
+    ],
+    "equipment": "bodyweight",
+    "artId": "superman-hold",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-reverse-snow-angel",
+    "slug": "reverse-snow-angel",
+    "name": "Reverse Snow Angel",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "shoulders"
+    ],
+    "equipment": "bodyweight",
+    "artId": "reverse-snow-angel",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-dead-hang",
+    "slug": "dead-hang",
+    "name": "Dead Hang",
+    "aliases": [],
+    "primaryMuscles": [
+      "forearms"
+    ],
+    "secondaryMuscles": [
+      "back",
+      "shoulders",
+      "core"
+    ],
+    "equipment": "other",
+    "artId": "dead-hang",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-active-hang",
+    "slug": "active-hang",
+    "name": "Active Hang",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "forearms",
+      "core"
+    ],
+    "equipment": "other",
+    "artId": "active-hang",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-scapular-pull-up",
+    "slug": "scapular-pull-up",
+    "name": "Scapular Pull-up",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "forearms",
+      "core"
+    ],
+    "equipment": "other",
+    "artId": "scapular-pull-up",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-negative-pull-up",
+    "slug": "negative-pull-up",
+    "name": "Negative Pull-up",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "biceps",
+      "forearms"
+    ],
+    "equipment": "other",
+    "artId": "negative-pull-up",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-commando-pull-up",
+    "slug": "commando-pull-up",
+    "name": "Commando Pull-up",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "biceps",
+      "core"
+    ],
+    "equipment": "other",
+    "artId": "commando-pull-up",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-l-sit-pull-up",
+    "slug": "l-sit-pull-up",
+    "name": "L-Sit Pull-up",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "biceps",
+      "core",
+      "forearms"
+    ],
+    "equipment": "other",
+    "artId": "l-sit-pull-up",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-towel-pull-up",
+    "slug": "towel-pull-up",
+    "name": "Towel Pull-up",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "biceps",
+      "forearms"
+    ],
+    "equipment": "other",
+    "artId": "towel-pull-up",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-bodyweight-squat",
+    "slug": "bodyweight-squat",
+    "name": "Bodyweight Squat",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "hamstrings",
+      "core"
+    ],
+    "equipment": "bodyweight",
+    "artId": "bodyweight-squat",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-pistol-squat",
+    "slug": "pistol-squat",
+    "name": "Pistol Squat",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "hamstrings",
+      "core"
+    ],
+    "equipment": "bodyweight",
+    "artId": "pistol-squat",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-assisted-pistol-squat",
+    "slug": "assisted-pistol-squat",
+    "name": "Assisted Pistol Squat",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "hamstrings",
+      "core"
+    ],
+    "equipment": "bodyweight",
+    "artId": "assisted-pistol-squat",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-shrimp-squat",
+    "slug": "shrimp-squat",
+    "name": "Shrimp Squat",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "hamstrings",
+      "core"
+    ],
+    "equipment": "bodyweight",
+    "artId": "shrimp-squat",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-cossack-squat",
+    "slug": "cossack-squat",
+    "name": "Cossack Squat",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "hamstrings",
+      "core"
+    ],
+    "equipment": "bodyweight",
+    "artId": "cossack-squat",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-sissy-squat",
+    "slug": "sissy-squat",
+    "name": "Sissy Squat",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "core",
+      "calves"
+    ],
+    "equipment": "bodyweight",
+    "artId": "sissy-squat",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-forward-lunge",
+    "slug": "forward-lunge",
+    "name": "Forward Lunge",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "hamstrings",
+      "core"
+    ],
+    "equipment": "bodyweight",
+    "artId": "forward-lunge",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-lateral-lunge",
+    "slug": "lateral-lunge",
+    "name": "Lateral Lunge",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "hamstrings",
+      "core"
+    ],
+    "equipment": "bodyweight",
+    "artId": "lateral-lunge",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-curtsy-lunge",
+    "slug": "curtsy-lunge",
+    "name": "Curtsy Lunge",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "quadriceps",
+      "hamstrings",
+      "core"
+    ],
+    "equipment": "bodyweight",
+    "artId": "curtsy-lunge",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-skater-squat",
+    "slug": "skater-squat",
+    "name": "Skater Squat",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "hamstrings",
+      "core"
+    ],
+    "equipment": "bodyweight",
+    "artId": "skater-squat",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-single-leg-box-squat",
+    "slug": "single-leg-box-squat",
+    "name": "Single-Leg Box Squat",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "hamstrings",
+      "core"
+    ],
+    "equipment": "other",
+    "artId": "single-leg-box-squat",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-step-down",
+    "slug": "step-down",
+    "name": "Step-Down",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "hamstrings",
+      "calves"
+    ],
+    "equipment": "other",
+    "artId": "step-down",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-calf-raise",
+    "slug": "calf-raise",
+    "name": "Calf Raise",
+    "aliases": [],
+    "primaryMuscles": [
+      "calves"
+    ],
+    "secondaryMuscles": [],
+    "equipment": "bodyweight",
+    "artId": "calf-raise",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-single-leg-calf-raise",
+    "slug": "single-leg-calf-raise",
+    "name": "Single-Leg Calf Raise",
+    "aliases": [],
+    "primaryMuscles": [
+      "calves"
+    ],
+    "secondaryMuscles": [
+      "core"
+    ],
+    "equipment": "bodyweight",
+    "artId": "single-leg-calf-raise",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-glute-bridge-march",
+    "slug": "glute-bridge-march",
+    "name": "Glute Bridge March",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "hamstrings",
+      "core"
+    ],
+    "equipment": "bodyweight",
+    "artId": "glute-bridge-march",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-frog-pump",
+    "slug": "frog-pump",
+    "name": "Frog Pump",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "hamstrings"
+    ],
+    "equipment": "bodyweight",
+    "artId": "frog-pump",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-donkey-kick",
+    "slug": "donkey-kick",
+    "name": "Donkey Kick",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "hamstrings",
+      "core"
+    ],
+    "equipment": "bodyweight",
+    "artId": "donkey-kick",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-fire-hydrant",
+    "slug": "fire-hydrant",
+    "name": "Fire Hydrant",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "core"
+    ],
+    "equipment": "bodyweight",
+    "artId": "fire-hydrant",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-clamshell",
+    "slug": "clamshell",
+    "name": "Clamshell",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "core"
+    ],
+    "equipment": "bodyweight",
+    "artId": "clamshell",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-hip-airplane",
+    "slug": "hip-airplane",
+    "name": "Hip Airplane",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "hamstrings",
+      "core"
+    ],
+    "equipment": "bodyweight",
+    "artId": "hip-airplane",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-side-lying-hip-abduction",
+    "slug": "side-lying-hip-abduction",
+    "name": "Side-Lying Hip Abduction",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "core"
+    ],
+    "equipment": "bodyweight",
+    "artId": "side-lying-hip-abduction",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-side-lying-leg-raise",
+    "slug": "side-lying-leg-raise",
+    "name": "Side-Lying Leg Raise",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "core"
+    ],
+    "equipment": "bodyweight",
+    "artId": "side-lying-leg-raise",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-lying-hamstring-walkout",
+    "slug": "lying-hamstring-walkout",
+    "name": "Lying Hamstring Walkout",
+    "aliases": [],
+    "primaryMuscles": [
+      "hamstrings"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "core"
+    ],
+    "equipment": "bodyweight",
+    "artId": "lying-hamstring-walkout",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-towel-hamstring-curl",
+    "slug": "towel-hamstring-curl",
+    "name": "Towel Hamstring Curl",
+    "aliases": [],
+    "primaryMuscles": [
+      "hamstrings"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "core"
+    ],
+    "equipment": "other",
+    "artId": "towel-hamstring-curl",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-stability-ball-hamstring-curl",
+    "slug": "stability-ball-hamstring-curl",
+    "name": "Stability Ball Hamstring Curl",
+    "aliases": [],
+    "primaryMuscles": [
+      "hamstrings"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "core"
+    ],
+    "equipment": "other",
+    "artId": "stability-ball-hamstring-curl",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-banded-glute-bridge",
+    "slug": "banded-glute-bridge",
+    "name": "Banded Glute Bridge",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "hamstrings",
+      "core"
+    ],
+    "equipment": "band",
+    "artId": "banded-glute-bridge",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-banded-hip-thrust",
+    "slug": "banded-hip-thrust",
+    "name": "Banded Hip Thrust",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "hamstrings",
+      "core"
+    ],
+    "equipment": "band",
+    "artId": "banded-hip-thrust",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-banded-frog-pump",
+    "slug": "banded-frog-pump",
+    "name": "Banded Frog Pump",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "hamstrings"
+    ],
+    "equipment": "band",
+    "artId": "banded-frog-pump",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-banded-clamshell",
+    "slug": "banded-clamshell",
+    "name": "Banded Clamshell",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "core"
+    ],
+    "equipment": "band",
+    "artId": "banded-clamshell",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-banded-lateral-walk",
+    "slug": "banded-lateral-walk",
+    "name": "Banded Lateral Walk",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "quadriceps",
+      "core"
+    ],
+    "equipment": "band",
+    "artId": "banded-lateral-walk",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-banded-monster-walk",
+    "slug": "banded-monster-walk",
+    "name": "Banded Monster Walk",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "quadriceps",
+      "hamstrings",
+      "core"
+    ],
+    "equipment": "band",
+    "artId": "banded-monster-walk",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-banded-squat",
+    "slug": "banded-squat",
+    "name": "Banded Squat",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "hamstrings",
+      "core"
+    ],
+    "equipment": "band",
+    "artId": "banded-squat",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-banded-donkey-kick",
+    "slug": "banded-donkey-kick",
+    "name": "Banded Donkey Kick",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "hamstrings",
+      "core"
+    ],
+    "equipment": "band",
+    "artId": "banded-donkey-kick",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-banded-fire-hydrant",
+    "slug": "banded-fire-hydrant",
+    "name": "Banded Fire Hydrant",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "core"
+    ],
+    "equipment": "band",
+    "artId": "banded-fire-hydrant",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-banded-kickback",
+    "slug": "banded-kickback",
+    "name": "Banded Kickback",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "hamstrings",
+      "core"
+    ],
+    "equipment": "band",
+    "artId": "banded-kickback",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-banded-standing-hip-abduction",
+    "slug": "banded-standing-hip-abduction",
+    "name": "Banded Standing Hip Abduction",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "core"
+    ],
+    "equipment": "band",
+    "artId": "banded-standing-hip-abduction",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-banded-seated-hip-abduction",
+    "slug": "banded-seated-hip-abduction",
+    "name": "Banded Seated Hip Abduction",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "core"
+    ],
+    "equipment": "band",
+    "artId": "banded-seated-hip-abduction",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-band-pull-apart",
+    "slug": "band-pull-apart",
+    "name": "Band Pull-Apart",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "shoulders"
+    ],
+    "equipment": "band",
+    "artId": "band-pull-apart",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-banded-face-pull",
+    "slug": "banded-face-pull",
+    "name": "Banded Face Pull",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "shoulders"
+    ],
+    "equipment": "band",
+    "artId": "banded-face-pull",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-banded-row",
+    "slug": "banded-row",
+    "name": "Banded Row",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "biceps"
+    ],
+    "equipment": "band",
+    "artId": "banded-row",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-banded-lat-pulldown",
+    "slug": "banded-lat-pulldown",
+    "name": "Banded Lat Pulldown",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "biceps",
+      "core"
+    ],
+    "equipment": "band",
+    "artId": "banded-lat-pulldown",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-banded-pallof-press",
+    "slug": "banded-pallof-press",
+    "name": "Banded Pallof Press",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "shoulders"
+    ],
+    "equipment": "band",
+    "artId": "banded-pallof-press",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-banded-woodchop",
+    "slug": "banded-woodchop",
+    "name": "Banded Woodchop",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [
+      "shoulders",
+      "glutes"
+    ],
+    "equipment": "band",
+    "artId": "banded-woodchop",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-banded-dead-bug",
+    "slug": "banded-dead-bug",
+    "name": "Banded Dead Bug",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "shoulders"
+    ],
+    "equipment": "band",
+    "artId": "banded-dead-bug",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-hollow-body-hold",
+    "slug": "hollow-body-hold",
+    "name": "Hollow Body Hold",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [
+      "quadriceps"
+    ],
+    "equipment": "bodyweight",
+    "artId": "hollow-body-hold",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-hollow-rock",
+    "slug": "hollow-rock",
+    "name": "Hollow Rock",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [
+      "quadriceps"
+    ],
+    "equipment": "bodyweight",
+    "artId": "hollow-rock",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-v-up",
+    "slug": "v-up",
+    "name": "V-Up",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [
+      "quadriceps"
+    ],
+    "equipment": "bodyweight",
+    "artId": "v-up",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-flutter-kick",
+    "slug": "flutter-kick",
+    "name": "Flutter Kick",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [
+      "quadriceps"
+    ],
+    "equipment": "bodyweight",
+    "artId": "flutter-kick",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-lying-leg-raise",
+    "slug": "lying-leg-raise",
+    "name": "Lying Leg Raise",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [
+      "quadriceps"
+    ],
+    "equipment": "bodyweight",
+    "artId": "lying-leg-raise",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-toe-touch",
+    "slug": "toe-touch",
+    "name": "Toe Touch",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [],
+    "equipment": "bodyweight",
+    "artId": "toe-touch",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-heel-tap",
+    "slug": "heel-tap",
+    "name": "Heel Tap",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [],
+    "equipment": "bodyweight",
+    "artId": "heel-tap",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-plank-shoulder-tap",
+    "slug": "plank-shoulder-tap",
+    "name": "Plank Shoulder Tap",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [
+      "shoulders",
+      "chest"
+    ],
+    "equipment": "bodyweight",
+    "artId": "plank-shoulder-tap",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-plank-jack",
+    "slug": "plank-jack",
+    "name": "Plank Jack",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [
+      "shoulders",
+      "full-body"
+    ],
+    "equipment": "bodyweight",
+    "artId": "plank-jack",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-bear-plank",
+    "slug": "bear-plank",
+    "name": "Bear Plank",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [
+      "quadriceps",
+      "shoulders"
+    ],
+    "equipment": "bodyweight",
+    "artId": "bear-plank",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-bear-crawl",
+    "slug": "bear-crawl",
+    "name": "Bear Crawl",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [
+      "shoulders",
+      "quadriceps",
+      "full-body"
+    ],
+    "equipment": "bodyweight",
+    "artId": "bear-crawl",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-crab-walk",
+    "slug": "crab-walk",
+    "name": "Crab Walk",
+    "aliases": [],
+    "primaryMuscles": [
+      "triceps"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "core",
+      "shoulders"
+    ],
+    "equipment": "bodyweight",
+    "artId": "crab-walk",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-inchworm",
+    "slug": "inchworm",
+    "name": "Inchworm",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [
+      "shoulders",
+      "hamstrings",
+      "chest"
+    ],
+    "equipment": "bodyweight",
+    "artId": "inchworm",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-l-sit-hold",
+    "slug": "l-sit-hold",
+    "name": "L-Sit Hold",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [
+      "triceps",
+      "quadriceps",
+      "shoulders"
+    ],
+    "equipment": "bodyweight",
+    "artId": "l-sit-hold",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-seated-knee-tuck",
+    "slug": "seated-knee-tuck",
+    "name": "Seated Knee Tuck",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [
+      "quadriceps"
+    ],
+    "equipment": "bodyweight",
+    "artId": "seated-knee-tuck",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-side-plank-hip-dip",
+    "slug": "side-plank-hip-dip",
+    "name": "Side Plank Hip Dip",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [
+      "shoulders",
+      "glutes"
+    ],
+    "equipment": "bodyweight",
+    "artId": "side-plank-hip-dip",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-copenhagen-plank",
+    "slug": "copenhagen-plank",
+    "name": "Copenhagen Plank",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [
+      "quadriceps",
+      "glutes"
+    ],
+    "equipment": "bodyweight",
+    "artId": "copenhagen-plank",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-dragon-flag",
+    "slug": "dragon-flag",
+    "name": "Dragon Flag",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [
+      "back",
+      "quadriceps"
+    ],
+    "equipment": "bodyweight",
+    "artId": "dragon-flag",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-burpee",
+    "slug": "burpee",
+    "name": "Burpee",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "chest",
+      "shoulders",
+      "core",
+      "full-body"
+    ],
+    "equipment": "bodyweight",
+    "artId": "burpee",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-half-burpee",
+    "slug": "half-burpee",
+    "name": "Half Burpee",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [
+      "quadriceps",
+      "shoulders",
+      "full-body"
+    ],
+    "equipment": "bodyweight",
+    "artId": "half-burpee",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-squat-thrust",
+    "slug": "squat-thrust",
+    "name": "Squat Thrust",
+    "aliases": [],
+    "primaryMuscles": [
+      "core"
+    ],
+    "secondaryMuscles": [
+      "quadriceps",
+      "shoulders",
+      "full-body"
+    ],
+    "equipment": "bodyweight",
+    "artId": "squat-thrust",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-high-knees",
+    "slug": "high-knees",
+    "name": "High Knees",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "core",
+      "full-body"
+    ],
+    "equipment": "bodyweight",
+    "artId": "high-knees",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-jumping-jack",
+    "slug": "jumping-jack",
+    "name": "Jumping Jack",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "shoulders",
+      "calves",
+      "full-body"
+    ],
+    "equipment": "bodyweight",
+    "artId": "jumping-jack",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-skater-hop",
+    "slug": "skater-hop",
+    "name": "Skater Hop",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "calves",
+      "full-body"
+    ],
+    "equipment": "bodyweight",
+    "artId": "skater-hop",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-lateral-shuffle",
+    "slug": "lateral-shuffle",
+    "name": "Lateral Shuffle",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "calves",
+      "full-body"
+    ],
+    "equipment": "bodyweight",
+    "artId": "lateral-shuffle",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-fast-feet",
+    "slug": "fast-feet",
+    "name": "Fast Feet",
+    "aliases": [],
+    "primaryMuscles": [
+      "calves"
+    ],
+    "secondaryMuscles": [
+      "quadriceps",
+      "full-body"
+    ],
+    "equipment": "bodyweight",
+    "artId": "fast-feet",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-sprawl",
+    "slug": "sprawl",
+    "name": "Sprawl",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "core",
+      "shoulders",
+      "full-body"
+    ],
+    "equipment": "bodyweight",
+    "artId": "sprawl",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-seal-jack",
+    "slug": "seal-jack",
+    "name": "Seal Jack",
+    "aliases": [],
+    "primaryMuscles": [
+      "chest"
+    ],
+    "secondaryMuscles": [
+      "shoulders",
+      "quadriceps",
+      "full-body"
+    ],
+    "equipment": "bodyweight",
+    "artId": "seal-jack",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-cat-cow-stretch",
+    "slug": "cat-cow-stretch",
+    "name": "Cat-Cow Stretch",
+    "aliases": [],
+    "primaryMuscles": [
+      "full-body"
+    ],
+    "secondaryMuscles": [
+      "back",
+      "core"
+    ],
+    "equipment": "bodyweight",
+    "artId": "cat-cow-stretch",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-arm-circles",
+    "slug": "arm-circles",
+    "name": "Arm Circles",
+    "aliases": [],
+    "primaryMuscles": [
+      "shoulders"
+    ],
+    "secondaryMuscles": [
+      "chest",
+      "back",
+      "full-body"
+    ],
+    "equipment": "bodyweight",
+    "artId": "arm-circles",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-worlds-greatest-stretch",
+    "slug": "worlds-greatest-stretch",
+    "name": "World's Greatest Stretch",
+    "aliases": [],
+    "primaryMuscles": [
+      "full-body"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "hamstrings",
+      "back"
+    ],
+    "equipment": "bodyweight",
+    "artId": "worlds-greatest-stretch",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-leg-swings-stretch",
+    "slug": "leg-swings-stretch",
+    "name": "Leg Swings",
+    "aliases": [],
+    "primaryMuscles": [
+      "full-body"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "hamstrings",
+      "quadriceps"
+    ],
+    "equipment": "bodyweight",
+    "artId": "leg-swings-stretch",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-torso-twist-stretch",
+    "slug": "torso-twist-stretch",
+    "name": "Torso Twists",
+    "aliases": [],
+    "primaryMuscles": [
+      "full-body"
+    ],
+    "secondaryMuscles": [
+      "core",
+      "back"
+    ],
+    "equipment": "bodyweight",
+    "artId": "torso-twist-stretch",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-doorway-chest-stretch",
+    "slug": "doorway-chest-stretch",
+    "name": "Doorway Chest Stretch",
+    "aliases": [],
+    "primaryMuscles": [
+      "chest"
+    ],
+    "secondaryMuscles": [
+      "shoulders",
+      "full-body"
+    ],
+    "equipment": "other",
+    "artId": "doorway-chest-stretch",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-childs-pose",
+    "slug": "childs-pose",
+    "name": "Child's Pose",
+    "aliases": [],
+    "primaryMuscles": [
+      "back"
+    ],
+    "secondaryMuscles": [
+      "shoulders",
+      "glutes",
+      "full-body"
+    ],
+    "equipment": "bodyweight",
+    "artId": "childs-pose",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-kneeling-hip-flexor-stretch",
+    "slug": "kneeling-hip-flexor-stretch",
+    "name": "Kneeling Hip Flexor Stretch",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "quadriceps",
+      "full-body"
+    ],
+    "equipment": "bodyweight",
+    "artId": "kneeling-hip-flexor-stretch",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-hamstring-stretch",
+    "slug": "hamstring-stretch",
+    "name": "Hamstring Stretch",
+    "aliases": [],
+    "primaryMuscles": [
+      "hamstrings"
+    ],
+    "secondaryMuscles": [
+      "calves",
+      "full-body"
+    ],
+    "equipment": "bodyweight",
+    "artId": "hamstring-stretch",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-standing-quad-stretch",
+    "slug": "standing-quad-stretch",
+    "name": "Standing Quad Stretch",
+    "aliases": [],
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "full-body"
+    ],
+    "equipment": "bodyweight",
+    "artId": "standing-quad-stretch",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-seated-forward-fold-stretch",
+    "slug": "seated-forward-fold-stretch",
+    "name": "Seated Forward Fold",
+    "aliases": [],
+    "primaryMuscles": [
+      "hamstrings"
+    ],
+    "secondaryMuscles": [
+      "back",
+      "calves",
+      "full-body"
+    ],
+    "equipment": "bodyweight",
+    "artId": "seated-forward-fold-stretch",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-cross-body-shoulder-stretch",
+    "slug": "cross-body-shoulder-stretch",
+    "name": "Cross-Body Shoulder Stretch",
+    "aliases": [],
+    "primaryMuscles": [
+      "shoulders"
+    ],
+    "secondaryMuscles": [
+      "back",
+      "full-body"
+    ],
+    "equipment": "bodyweight",
+    "artId": "cross-body-shoulder-stretch",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-wall-calf-stretch",
+    "slug": "wall-calf-stretch",
+    "name": "Wall Calf Stretch",
+    "aliases": [],
+    "primaryMuscles": [
+      "calves"
+    ],
+    "secondaryMuscles": [
+      "full-body"
+    ],
+    "equipment": "bodyweight",
+    "artId": "wall-calf-stretch",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  },
+  {
+    "id": "exercise-butterfly-stretch",
+    "slug": "butterfly-stretch",
+    "name": "Butterfly Stretch",
+    "aliases": [],
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "full-body"
+    ],
+    "equipment": "bodyweight",
+    "artId": "butterfly-stretch",
+    "frames": 3,
+    "instructions": [],
+    "tips": []
+  }
+]

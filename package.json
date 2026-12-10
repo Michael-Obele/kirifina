@@ -11,9 +11,13 @@
     "build": "cd apps/web && bun run build",
     "check": "cd apps/web && bun run check",
     "server": "cd apps/server && bun run dev",
-    "server:start": "cd apps/server && bun run start"
+    "server:start": "cd apps/server && bun run start",
+    "catalogue:import": "bun scripts/import-catalogue.ts",
+    "catalogue:validate": "bun scripts/validate-catalogue.ts",
+    "catalogue:budget": "bun scripts/measure-catalogue.ts"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.13.0"
+    "@tauri-apps/cli": "^2.13.0",
+    "valibot": "^1.6.0"
   }
 }

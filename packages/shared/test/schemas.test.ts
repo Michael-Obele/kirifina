@@ -71,6 +71,7 @@ const artRow = {
   attribution: 'Workout Guide by Bryl Lim, Everkinetic pose artwork by Greg Priday',
   frameCount: 2,
   bytes: 4211,
+  change: 'converted to tinted path, geometry unchanged',
 };
 
 const workout = {
@@ -300,6 +301,7 @@ describe('catalogue', () => {
     expect(v.safeParse(ArtManifestRowSchema, { ...artRow, sourceUrl: 'not a url' }).success).toBe(false);
     expect(v.safeParse(ArtManifestRowSchema, { ...artRow, frameCount: 0 }).success).toBe(false);
     expect(v.safeParse(ArtManifestRowSchema, { ...artRow, bytes: -1 }).success).toBe(false);
+    expect(v.safeParse(ArtManifestRowSchema, { ...artRow, change: '' }).success).toBe(false);
   });
 });
 
