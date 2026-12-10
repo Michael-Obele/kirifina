@@ -1,0 +1,149 @@
+<script lang="ts">
+	import type { UnitsPreference } from '@kirifina/shared';
+	import {
+		diffDays,
+		formatDisplayWeight,
+		mondayOfWeek,
+		type HeatmapDay
+	} from '$lib/progress/progress';
+
+	type TrainingHeatmapProps = {
+		days: readonly HeatmapDay[];
+		units: UnitsPreference;
+	};
+
+	let { days, units }: TrainingHeatmapProps = $props();
+
+	const cell = 10;
+	const gap = 2;
+	const step = cell + gap;
+	const rowCount = 7;
+
+	const weeks = $derived.by(() => {
+		if (days.length === 0) return [];
+		const leading = diffDays(mondayOfWeek(days[0].date), days[0].date);
+		const cells: (HeatmapDay | null)[] = [
+			...Array.from({ length: leading }, () => null),
+			...days
+		];
+		while (cells.length % rowCount !== 0) cells.push(null);
+		const columns: (HeatmapDay | null)[][] = [];
+		for (let start = 0; start < cells.length; start += rowCount) {
+			columns.push(cells.slice(start, start + rowCount));
+		}
+		return columns;
+	});
+
+	const width = $derived(Math.max(1, weeks.length * step - gap));
+	const height = rowCount * step - gap;
+	const levelOpacity = [0, 0.5, 0.7, 0.88, 1] as const;
+
+	const trainingDayCount = $derived(days.filter((day) => day.completedSetCount > 0).length);
+	const workoutCount = $derived(days.reduce((sum, day) => sum + day.workoutCount, 0));
+	const summary = $derived(
+		'Training heatmap for the last 12 months: ' +
+			trainingDayCount +
+			(trainingDayCount === 1 ? ' training day' : ' training days') +
+			' and ' +
+			workoutCount +
+			(workoutCount === 1 ? ' workout' : ' workouts') +
+			'. Monthly totals are in the table below the chart.'
+	);
+
+	function formatDateLong(isoDate: string): string {
+		const parsed = new Date(isoDate + 'T00:00:00');
+		if (Number.isNaN(parsed.getTime())) return isoDate;
+		return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(parsed);
+	}
+
+	function cellTitle(day: HeatmapDay): string {
+		const sets =
+			day.completedSetCount + (day.completedSetCount === 1 ? ' completed set' : ' completed sets');
+		const workouts = day.workoutCount + (day.workoutCount === 1 ? ' workout' : ' workouts');
+		return (
+			formatDateLong(day.date) +
+			': ' +
+			sets +
+			' in ' +
+			workouts +
+			', volume ' +
+			formatDisplayWeight(day.volumeKg, units) +
+			' ' +
+			(units === 'imperial' ? 'lb' : 'kg')
+		);
+	}
+</script>
+
+<svg
+	viewBox="0 0 {width} {height}"
+	class="block h-auto w-full"
+	role="img"
+	aria-labelledby="training-heatmap-title training-heatmap-desc"
+>
+	<title id="training-heatmap-title">Training heatmap, last 12 months</title>
+	<desc id="training-heatmap-desc">{summary}</desc>
+	<defs>
+		<pattern
+			id="heatmap-level-pattern"
+			width="4"
+			height="4"
+			patternUnits="userSpaceOnUse"
+			patternTransform="rotate(45)"
+		>
+			<rect width="4" height="4" fill="transparent" />
+			<line x1="0" y1="0" x2="0" y2="4" stroke="var(--background)" stroke-width="1.4" opacity="0.55" />
+		</pattern>
+	</defs>
+	{#each weeks as week, column (column)}
+		{#each week as day, row (row)}
+			{#if day !== null}
+				<rect
+					x={column * step}
+					y={row * step}
+					width={cell}
+					height={cell}
+					rx="2"
+					style="fill: {day.level === 0 ? 'var(--muted)' : 'var(--accent)'}; fill-opacity: {day.level === 0 ? 1 : levelOpacity[day.level]};"
+					stroke={day.level >= 4 ? 'var(--foreground)' : 'var(--border)'}
+					stroke-width={day.level >= 4 ? 1.4 : 0.75}
+				>
+					<title>{cellTitle(day)}</title>
+				</rect>
+				{#if day.level >= 3}
+					<rect
+						x={column * step}
+						y={row * step}
+						width={cell}
+						height={cell}
+						rx="2"
+						fill="url(#heatmap-level-pattern)"
+						aria-hidden="true"
+					/>
+				{/if}
+			{/if}
+		{/each}
+	{/each}
+</svg>
+
+<ul class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm leading-snug text-muted-foreground" aria-label="Heatmap legend">
+	<li class="flex items-center gap-2">
+		<span aria-hidden="true" class="inline-block size-3.5 rounded-sm border border-border bg-muted"></span>
+		No completed sets
+	</li>
+	<li class="flex items-center gap-2">
+		<span aria-hidden="true" class="inline-block size-3.5 rounded-sm border border-border bg-accent opacity-50"></span>
+		1 to 3 sets
+	</li>
+	<li class="flex items-center gap-2">
+		<span aria-hidden="true" class="inline-block size-3.5 rounded-sm border border-border bg-accent opacity-70"></span>
+		4 to 7 sets
+	</li>
+	<li class="flex items-center gap-2">
+		<span aria-hidden="true" class="inline-block size-3.5 rounded-sm border border-border bg-accent opacity-90"></span>
+		8 to 12 sets, hatched
+	</li>
+	<li class="flex items-center gap-2">
+		<span aria-hidden="true" class="inline-block size-3.5 rounded-sm border-2 border-foreground bg-accent"></span>
+		13 or more sets, hatched and outlined
+	</li>
+</ul>
