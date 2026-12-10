@@ -4,6 +4,7 @@
 	import { ArrowLeft, ArrowRight, Check, Plus, RotateCcw, Search, X } from '@lucide/svelte';
 	import { Equipments, type BodyRegion, type Equipment, type ExerciseCatalogueEntry, type Workout, type WorkoutSet } from '@kirifina/shared';
 	import BodyMap from '$lib/components/body-map.svelte';
+	import ExerciseArt from '$lib/components/exercise-art.svelte';
 	import WorkoutHistory from '$lib/components/workout-history.svelte';
 	import { Badge } from '$lib/components/ui/badge/index.js';
 	import { Button } from '$lib/components/ui/button/index.js';
@@ -369,9 +370,9 @@
 			<div aria-busy="true" aria-label="Loading exercises" class="mt-6">
 				<p class="text-base text-muted-foreground">Loading exercises…</p>
 				<div class="mt-4 space-y-3" aria-hidden="true">
-					<div class="h-24 animate-pulse rounded-lg bg-muted"></div>
-					<div class="h-24 animate-pulse rounded-lg bg-muted"></div>
-					<div class="h-24 animate-pulse rounded-lg bg-muted"></div>
+					<div class="h-24 animate-pulse rounded-lg bg-muted motion-reduce:animate-none"></div>
+					<div class="h-24 animate-pulse rounded-lg bg-muted motion-reduce:animate-none"></div>
+					<div class="h-24 animate-pulse rounded-lg bg-muted motion-reduce:animate-none"></div>
 				</div>
 			</div>
 		{:else if catalogueStatus === 'error'}
@@ -446,19 +447,12 @@
 					{#each results as exercise (exercise.id)}
 						{@const isPicked = selectedExerciseIds.includes(exercise.id)}
 						<li class="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card p-3">
-							<div
-								class="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted text-muted-foreground"
-								aria-hidden="true"
-							>
-								<img
-									src={'/art/' + exercise.artId + '/frame-1.svg'}
-									alt=""
-									loading="lazy"
-									width="512"
-									height="512"
-									class="size-16"
-								/>
-							</div>
+							<ExerciseArt
+								artId={exercise.artId}
+								name={exercise.name}
+								boxClass="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted text-muted-foreground"
+								imgClass="size-16"
+							/>
 							<div class="min-w-0 flex-1 basis-44">
 								<h2
 									title={exercise.name}

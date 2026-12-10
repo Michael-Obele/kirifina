@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { ArrowLeft, CloudOff, Download, LogOut, RefreshCw, Server, TriangleAlert } from '@lucide/svelte';
 	import { isDeleteConfirmed } from '$lib/data/purge';
 	import { purgeEverythingOnDevice } from '$lib/data/purge-store';
@@ -331,6 +332,13 @@ async function resolveConflict(conflict: ConflictEntry, choice: 'local' | 'serve
 			if (signedInEmail !== null) {
 				await runSyncFromPage();
 			}
+			// The choice buttons unmount with the resolved conflict, so
+			// move focus to a heading that survives: the conflicts
+			// heading while any remain, otherwise the page heading.
+			await tick();
+			document
+				.getElementById(conflicts.length > 0 ? 'conflicts-heading' : 'server-page-heading')
+				?.focus();
 		} catch (cause) {
 			resolveError = 'The choice could not be saved. ' + describeCause(cause);
 			await refreshCounts().catch(() => undefined);
@@ -420,7 +428,7 @@ async function confirmDeleteAccount(): Promise<void> {
 	</Button>
 
 	<p class="mt-2 text-sm font-semibold uppercase tracking-widest text-primary-text">More · Server sync</p>
-	<h1 class="mt-2 font-heading text-4xl font-semibold uppercase leading-none tracking-wide sm:text-5xl">
+	<h1 id="server-page-heading" tabindex="-1" class="mt-2 font-heading text-4xl font-semibold uppercase leading-none tracking-wide sm:text-5xl">
 		Server connection
 	</h1>
 	<p class="mt-4 max-w-prose text-base leading-relaxed text-muted-foreground">
@@ -636,7 +644,7 @@ async function confirmDeleteAccount(): Promise<void> {
 		{#if conflicts.length > 0}
 			<Card.Root class="mt-6 w-full" role="alert">
 				<Card.Header>
-					<Card.Title class="font-heading text-2xl uppercase tracking-wide">Conflicts to resolve</Card.Title>
+					<Card.Title id="conflicts-heading" tabindex={-1} class="font-heading text-2xl uppercase tracking-wide">Conflicts to resolve</Card.Title>
 					<Card.Description class="text-base">
 						The same record changed on this device and on the server. Nothing was overwritten:
 						choose which version to keep. Your choice is saved as a new version and syncs like any

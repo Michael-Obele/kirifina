@@ -218,6 +218,8 @@
 			announcement =
 				bodyKindLabel(record.kind) + ' from ' + formattedDate(record.date) + ' deleted.';
 			await loadBody(false);
+			await tick();
+			document.getElementById('body-records-heading')?.focus();
 		} catch (cause) {
 			saveError = 'That record could not be deleted on this device. ' + describeCause(cause);
 		}
@@ -266,6 +268,8 @@
 			await localMedia.delete(photo.id);
 			announcement = 'Progress photo deleted from this device.';
 			await loadBody(false);
+			await tick();
+			document.getElementById('body-photos-heading')?.focus();
 		} catch (cause) {
 			photoError = 'That photo could not be deleted on this device. ' + describeCause(cause);
 		}
@@ -471,13 +475,13 @@
 								<polyline
 									points={trendSparklinePoints(trend.series)}
 									fill="none"
-									stroke="var(--primary)"
+									stroke="var(--chart-1)"
 									stroke-width="2.5"
 									stroke-linejoin="round"
 									stroke-linecap="round"
 								/>
 								{#if trend.series.length === 1}
-									<circle cx="50" cy="18" r="3" fill="var(--primary)" />
+									<circle cx="50" cy="18" r="3" fill="var(--chart-1)" />
 								{/if}
 							</svg>
 							<p class="mt-2 text-base leading-relaxed">
@@ -498,7 +502,7 @@
 		{/if}
 
 		<section aria-labelledby="body-records-heading" class="mt-10">
-			<h2 id="body-records-heading" class="font-heading text-3xl font-semibold uppercase tracking-wide">Records</h2>
+			<h2 id="body-records-heading" tabindex="-1" class="font-heading text-3xl font-semibold uppercase tracking-wide">Records</h2>
 			{#if sortedRecords.length === 0}
 				<Card.Root class="mt-4 w-full">
 					<Card.Header>
@@ -548,7 +552,7 @@
 		</section>
 
 		<section aria-labelledby="body-photos-heading" class="mt-10">
-			<h2 id="body-photos-heading" class="font-heading text-3xl font-semibold uppercase tracking-wide">Progress photos</h2>
+			<h2 id="body-photos-heading" tabindex="-1" class="font-heading text-3xl font-semibold uppercase tracking-wide">Progress photos</h2>
 			<p class="mt-2 max-w-prose text-base leading-relaxed text-muted-foreground">
 				Photos are downsized and re-encoded on this device, which strips location and camera
 				metadata. They stay in this device's local photo store only and are never uploaded or

@@ -658,6 +658,7 @@
 				{#if restoreProgress !== null}
 					<div class="mt-4">
 						<Progress
+							class="[&>[data-slot=progress-indicator]]:bg-chart-1"
 							value={restorePercent}
 							aria-label={'Restoring: ' + String(restoreProgress.done) + ' of ' + String(restoreProgress.total) + ' records'}
 						/>
@@ -670,9 +671,9 @@
 			{#if preview !== null}
 				<Card.Content>
 					<section aria-labelledby="restore-preview-heading">
-						<h3 id="restore-preview-heading" class="font-heading text-2xl font-semibold uppercase tracking-wide">
+						<h2 id="restore-preview-heading" class="font-heading text-2xl font-semibold uppercase tracking-wide">
 							Backup preview
-						</h3>
+						</h2>
 						<p class="mt-2 text-base leading-relaxed text-muted-foreground">
 							Exported {exportedAtLabel(preview.exportedAt)}, schema version {preview.schemaVersion}.
 							{#if preview.includesMedia}
@@ -755,9 +756,9 @@
 			{#if report !== null}
 				<Card.Content>
 					<section aria-labelledby="restore-report-heading">
-						<h3 id="restore-report-heading" class="font-heading text-2xl font-semibold uppercase tracking-wide">
+						<h2 id="restore-report-heading" class="font-heading text-2xl font-semibold uppercase tracking-wide">
 							Restore report
-						</h3>
+						</h2>
 						<ul class="mt-3 list-none space-y-2 p-0" aria-label="Restore results per record type">
 							{#each reportRows() as row (row.name)}
 								<li class="rounded-lg border border-border px-3 py-2 text-base">

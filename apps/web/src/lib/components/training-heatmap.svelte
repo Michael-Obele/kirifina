@@ -36,7 +36,6 @@
 
 	const width = $derived(Math.max(1, weeks.length * step - gap));
 	const height = rowCount * step - gap;
-	const levelOpacity = [0, 0.5, 0.7, 0.88, 1] as const;
 
 	const trainingDayCount = $derived(days.filter((day) => day.completedSetCount > 0).length);
 	const workoutCount = $derived(days.reduce((sum, day) => sum + day.workoutCount, 0));
@@ -93,6 +92,15 @@
 			<rect width="4" height="4" fill="transparent" />
 			<line x1="0" y1="0" x2="0" y2="4" stroke="var(--background)" stroke-width="1.4" opacity="0.55" />
 		</pattern>
+		<pattern
+			id="heatmap-level2-pattern"
+			width="4"
+			height="4"
+			patternUnits="userSpaceOnUse"
+		>
+			<rect width="4" height="4" fill="transparent" />
+			<line x1="0" y1="2" x2="4" y2="2" stroke="var(--background)" stroke-width="1.4" opacity="0.55" />
+		</pattern>
 	</defs>
 	{#each weeks as week, column (column)}
 		{#each week as day, row (row)}
@@ -103,12 +111,23 @@
 					width={cell}
 					height={cell}
 					rx="2"
-					style="fill: {day.level === 0 ? 'var(--muted)' : 'var(--accent)'}; fill-opacity: {day.level === 0 ? 1 : levelOpacity[day.level]};"
+					style="fill: {day.level === 0 ? 'var(--muted)' : 'var(--accent-text)'};"
 					stroke={day.level >= 4 ? 'var(--foreground)' : 'var(--border)'}
 					stroke-width={day.level >= 4 ? 1.4 : 0.75}
 				>
 					<title>{cellTitle(day)}</title>
 				</rect>
+				{#if day.level === 2}
+					<rect
+						x={column * step}
+						y={row * step}
+						width={cell}
+						height={cell}
+						rx="2"
+						fill="url(#heatmap-level2-pattern)"
+						aria-hidden="true"
+					/>
+				{/if}
 				{#if day.level >= 3}
 					<rect
 						x={column * step}
@@ -131,19 +150,19 @@
 		No completed sets
 	</li>
 	<li class="flex items-center gap-2">
-		<span aria-hidden="true" class="inline-block size-3.5 rounded-sm border border-border bg-accent opacity-50"></span>
+		<span aria-hidden="true" class="inline-block size-3.5 rounded-sm border border-border bg-accent-text"></span>
 		1 to 3 sets
 	</li>
 	<li class="flex items-center gap-2">
-		<span aria-hidden="true" class="inline-block size-3.5 rounded-sm border border-border bg-accent opacity-70"></span>
-		4 to 7 sets
+		<span aria-hidden="true" class="inline-block size-3.5 rounded-sm border border-border bg-accent-text" style="background-image: repeating-linear-gradient(0deg, transparent 0 2px, var(--background) 2px 3px);"></span>
+		4 to 7 sets, lined
 	</li>
 	<li class="flex items-center gap-2">
-		<span aria-hidden="true" class="inline-block size-3.5 rounded-sm border border-border bg-accent opacity-90"></span>
+		<span aria-hidden="true" class="inline-block size-3.5 rounded-sm border border-border bg-accent-text" style="background-image: repeating-linear-gradient(45deg, transparent 0 2px, var(--background) 2px 3px);"></span>
 		8 to 12 sets, hatched
 	</li>
 	<li class="flex items-center gap-2">
-		<span aria-hidden="true" class="inline-block size-3.5 rounded-sm border-2 border-foreground bg-accent"></span>
+		<span aria-hidden="true" class="inline-block size-3.5 rounded-sm border-2 border-foreground bg-accent-text" style="background-image: repeating-linear-gradient(45deg, transparent 0 2px, var(--background) 2px 3px);"></span>
 		13 or more sets, hatched and outlined
 	</li>
 </ul>

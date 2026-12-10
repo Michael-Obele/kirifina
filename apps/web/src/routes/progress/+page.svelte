@@ -229,12 +229,12 @@
 		{#if status === 'loading'}
 			<div aria-busy="true" aria-label="Loading progress" class="mt-8">
 				<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-hidden="true">
-					<div class="h-36 animate-pulse rounded-lg bg-muted"></div>
-					<div class="h-36 animate-pulse rounded-lg bg-muted"></div>
-					<div class="h-36 animate-pulse rounded-lg bg-muted"></div>
-					<div class="h-36 animate-pulse rounded-lg bg-muted"></div>
+					<div class="h-36 animate-pulse rounded-lg bg-muted motion-reduce:animate-none"></div>
+					<div class="h-36 animate-pulse rounded-lg bg-muted motion-reduce:animate-none"></div>
+					<div class="h-36 animate-pulse rounded-lg bg-muted motion-reduce:animate-none"></div>
+					<div class="h-36 animate-pulse rounded-lg bg-muted motion-reduce:animate-none"></div>
 				</div>
-				<div class="mt-6 h-64 animate-pulse rounded-lg bg-muted" aria-hidden="true"></div>
+				<div class="mt-6 h-64 animate-pulse rounded-lg bg-muted motion-reduce:animate-none" aria-hidden="true"></div>
 				<p class="mt-4 text-base text-muted-foreground">Reading workouts saved on this device.</p>
 			</div>
 		{:else if status === 'error'}
@@ -327,7 +327,7 @@
 						<Progress
 							value={goalProgress.percent}
 							max={100}
-							class="h-3"
+							class="h-3 [&>[data-slot=progress-indicator]]:bg-chart-1"
 							aria-label="Weekly goal progress: {goalProgress.workoutsThisWeek} of {goalProgress.goal} workouts this week"
 						/>
 					</Card.Content>

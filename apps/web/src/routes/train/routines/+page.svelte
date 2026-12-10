@@ -250,8 +250,8 @@
 	{#if status === 'loading'}
 		<div aria-busy="true" aria-label="Loading routines" class="mt-6">
 			<div class="space-y-3" aria-hidden="true">
-				<div class="h-24 animate-pulse rounded-lg bg-muted"></div>
-				<div class="h-24 animate-pulse rounded-lg bg-muted"></div>
+				<div class="h-24 animate-pulse rounded-lg bg-muted motion-reduce:animate-none"></div>
+				<div class="h-24 animate-pulse rounded-lg bg-muted motion-reduce:animate-none"></div>
 			</div>
 			<p class="mt-4 text-base text-muted-foreground">Reading routines saved on this device.</p>
 		</div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { FileUp, Info, X } from '@lucide/svelte';
 	import type { CustomExercise, ExerciseCatalogueEntry } from '@kirifina/shared';
 	import * as AlertDialog from '$lib/components/ui/alert-dialog/index.js';
@@ -170,9 +171,11 @@
 		}
 	}
 
-	function removeItem(key: string): void {
+	async function removeItem(key: string): Promise<void> {
 		if (busyKey !== null) return;
 		pending = pending.filter((item) => item.key !== key);
+		await tick();
+		document.getElementById('import-files')?.focus();
 	}
 
 	function askConfirm(key: string): void {
@@ -312,13 +315,13 @@
 					class="rounded-lg border border-border p-4"
 				>
 					<div class="flex items-start justify-between gap-3">
-						<h3 class="min-w-0 break-words text-base font-semibold">{item.fileName}</h3>
+						<h2 class="min-w-0 break-words text-base font-semibold">{item.fileName}</h2>
 						{#if !item.done}
 							<Button
 								type="button"
 								variant="ghost"
 								disabled={busyKey !== null}
-								onclick={() => removeItem(item.key)}
+								onclick={() => void removeItem(item.key)}
 								aria-label={'Remove ' + item.fileName + ' from the list'}
 								class="min-h-11 min-w-11 shrink-0 px-2"
 							>
@@ -408,7 +411,7 @@
 						{/if}
 
 						{#if item.result.specimens.length > 0}
-							<h4 class="mt-4 text-base font-semibold">First workouts in this file</h4>
+							<h3 class="mt-4 text-base font-semibold">First workouts in this file</h3>
 							<ul class="mt-2 list-none space-y-2 p-0" aria-label="Sample workouts from the preview">
 								{#each item.result.specimens as specimen (specimen.date + specimen.title + specimen.setCount)}
 									<li class="rounded-lg border border-border px-3 py-2 text-base">
@@ -421,9 +424,9 @@
 						{/if}
 
 						{#if item.result.report.skipped.length > 0}
-							<h4 class="mt-4 text-base font-semibold">
+							<h3 class="mt-4 text-base font-semibold">
 								Skipped rows (showing {skippedShown(item).length} of {item.result.report.skipped.length})
-							</h4>
+							</h3>
 							<ul class="mt-2 list-disc space-y-1 pl-6 text-base leading-relaxed text-muted-foreground">
 								{#each skippedShown(item) as skipped (String(skipped.row) + skipped.reason)}
 									<li>Row {skipped.row}: {skipped.reason}</li>
@@ -454,7 +457,7 @@
 
 					{#if item.applyReport !== null}
 						<section aria-labelledby={'import-report-' + item.key} class="mt-4">
-							<h4 id={'import-report-' + item.key} class="text-base font-semibold">Import report</h4>
+							<h3 id={'import-report-' + item.key} class="text-base font-semibold">Import report</h3>
 							<p class="mt-2 text-base leading-relaxed">
 								Written: {item.applyReport.written.workouts}
 								{item.applyReport.written.workouts === 1 ? 'workout' : 'workouts'},

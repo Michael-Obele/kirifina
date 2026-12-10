@@ -282,7 +282,7 @@
 					{#each Array.from({ length: 12 }, (_, index) => index) as index (index)}
 						<span
 							aria-hidden="true"
-							class="h-3 rounded-sm {index < steppedFilled ? 'bg-primary' : 'bg-muted'}"
+							class="h-3 rounded-sm {index < steppedFilled ? 'bg-chart-1' : 'bg-muted'}"
 						></span>
 					{/each}
 				</div>
@@ -299,7 +299,7 @@
 						fill="none"
 						stroke-width="10"
 						stroke-linecap="round"
-						class="stroke-primary transition-[stroke-dashoffset] duration-200 ease-linear"
+						class="stroke-chart-1 transition-[stroke-dashoffset] duration-200 ease-linear"
 						stroke-dasharray={RING_CIRCUMFERENCE}
 						stroke-dashoffset={ringOffset}
 					/>

@@ -8,7 +8,19 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Kirifina semantic tokens: plan/ux.md measured light/dark pairs. */
+/* Kirifina semantic tokens: plan/ux.md measured light/dark pairs.
+ * M8 re-measurement (docs/evidence/m8/contrast.md): the brand orange
+ * #F97316 ring measured 2.68:1 on the light background, below the 3:1
+ * non-text floor, so the light ring uses the darker orange #C2410C
+ * (4.95:1 on the light background) and the dark ring #FB923C (6.49:1
+ * on the dark background); #F97316 stays the fill colour. Light
+ * accent-text darkened to #166534 and dark accent-text lightened to
+ * #4ADE80 so both pass on muted surfaces and accent/15 tints.
+ * --input borders darkened/lightened to #64748B / #9CA3AF so input
+ * boundaries clear 3:1 in both modes; --border stays decorative.
+ * Light destructive darkened to #991B1B (red-800) so destructive text
+ * clears 4.5:1 even on the /20 tint over the light background
+ * (5.53:1; #B91C1C measured 4.39:1 there). */
 :root {
 	color-scheme: light;
 	--radius: 0.5rem;
@@ -27,16 +39,16 @@
 	--muted-foreground: #475569;
 	--accent: #22C55E;
 	--accent-foreground: #0F172A;
-	--accent-text: #15803D;
-	--destructive: #B91C1C;
+	--accent-text: #166534;
+	--destructive: #991B1B;
 	--destructive-foreground: #FFFFFF;
 	--border: #E2E8F0;
-	--input: #E2E8F0;
-	--ring: #F97316;
+	--input: #64748B;
+	--ring: #C2410C;
 	--chart-1: #C2410C;
 	--chart-2: #15803D;
 	--chart-3: #475569;
-	--chart-4: #F97316;
+	--chart-4: #C2410C;
 	--chart-5: #0F172A;
 	--sidebar: #FFFFFF;
 	--sidebar-foreground: #0F172A;
@@ -45,7 +57,7 @@
 	--sidebar-accent: #EEF2F7;
 	--sidebar-accent-foreground: #0F172A;
 	--sidebar-border: #E2E8F0;
-	--sidebar-ring: #F97316;
+	--sidebar-ring: #C2410C;
 	--motion-fast: 160ms;
 	--motion-base: 200ms;
 	--motion-slow: 300ms;
@@ -57,8 +69,9 @@
  * 5.07:1 (the alert-dialog destructive action surface), foreground
  * #0F172A on solid destructive 12.34:1. Previous #F87171 measured
  * 4.32:1 on the dark card and 3.26:1 on card + destructive/20.
- * Known limit: the transient dark hover blend (destructive/30) still
- * measures under 4.5:1; no resting surface uses /30. */
+ * The destructive button hover no longer deepens the tint to /30
+ * (measured 3.95:1 on the dark card); hover keeps the resting tint
+ * and adds an underline instead, in both modes. */
 .dark {
 	color-scheme: dark;
 	--background: #1F2937;
@@ -76,12 +89,12 @@
 	--muted-foreground: #CBD5E1;
 	--accent: #22C55E;
 	--accent-foreground: #0F172A;
-	--accent-text: #22C55E;
+	--accent-text: #4ADE80;
 	--destructive: #FECACA;
 	--destructive-foreground: #0F172A;
 	--border: #4B5563;
-	--input: #4B5563;
-	--ring: #F97316;
+	--input: #9CA3AF;
+	--ring: #FB923C;
 	--chart-1: #FB923C;
 	--chart-2: #22C55E;
 	--chart-3: #CBD5E1;
@@ -94,7 +107,7 @@
 	--sidebar-accent: #37414F;
 	--sidebar-accent-foreground: #F8FAFC;
 	--sidebar-border: #4B5563;
-	--sidebar-ring: #F97316;
+	--sidebar-ring: #FB923C;
 }
 
 @theme inline {
@@ -163,6 +176,17 @@
 		outline: 2px solid var(--ring);
 		outline-offset: 2px;
 	}
+}
+
+/* Guaranteed focus indicator. This rule is intentionally unlayered:
+ * unlayered author styles win over Tailwind's layered utilities, so
+ * the solid --ring outline (offset from the component, against the
+ * surrounding surface) applies even where a component utility sets
+ * outline-none and a translucent ring shadow. The shadow ring stays
+ * as a secondary cue; the outline is the measured indicator. */
+:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -359,6 +359,8 @@
 			if (editingId === entry.id) cancelEdit();
 			announcement = 'Journal entry from ' + formattedDate(entry.date) + ' deleted.';
 			await loadJournal(false);
+			await tick();
+			document.getElementById('journal-entries-heading')?.focus();
 		} catch (cause) {
 			saveError =
 				'That entry could not be deleted on this device. ' + describeCause(cause);
@@ -501,7 +503,7 @@
 									variant="link"
 									disabled={saving}
 									onclick={() => (removePhoto = false)}
-									class="min-h-11 px-2 text-base"
+									class="min-h-11 px-2 text-base text-primary-text underline underline-offset-4"
 								>
 									Keep it instead
 								</Button>
@@ -569,7 +571,7 @@
 									variant="link"
 									disabled={saving}
 									onclick={() => (removeVideo = false)}
-									class="min-h-11 px-2 text-base"
+									class="min-h-11 px-2 text-base text-primary-text underline underline-offset-4"
 								>
 									Keep it instead
 								</Button>
@@ -625,7 +627,7 @@
 		</Card.Root>
 
 		<section aria-labelledby="journal-entries-heading" class="mt-10">
-			<h2 id="journal-entries-heading" class="font-heading text-3xl font-semibold uppercase tracking-wide">Entries</h2>
+			<h2 id="journal-entries-heading" tabindex="-1" class="font-heading text-3xl font-semibold uppercase tracking-wide">Entries</h2>
 			{#if groups.length === 0}
 				<Card.Root class="mt-4 w-full">
 					<Card.Header>

@@ -638,9 +638,9 @@
 			</div>
 		{:else if phase === 'consent'}
 			<div class="rounded-lg border border-border bg-background px-4 py-4">
-				<h3 class="flex items-center gap-2 text-base font-semibold">
+				<h2 class="flex items-center gap-2 text-base font-semibold">
 					<ShieldCheck aria-hidden="true" class="size-5 shrink-0" /> First, your consent
-				</h3>
+				</h2>
 				<p class="mt-2 max-w-prose text-base leading-relaxed text-muted-foreground">
 					No consent, no call. Before anything is sent, check exactly what leaves this device
 					when you build a week:
@@ -895,13 +895,13 @@
 			</form>
 		{:else if phase === 'preview'}
 			<div>
-				<h3
+				<h2
 					tabindex="-1"
 					bind:this={previewHeading}
 					class="font-heading text-xl uppercase tracking-wide focus:outline-none"
 				>
 					Review your draft
-				</h3>
+				</h2>
 				<p class="mt-3 max-w-prose text-base leading-relaxed text-muted-foreground">
 					This draft is only a preview. Edit anything, then save it as a brand-new routine —
 					saving never overwrites an existing routine.
@@ -1099,13 +1099,13 @@
 			</div>
 		{:else if phase === 'saved'}
 			<div role="status" class="rounded-lg bg-accent/15 px-4 py-4">
-				<h3
+				<h2
 					tabindex="-1"
 					bind:this={savedHeading}
 					class="font-heading text-xl uppercase tracking-wide focus:outline-none"
 				>
 					Routine saved
-				</h3>
+				</h2>
 				<p class="mt-3 text-base font-medium text-accent-text">
 					Saved as a new routine: {savedRoutineName}. It edits, syncs and deletes like any other
 					routine; nothing existing was overwritten. A small provenance note (the routine link,

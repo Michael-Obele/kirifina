@@ -29,6 +29,7 @@
 		type WorkoutSet,
 		type UnitsPreference
 	} from '@kirifina/shared';
+	import ExerciseArt from '$lib/components/exercise-art.svelte';
 	import * as AlertDialog from '$lib/components/ui/alert-dialog/index.js';
 	import { Badge } from '$lib/components/ui/badge/index.js';
 	import { Button } from '$lib/components/ui/button/index.js';
@@ -1108,8 +1109,8 @@
 		</h1>
 		<div aria-busy="true" aria-label="Loading routine" class="mt-6">
 			<div class="space-y-3" aria-hidden="true">
-				<div class="h-24 animate-pulse rounded-lg bg-muted"></div>
-				<div class="h-24 animate-pulse rounded-lg bg-muted"></div>
+				<div class="h-24 animate-pulse rounded-lg bg-muted motion-reduce:animate-none"></div>
+				<div class="h-24 animate-pulse rounded-lg bg-muted motion-reduce:animate-none"></div>
 			</div>
 			<p class="mt-4 text-base text-muted-foreground">Reading the routine saved on this device.</p>
 		</div>
@@ -1529,14 +1530,7 @@
 															aria-hidden="true"
 														>
 															{#if entry}
-																<img
-																	src={'/art/' + entry.artId + '/frame-1.svg'}
-																	alt=""
-																	loading="lazy"
-																	width="512"
-																	height="512"
-																	class="size-12"
-																/>
+																<ExerciseArt artId={entry.artId} name={entry.name} />
 															{:else}
 																<span class="px-1 text-center text-sm leading-snug">
 																	Not in catalogue
@@ -1964,14 +1958,7 @@
 																class="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted text-muted-foreground"
 																aria-hidden="true"
 															>
-																<img
-																	src={'/art/' + entry.artId + '/frame-1.svg'}
-																	alt=""
-																	loading="lazy"
-																	width="512"
-																	height="512"
-																	class="size-12"
-																/>
+																<ExerciseArt artId={entry.artId} name={entry.name} />
 															</div>
 															<div class="min-w-0 flex-1 basis-44">
 																<p title={entry.name} class="line-clamp-2 text-base font-semibold leading-snug">
