@@ -1,0 +1,155 @@
+<script lang="ts">
+	import { RotateCcw } from '@lucide/svelte';
+	import { Badge } from '$lib/components/ui/badge/index.js';
+	import { Button } from '$lib/components/ui/button/index.js';
+	import * as Card from '$lib/components/ui/card/index.js';
+	import { sets as setsRepo, workouts as workoutsRepo } from '#lib/data/repository.ts';
+	import {
+		formatDurationSec,
+		formatKg,
+		sortWorkoutsNewestFirst,
+		summarizeWorkout,
+		type WorkoutSummary
+	} from '$lib/session/session';
+
+	type HistoryStatus = 'loading' | 'ready' | 'error';
+
+	let status = $state<HistoryStatus>('loading');
+	let summaries = $state<WorkoutSummary[]>([]);
+	let errorMessage = $state<string | null>(null);
+	let reloadCount = $state(0);
+
+	const finished = $derived(summaries.filter((s) => s.workout.finishedAt !== null));
+	const inProgress = $derived(summaries.filter((s) => s.workout.finishedAt === null));
+
+	async function loadHistory(): Promise<void> {
+		status = 'loading';
+		errorMessage = null;
+		try {
+			const [workoutResult, setResult] = await Promise.all([workoutsRepo.list(), setsRepo.list()]);
+			const setsByWorkout = new Map<string, typeof setResult.records>();
+			for (const set of setResult.records) {
+				const existing = setsByWorkout.get(set.workoutId) ?? [];
+				existing.push(set);
+				setsByWorkout.set(set.workoutId, existing);
+			}
+			summaries = sortWorkoutsNewestFirst(workoutResult.records).map((workout) =>
+				summarizeWorkout(workout, setsByWorkout.get(workout.id) ?? [])
+			);
+			status = 'ready';
+		} catch (cause) {
+			status = 'error';
+			errorMessage = cause instanceof Error ? cause.message : String(cause);
+		}
+	}
+
+	$effect(() => {
+		void reloadCount;
+		void loadHistory();
+	});
+
+	function formattedDate(isoDate: string): string {
+		const parsed = new Date(isoDate + 'T00:00:00');
+		if (Number.isNaN(parsed.getTime())) return isoDate;
+		return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(parsed);
+	}
+
+	function summaryLine(summary: WorkoutSummary): string {
+		const exerciseWord = summary.exerciseCount === 1 ? 'exercise' : 'exercises';
+		const setWord = summary.setCount === 1 ? 'set' : 'sets';
+		const parts = [
+			summary.exerciseCount + ' ' + exerciseWord,
+			summary.completedSetCount + ' of ' + summary.setCount + ' ' + setWord + ' done'
+		];
+		if (summary.durationSec !== null) parts.push(formatDurationSec(summary.durationSec));
+		if (summary.volumeKg > 0) parts.push(formatKg(summary.volumeKg) + ' kg volume');
+		return parts.join(' · ');
+	}
+</script>
+
+{#snippet workoutRow(summary: WorkoutSummary)}
+	{@const isFinished = summary.workout.finishedAt !== null}
+	<li class="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card p-3">
+		<div class="min-w-0 flex-1 basis-52">
+			<h3 title={summary.workout.title} class="truncate text-base font-semibold leading-snug">
+				{summary.workout.title || 'Workout'}
+			</h3>
+			<p class="mt-1 text-sm leading-snug text-muted-foreground">
+				{formattedDate(summary.workout.date)} · {summaryLine(summary)}
+			</p>
+			<div class="mt-2">
+				{#if isFinished}
+					<Badge variant="secondary">Finished</Badge>
+				{:else}
+					<Badge variant="outline">In progress</Badge>
+				{/if}
+			</div>
+		</div>
+		<Button
+			href={'/train/session/' + summary.workout.id}
+			variant={isFinished ? 'outline' : 'default'}
+			class="min-h-11 min-w-11 shrink-0 px-4 text-base"
+			aria-label={(isFinished ? 'Open finished workout ' : 'Resume workout ') + (summary.workout.title || 'Workout')}
+		>
+			{isFinished ? 'Open' : 'Resume'}
+		</Button>
+	</li>
+{/snippet}
+
+{#if status === 'loading'}
+	<div aria-busy="true" aria-label="Loading workout history" class="mt-4">
+		<div class="space-y-3" aria-hidden="true">
+			<div class="h-20 animate-pulse rounded-lg bg-muted"></div>
+			<div class="h-20 animate-pulse rounded-lg bg-muted"></div>
+		</div>
+		<p class="mt-4 text-base text-muted-foreground">Reading workouts saved on this device.</p>
+	</div>
+{:else if status === 'error'}
+	<Card.Root class="mt-4 w-full" role="alert">
+		<Card.Header>
+			<Card.Title class="font-heading text-2xl uppercase tracking-wide">History could not be read</Card.Title>
+			<Card.Description class="text-base">
+				Your saved workouts could not be read from this device. {errorMessage ?? ''}
+			</Card.Description>
+		</Card.Header>
+		<Card.Footer>
+			<Button type="button" onclick={() => (reloadCount += 1)} class="min-h-11 px-4 text-base">
+				<RotateCcw aria-hidden="true" /> Try reading again
+			</Button>
+		</Card.Footer>
+	</Card.Root>
+{:else if summaries.length === 0}
+	<Card.Root class="mt-4 w-full">
+		<Card.Header>
+			<Card.Title class="font-heading text-2xl uppercase tracking-wide">No workouts yet</Card.Title>
+			<Card.Description class="text-base">
+				No workout has been saved on this device yet. Plan a workout in Train to fill your history.
+			</Card.Description>
+		</Card.Header>
+		<Card.Footer>
+			<Button href="/train" class="min-h-11 w-full px-4 text-base sm:w-auto">Plan a workout in Train</Button>
+		</Card.Footer>
+	</Card.Root>
+{:else}
+	{#if inProgress.length > 0}
+		<h3 class="mt-6 font-heading text-xl font-semibold uppercase tracking-wide">In progress</h3>
+		<ul class="mt-3 list-none space-y-3 p-0" aria-label="Workouts in progress">
+			{#each inProgress as summary (summary.workout.id)}
+				{@render workoutRow(summary)}
+			{/each}
+		</ul>
+	{/if}
+
+	<h3 class="mt-6 font-heading text-xl font-semibold uppercase tracking-wide">Finished workouts</h3>
+	{#if finished.length === 0}
+		<p class="mt-2 text-base text-muted-foreground">
+			No finished workout yet. Finish an in-progress workout and it will appear here.
+		</p>
+	{:else}
+		<ul class="mt-3 list-none space-y-3 p-0" aria-label="Finished workouts, newest first">
+			{#each finished as summary (summary.workout.id)}
+				{@render workoutRow(summary)}
+			{/each}
+		</ul>
+	{/if}
+{/if}

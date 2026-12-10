@@ -1,0 +1,328 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { Pause, Play, RotateCcw, SkipForward, Timer, Volume2, VolumeX, Vibrate } from '@lucide/svelte';
+	import { Button } from '$lib/components/ui/button/index.js';
+	import { Input } from '$lib/components/ui/input/index.js';
+	import { Label } from '$lib/components/ui/label/index.js';
+	import { Switch } from '$lib/components/ui/switch/index.js';
+	import {
+		clampRestDurationSec,
+		formatCountdownSec,
+		getRestSnapshot,
+		resumeRestEndsAt
+	} from '$lib/session/rest-timer';
+
+	type RestTimerProps = {
+		/** Rest length in seconds. Editable before or during a rest. */
+		durationSec?: number;
+		/** Wall-clock target end time (ms). Null when idle or paused. */
+		endsAt?: number | null;
+		/** Frozen remainder while paused. Null while running. */
+		pausedRemainingSec?: number | null;
+		/** Target end time already announced, so a reload does not beep again. */
+		notifiedEndsAt?: number | null;
+		soundEnabled?: boolean;
+		vibrationEnabled?: boolean;
+		onFinish?: () => void;
+	};
+
+	let {
+		durationSec = $bindable(90),
+		endsAt = $bindable(null),
+		pausedRemainingSec = $bindable(null),
+		notifiedEndsAt = $bindable(null),
+		soundEnabled = $bindable(true),
+		vibrationEnabled = $bindable(false),
+		onFinish
+	}: RestTimerProps = $props();
+
+	let nowMs = $state(Date.now());
+	let reducedMotion = $state(false);
+	let durationError = $state<string | null>(null);
+	let awayEndsAt = $state<number | null>(null);
+
+	const snapshot = $derived(
+		getRestSnapshot({ endsAt, durationSec, nowMs, pausedRemainingSec })
+	);
+	const countdownText = $derived(formatCountdownSec(snapshot.remainingSec));
+	const progressPercent = $derived(Math.round(snapshot.progress * 100));
+	const isFinished = $derived(snapshot.status === 'finished');
+	const finishedAway = $derived(isFinished && endsAt !== null && awayEndsAt === endsAt);
+	const statusText = $derived.by(() => {
+		if (snapshot.status === 'running') return 'Resting between sets';
+		if (snapshot.status === 'paused') return 'Rest paused';
+		if (snapshot.status === 'finished') {
+			return finishedAway
+				? 'Rest finished while away · finished ' + formatCountdownSec(snapshot.overshootSec) + ' ago'
+				: 'Rest finished';
+		}
+		return 'Rest timer ready';
+	});
+
+	const RING_RADIUS = 54;
+	const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+	const ringOffset = $derived(RING_CIRCUMFERENCE * (1 - snapshot.progress));
+	const steppedFilled = $derived(Math.round(snapshot.progress * 12));
+
+	onMount(() => {
+		const query = window.matchMedia('(prefers-reduced-motion: reduce)');
+		reducedMotion = query.matches;
+		const onChange = (event: MediaQueryListEvent) => {
+			reducedMotion = event.matches;
+		};
+		query.addEventListener('change', onChange);
+		return () => query.removeEventListener('change', onChange);
+	});
+
+	// Tick a quarter-second while a target exists. The display always derives
+	// from endsAt and the wall clock, so sleep or backgrounding cannot drift it.
+	$effect(() => {
+		if (endsAt === null && pausedRemainingSec === null) return;
+		nowMs = Date.now();
+		const onVisible = () => {
+			nowMs = Date.now();
+		};
+		document.addEventListener('visibilitychange', onVisible);
+		const interval = window.setInterval(() => {
+			nowMs = Date.now();
+		}, 250);
+		return () => {
+			window.clearInterval(interval);
+			document.removeEventListener('visibilitychange', onVisible);
+		};
+	});
+
+	function playFinishBeep(): void {
+		try {
+			const AudioCtor =
+				window.AudioContext ??
+				(window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+			if (!AudioCtor) return;
+			const context = new AudioCtor();
+			const oscillator = context.createOscillator();
+			const gain = context.createGain();
+			oscillator.type = 'sine';
+			oscillator.frequency.value = 880;
+			gain.gain.setValueAtTime(0.12, context.currentTime);
+			gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + 0.45);
+			oscillator.connect(gain);
+			gain.connect(context.destination);
+			oscillator.start();
+			oscillator.stop(context.currentTime + 0.5);
+			window.setTimeout(() => void context.close(), 700);
+		} catch {
+			// Sound is a nicety; a blocked AudioContext never breaks logging.
+		}
+	}
+
+	// Fire sound/vibration exactly once when this target finishes.
+	$effect(() => {
+		if (snapshot.status !== 'finished' || endsAt === null) return;
+		if (notifiedEndsAt === endsAt) return;
+		if (snapshot.overshootSec >= 3) awayEndsAt = endsAt;
+		notifiedEndsAt = endsAt;
+		if (soundEnabled) playFinishBeep();
+		if (vibrationEnabled && 'vibrate' in navigator) {
+			try {
+				navigator.vibrate(200);
+			} catch {
+				// Vibration support varies; ignore failures.
+			}
+		}
+		onFinish?.();
+	});
+
+	function startRest(): void {
+		const now = Date.now();
+		nowMs = now;
+		endsAt = now + clampRestDurationSec(durationSec) * 1000;
+		pausedRemainingSec = null;
+		notifiedEndsAt = null;
+		awayEndsAt = null;
+	}
+
+	function pauseRest(): void {
+		pausedRemainingSec = snapshot.remainingSec;
+		endsAt = null;
+	}
+
+	function resumeRest(): void {
+		if (pausedRemainingSec === null) return;
+		const now = Date.now();
+		nowMs = now;
+		endsAt = resumeRestEndsAt(pausedRemainingSec, now);
+		pausedRemainingSec = null;
+	}
+
+	function resetRest(): void {
+		endsAt = null;
+		pausedRemainingSec = null;
+		notifiedEndsAt = null;
+		awayEndsAt = null;
+	}
+
+	function skipRest(): void {
+		endsAt = null;
+		pausedRemainingSec = null;
+	}
+
+	function onDurationChange(event: Event): void {
+		const target = event.currentTarget as HTMLInputElement;
+		const raw = target.value.trim();
+		const value = Number(raw);
+		if (raw.length === 0 || !Number.isInteger(value) || value < 1 || value > 3600) {
+			durationError = 'Rest must be a whole number of seconds between 1 and 3600.';
+			target.value = String(durationSec);
+			return;
+		}
+		durationError = null;
+		durationSec = value;
+		if (pausedRemainingSec !== null) {
+			pausedRemainingSec = value;
+			return;
+		}
+		if (endsAt !== null) {
+			// Editing during a rest restarts the countdown at the new length.
+			const now = Date.now();
+			nowMs = now;
+			endsAt = now + value * 1000;
+			notifiedEndsAt = null;
+			awayEndsAt = null;
+		}
+	}
+</script>
+
+<section aria-labelledby="rest-timer-heading" class="rounded-lg border border-border bg-card p-4">
+	<div class="flex items-center gap-2">
+		<Timer aria-hidden="true" class="size-5 shrink-0 text-primary-text" />
+		<h2 id="rest-timer-heading" class="font-heading text-2xl font-semibold uppercase tracking-wide">
+			Rest timer
+		</h2>
+	</div>
+
+	<div class="mt-4 flex flex-col items-center gap-4 sm:flex-row sm:gap-6">
+		{#if reducedMotion}
+			<div class="w-full max-w-xs flex-1">
+				<p class="text-center font-heading text-6xl font-semibold tabular-nums leading-none" aria-hidden="true">
+					{countdownText}
+				</p>
+				<div
+					role="progressbar"
+					aria-label="Rest progress"
+					aria-valuemin={0}
+					aria-valuemax={100}
+					aria-valuenow={progressPercent}
+					class="mt-4 grid grid-cols-12 gap-1"
+				>
+					{#each Array.from({ length: 12 }, (_, index) => index) as index (index)}
+						<span
+							aria-hidden="true"
+							class="h-3 rounded-sm {index < steppedFilled ? 'bg-primary' : 'bg-muted'}"
+						></span>
+					{/each}
+				</div>
+				<p class="mt-2 text-center text-sm text-muted-foreground">{progressPercent}% of rest left</p>
+			</div>
+		{:else}
+			<div class="relative size-36 shrink-0">
+				<svg viewBox="0 0 120 120" class="size-36 -rotate-90" aria-hidden="true">
+					<circle cx="60" cy="60" r={RING_RADIUS} fill="none" stroke-width="10" class="stroke-muted" />
+					<circle
+						cx="60"
+						cy="60"
+						r={RING_RADIUS}
+						fill="none"
+						stroke-width="10"
+						stroke-linecap="round"
+						class="stroke-primary transition-[stroke-dashoffset] duration-200 ease-linear"
+						stroke-dasharray={RING_CIRCUMFERENCE}
+						stroke-dashoffset={ringOffset}
+					/>
+				</svg>
+				<div class="absolute inset-0 flex flex-col items-center justify-center" aria-hidden="true">
+					<span class="font-heading text-4xl font-semibold tabular-nums leading-none">{countdownText}</span>
+				</div>
+				<span class="sr-only" role="progressbar" aria-label="Rest progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressPercent}></span>
+			</div>
+		{/if}
+
+		<div class="min-w-0 flex-1 text-center sm:text-left">
+			<p class="text-base font-medium" role="status" aria-live="polite">{statusText}</p>
+			{#if isFinished && !finishedAway}
+				<p class="mt-1 text-base text-muted-foreground">Start the next set when you are ready.</p>
+			{:else if snapshot.status === 'idle'}
+				<p class="mt-1 text-base text-muted-foreground">
+					Completing a set starts the rest automatically.
+				</p>
+			{/if}
+			<div class="mt-4 flex flex-wrap justify-center gap-2 sm:justify-start">
+				{#if snapshot.status === 'paused'}
+					<Button type="button" onclick={resumeRest} class="min-h-11 min-w-11 px-4 text-base">
+						<Play aria-hidden="true" /> Resume
+					</Button>
+				{:else if snapshot.status === 'running'}
+					<Button type="button" onclick={pauseRest} class="min-h-11 min-w-11 px-4 text-base">
+						<Pause aria-hidden="true" /> Pause
+					</Button>
+				{:else}
+					<Button type="button" onclick={startRest} class="min-h-11 min-w-11 px-4 text-base">
+						<Play aria-hidden="true" /> Start rest
+					</Button>
+				{/if}
+				<Button type="button" variant="outline" onclick={resetRest} class="min-h-11 min-w-11 px-4 text-base">
+					<RotateCcw aria-hidden="true" /> Reset
+				</Button>
+				{#if snapshot.status === 'running' || snapshot.status === 'paused' || snapshot.status === 'finished'}
+					<Button type="button" variant="outline" onclick={skipRest} class="min-h-11 min-w-11 px-4 text-base">
+						<SkipForward aria-hidden="true" /> Skip rest
+					</Button>
+				{/if}
+			</div>
+		</div>
+	</div>
+
+	<div class="mt-6 max-w-xs">
+		<label for="rest-duration" class="text-base font-medium">Rest seconds</label>
+		<Input
+			id="rest-duration"
+			type="number"
+			inputmode="numeric"
+			min={1}
+			max={3600}
+			step={15}
+			value={durationSec}
+			onchange={onDurationChange}
+			aria-invalid={durationError !== null}
+			aria-describedby={durationError ? 'rest-duration-error' : 'rest-duration-hint'}
+			class="mt-2 min-h-11 text-base tabular-nums md:text-base"
+		/>
+		{#if durationError}
+			<p id="rest-duration-error" role="alert" class="mt-2 text-sm text-destructive">{durationError}</p>
+		{:else}
+			<p id="rest-duration-hint" class="mt-2 text-sm leading-snug text-muted-foreground">
+				Default 90 seconds. Changing it while resting restarts the countdown.
+			</p>
+		{/if}
+	</div>
+
+	<div class="mt-4 grid gap-2 sm:grid-cols-2">
+		<div class="flex min-h-11 items-center gap-3">
+			<Switch id="rest-sound" bind:checked={soundEnabled} class="shrink-0" />
+			<Label for="rest-sound" class="flex min-h-11 cursor-pointer items-center gap-2 text-base">
+				{#if soundEnabled}
+					<Volume2 aria-hidden="true" class="size-5 shrink-0" />
+				{:else}
+					<VolumeX aria-hidden="true" class="size-5 shrink-0" />
+				{/if}
+				Sound when rest finishes
+			</Label>
+		</div>
+		<div class="flex min-h-11 items-center gap-3">
+			<Switch id="rest-vibrate" bind:checked={vibrationEnabled} class="shrink-0" />
+			<Label for="rest-vibrate" class="flex min-h-11 cursor-pointer items-center gap-2 text-base">
+				<Vibrate aria-hidden="true" class="size-5 shrink-0" />
+				Vibrate once when rest finishes
+			</Label>
+		</div>
+	</div>
+</section>

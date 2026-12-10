@@ -4,6 +4,7 @@
 	import { ArrowLeft, ArrowRight, Check, Plus, RotateCcw, Search, X } from '@lucide/svelte';
 	import { Equipments, type BodyRegion, type Equipment, type ExerciseCatalogueEntry, type Workout, type WorkoutSet } from '@kirifina/shared';
 	import BodyMap from '$lib/components/body-map.svelte';
+	import WorkoutHistory from '$lib/components/workout-history.svelte';
 	import { Badge } from '$lib/components/ui/badge/index.js';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import * as Card from '$lib/components/ui/card/index.js';
@@ -505,4 +506,17 @@
 			</section>
 		{/if}
 	{/if}
+
+	<section aria-labelledby="train-history-heading" class="mt-10">
+		<div class="flex flex-wrap items-center justify-between gap-3">
+			<h2 id="train-history-heading" class="font-heading text-2xl font-semibold uppercase tracking-wide">
+				History
+			</h2>
+			<Button href="/history" variant="outline" class="min-h-11 px-4 text-base">View all history</Button>
+		</div>
+		<p class="mt-2 max-w-prose text-base leading-relaxed text-muted-foreground">
+			Finished workouts newest first. Open a past workout to read it, or resume one in progress.
+		</p>
+		<WorkoutHistory />
+	</section>
 </div>

@@ -16,6 +16,7 @@
 		if (pathname.startsWith('/library')) return 'Library';
 		if (pathname.startsWith('/progress')) return 'Progress';
 		if (pathname.startsWith('/more')) return 'More';
+		if (pathname.startsWith('/history')) return 'History';
 		return 'Kirifina';
 	});
 </script>
