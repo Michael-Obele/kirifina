@@ -1,0 +1,11 @@
+{
+  "name": "@kirifina/server",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --watch run src/index.ts",
+    "start": "bun run src/index.ts",
+    "test": "bun test"
+  }
+}

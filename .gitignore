@@ -4,3 +4,9 @@
 
 # Nonstop build ledger (scratch)
 /.nonstop/
+
+# Dependencies
+node_modules/
+
+# Generated browser-audit output
+.playwright-mcp/
