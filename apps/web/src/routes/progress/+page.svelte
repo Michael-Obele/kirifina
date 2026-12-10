@@ -164,6 +164,11 @@
 		actionLabel="Plan a workout in Train"
 		actionHref="/train"
 	/>
+	<div class="mt-4">
+		<Button href="/progress/recap" variant="outline" class="min-h-11 w-full px-4 text-base sm:w-auto">
+			<CalendarDays aria-hidden="true" /> Monthly recap
+		</Button>
+	</div>
 {:else}
 	<div class="w-full">
 		<p class="text-sm font-semibold uppercase tracking-widest text-primary-text">Progress</p>
@@ -176,6 +181,11 @@
 			Proof it is working, worked out from your logged sets. Only finished workouts count, and
 			only the sets you completed inside them.
 		</p>
+		<div class="mt-4">
+			<Button href="/progress/recap" variant="outline" class="min-h-11 px-4 text-base">
+				<CalendarDays aria-hidden="true" /> Monthly recap
+			</Button>
+		</div>
 
 		{#if status === 'loading'}
 			<div aria-busy="true" aria-label="Loading progress" class="mt-8">
