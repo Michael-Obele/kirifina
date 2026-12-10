@@ -31,6 +31,11 @@
 	} from '$lib/backup/backup-store';
 	import { CSV_COLUMNS, CSV_UNITS_NOTE, createCsvZip, csvFileName, entityToCsv } from '$lib/backup/csv';
 	import { encodeWorkoutFit, finishedWorkouts, workoutDurationSec } from '$lib/backup/fit';
+	import {
+		describeExportOutcome,
+		exportFile,
+		isNativeExportPlatform
+	} from '$lib/backup/export-file';
 	import DangerZone from '$lib/components/danger-zone.svelte';
 	import { restTimerKeyCount } from '$lib/data/purge-store';
 	import ImportPanel from '$lib/import/import-panel.svelte';
@@ -188,21 +193,9 @@
 		return slug.length > 0 ? slug : 'workout';
 	}
 
-	function downloadBytes(bytes: Uint8Array, filename: string, mime: string): void {
-		const blob = new Blob([new Uint8Array(bytes)], { type: mime });
-		const url = URL.createObjectURL(blob);
-		const link = document.createElement('a');
-		link.href = url;
-		link.download = filename;
-		document.body.appendChild(link);
-		link.click();
-		link.remove();
-		window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-	}
-
-	function downloadText(text: string, filename: string, mime: string): void {
-		downloadBytes(new TextEncoder().encode(text), filename, mime);
-	}
+	// Native labels say Save: the Android WebView has no blob download, so
+	// exportFile writes a real file and opens the share sheet there instead.
+	const nativeExport = isNativeExportPlatform();
 
 	function snapshotTotal(data: BackupSnapshot): number {
 		return BACKUP_ENTITIES.reduce((sum, entity) => sum + data[entity.name].length, 0);
@@ -235,9 +228,15 @@
 			mediaCount = fresh.mediaCount;
 			const media = includeMedia ? await loadMediaForBackup() : [];
 			const zip = await createBackupZip(fresh.snapshot, { media });
-			downloadBytes(zip, 'kirifina-backup-' + todayStamp() + '.zip', 'application/zip');
+			const result = await exportFile({
+				bytes: zip,
+				filename: 'kirifina-backup-' + todayStamp() + '.zip',
+				mime: 'application/zip',
+				shareTitle: 'Kirifina backup'
+			});
 			backupMessage =
-				'Backup downloaded: ' +
+				describeExportOutcome(result) +
+				': ' +
 				String(snapshotTotal(fresh.snapshot)) +
 				' records' +
 				(includeMedia ? ' and ' + String(media.length) + ' media files' : '') +
@@ -250,7 +249,7 @@
 		}
 	}
 
-	async function downloadCsv(): Promise<void> {
+	async function exportCsv(): Promise<void> {
 		if (busy !== null || snapshot === null) return;
 		busy = 'csv';
 		csvError = null;
@@ -258,10 +257,17 @@
 		try {
 			await yieldToUi();
 			const text = entityToCsv(csvEntity, snapshot[csvEntity]);
-			downloadText(text, csvFileName(csvEntity), 'text/csv;charset=utf-8');
+			const result = await exportFile({
+				bytes: new TextEncoder().encode(text),
+				filename: csvFileName(csvEntity),
+				mime: 'text/csv;charset=utf-8',
+				shareTitle: backupEntityLabel(csvEntity) + ' CSV'
+			});
 			csvMessage =
+				describeExportOutcome(result) +
+				': ' +
 				backupEntityLabel(csvEntity) +
-				' CSV downloaded (' +
+				' CSV (' +
 				String(snapshot[csvEntity].length) +
 				' rows). Values are canonical metric.';
 			announcement = csvMessage;
@@ -272,7 +278,7 @@
 		}
 	}
 
-	async function downloadAllCsv(): Promise<void> {
+	async function exportAllCsv(): Promise<void> {
 		if (busy !== null || snapshot === null) return;
 		busy = 'csv-all';
 		csvError = null;
@@ -280,9 +286,15 @@
 		try {
 			await yieldToUi();
 			const zip = createCsvZip(snapshot);
-			downloadBytes(zip, 'kirifina-csv-' + todayStamp() + '.zip', 'application/zip');
+			const result = await exportFile({
+				bytes: zip,
+				filename: 'kirifina-csv-' + todayStamp() + '.zip',
+				mime: 'application/zip',
+				shareTitle: 'Kirifina CSV export'
+			});
 			csvMessage =
-				'All CSVs downloaded as one ZIP (' +
+				describeExportOutcome(result) +
+				': all CSVs as one ZIP (' +
 				String(snapshotTotal(snapshot)) +
 				' records) with the units README.';
 			announcement = csvMessage;
@@ -293,7 +305,7 @@
 		}
 	}
 
-	async function downloadFit(): Promise<void> {
+	async function exportFit(): Promise<void> {
 		if (busy !== null || snapshot === null || selectedFitWorkout === null) return;
 		const workout = selectedFitWorkout;
 		busy = 'fit';
@@ -303,10 +315,16 @@
 			await yieldToUi();
 			const sets = setsFor(workout.id);
 			const bytes = encodeWorkoutFit(workout, sets, exerciseNames);
-			downloadBytes(bytes, fitFileName(workout), 'application/octet-stream');
+			const result = await exportFile({
+				bytes,
+				filename: fitFileName(workout),
+				mime: 'application/octet-stream',
+				shareTitle: 'Kirifina FIT export'
+			});
 			const seconds = workoutDurationSec(workout, sets);
 			fitMessage =
-				'FIT file downloaded for ' +
+				describeExportOutcome(result) +
+				': FIT file for ' +
 				workoutOptionLabel(workout) +
 				' (' +
 				String(seconds) +
@@ -319,7 +337,7 @@
 		}
 	}
 
-	async function downloadAllFit(): Promise<void> {
+	async function exportAllFit(): Promise<void> {
 		if (busy !== null || snapshot === null || finished.length === 0) return;
 		busy = 'fit-all';
 		fitError = null;
@@ -332,9 +350,15 @@
 				files[name] = encodeWorkoutFit(workout, setsFor(workout.id), exerciseNames);
 			});
 			const zip = zipFiles(files);
-			downloadBytes(zip, 'kirifina-fit-' + todayStamp() + '.zip', 'application/zip');
+			const result = await exportFile({
+				bytes: zip,
+				filename: 'kirifina-fit-' + todayStamp() + '.zip',
+				mime: 'application/zip',
+				shareTitle: 'Kirifina FIT export'
+			});
 			fitMessage =
-				'FIT files downloaded as one ZIP: ' +
+				describeExportOutcome(result) +
+				': FIT files as one ZIP: ' +
 				String(finished.length) +
 				(finished.length === 1 ? ' finished workout.' : ' finished workouts.');
 			announcement = fitMessage;
@@ -464,7 +488,7 @@
 	</h1>
 	<p class="mt-4 max-w-prose text-base leading-relaxed text-muted-foreground">
 		Your device copy is the source of truth, so a backup file is how its records leave this device
-		when you choose. Nothing here uploads anything: every export is a file you download, and
+		when you choose. Nothing here uploads anything: every export is a file you save or download on this device yourself, and
 		restore reads only the file you pick. Workout history can also be imported from another app below.
 	</p>
 
@@ -546,7 +570,7 @@
 					</Label>
 				</div>
 				<p class="mt-1 text-sm leading-snug text-muted-foreground">
-					Off by default: media never leaves the device unless you tick this and download the
+					Off by default: media never leaves the device unless you tick this and export the
 					backup yourself.
 				</p>
 				{#if backupError}
@@ -563,7 +587,7 @@
 			</Card.Content>
 			<Card.Footer>
 				<Button type="button" disabled={busy !== null} onclick={() => void exportBackup()} class="min-h-11 w-full px-4 text-base sm:w-auto">
-					<Download aria-hidden="true" /> Download backup (.zip)
+					<Download aria-hidden="true" /> {nativeExport ? 'Save backup (.zip)' : 'Download backup (.zip)'}
 				</Button>
 			</Card.Footer>
 		</Card.Root>
@@ -595,7 +619,7 @@
 					<p class="mt-2 text-base text-muted-foreground" aria-busy="true">Checking the backup file on this device…</p>
 				{:else}
 					<p id="restore-file-hint" class="mt-2 text-sm leading-snug text-muted-foreground">
-						Only the .zip file from Download backup above is accepted.
+						Only the .zip file from {nativeExport ? 'Save backup' : 'Download backup'} above is accepted.
 					</p>
 				{/if}
 				{#if restoreError}
@@ -756,11 +780,11 @@
 				{/if}
 			</Card.Content>
 			<Card.Footer class="flex flex-col gap-3 sm:flex-row">
-				<Button type="button" disabled={busy !== null} onclick={() => void downloadCsv()} class="min-h-11 w-full px-4 text-base sm:flex-1">
-					<Download aria-hidden="true" /> Download CSV
+				<Button type="button" disabled={busy !== null} onclick={() => void exportCsv()} class="min-h-11 w-full px-4 text-base sm:flex-1">
+					<Download aria-hidden="true" /> {nativeExport ? 'Save CSV' : 'Download CSV'}
 				</Button>
-				<Button type="button" variant="outline" disabled={busy !== null} onclick={() => void downloadAllCsv()} class="min-h-11 w-full px-4 text-base sm:flex-1">
-					<Download aria-hidden="true" /> Download all CSVs (.zip)
+				<Button type="button" variant="outline" disabled={busy !== null} onclick={() => void exportAllCsv()} class="min-h-11 w-full px-4 text-base sm:flex-1">
+					<Download aria-hidden="true" /> {nativeExport ? 'Save all CSVs (.zip)' : 'Download all CSVs (.zip)'}
 				</Button>
 			</Card.Footer>
 		</Card.Root>
@@ -778,7 +802,7 @@
 				{#if finished.length === 0}
 					<p class="text-base leading-relaxed text-muted-foreground">
 						No finished workouts yet. Finish a workout in Train first, then its FIT file can be
-						downloaded here.
+						saved here.
 					</p>
 				{:else}
 					<Label for="fit-workout" class="text-base font-medium">Finished workout</Label>
@@ -807,11 +831,11 @@
 			</Card.Content>
 			{#if finished.length > 0}
 				<Card.Footer class="flex flex-col gap-3 sm:flex-row">
-					<Button type="button" disabled={busy !== null} onclick={() => void downloadFit()} class="min-h-11 w-full px-4 text-base sm:flex-1">
-						<Download aria-hidden="true" /> Download FIT
+					<Button type="button" disabled={busy !== null} onclick={() => void exportFit()} class="min-h-11 w-full px-4 text-base sm:flex-1">
+						<Download aria-hidden="true" /> {nativeExport ? 'Save FIT' : 'Download FIT'}
 					</Button>
-					<Button type="button" variant="outline" disabled={busy !== null} onclick={() => void downloadAllFit()} class="min-h-11 w-full px-4 text-base sm:flex-1">
-						<Download aria-hidden="true" /> Download all FIT (.zip)
+					<Button type="button" variant="outline" disabled={busy !== null} onclick={() => void exportAllFit()} class="min-h-11 w-full px-4 text-base sm:flex-1">
+						<Download aria-hidden="true" /> {nativeExport ? 'Save all FIT (.zip)' : 'Download all FIT (.zip)'}
 					</Button>
 				</Card.Footer>
 			{/if}

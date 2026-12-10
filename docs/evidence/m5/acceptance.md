@@ -193,3 +193,51 @@ Android (acceptance-android-recovery.png, acceptance-android-after-fresh.png):
 - acceptance-android-empty-relaunch.png: Android after force-stop and relaunch following the delete.
 - acceptance-android-recovery.png and acceptance-android-after-fresh.png: Android recovery screen and STORE RECOVERED fresh-start result.
 - Pre-existing from M5-T0 to T2 and still valid for the same code: data-1600-dark.png, data-1600-light.png, data-dark.png, delete-dialog-dark.png, danger-zone-after-wipe-dark.png, data-after-restore-dark.png, recovery-dark.png, recovery-light.png, recovery-checked-dark.png, recovery-restored-dark.png, recovery-fresh-light.png, today-empty-light.png, import-report-dark.png, import-report-light.png, plus importers.md and delete-recovery.md with the per-task detail.
+
+## Android export fix (follow-up to the finding above, 2026-12-10)
+
+This section supersedes unmeasured item 2 and the Android backup concern above for ZIP backup and CSV. FIT exports use the same helper and are unit-tested, but no FIT button was tapped on the device in this pass.
+
+Fix (apps/web, plus cap-sync-generated android/ registration only):
+
+- Added `@capacitor/filesystem@9.0.0` and `@capacitor/share@9.0.2` (Capacitor 9, matching the installed `@capacitor/core@9.1.1`; Filesystem `writeFile` takes base64 binary data and `Directory.Documents` on Android is the public Documents folder, verified in the installed plugin sources and the Capacitor docs via docshark). `bunx cap sync android` reports both plugins found; the only android/ changes are the generated `capacitor.build.gradle` and `capacitor.settings.gradle` registrations.
+- New `src/lib/backup/export-file.ts`: on web it keeps the Blob download; on native it writes the file to Documents (falling back to Cache only when the Documents write fails, and sharing a cache copy only when the Documents URI is not a shareable `file://` URI), then opens the share sheet once with that file URI. It returns a saved result only after the write resolves; when every native write fails it throws and shows an error next to the action instead. A cancelled share sheet returns the saved file with `shared: false`, never a success claim. `describeExportOutcome` builds the on-screen wording from the actual result.
+- The Data page (`src/routes/more/data/+page.svelte`) now calls that helper for ZIP backup, single CSV, all-CSV ZIP, single FIT and all-FIT ZIP. Native buttons read Save (backup, CSV, FIT); web buttons still read Download. Success text starts from the helper result, for example "Saved to Documents and the share sheet opened (kirifina-backup-2026-12-10.zip): 2 records." versus the web "Downloaded kirifina-backup-2026-12-10.zip: ...".
+- Nine new unit tests in `export-file.test.ts` (fakes, no native needed) cover the web path, Documents save and share, Cache fallback on write failure, cache-copy sharing for a content URI, plain-path file URIs, all-writes-fail throwing with no share attempt, share-cancel reporting `shared: false` with exactly one sheet, web download failure propagating, and chunked base64 for 40,000 bytes.
+
+Gate commands (apps/web, Bun):
+
+~~~
+bun run check    -> exit 0, "svelte-check found 0 errors and 0 warnings"
+bun test         -> exit 0, 285 pass / 0 fail (276 before + 9 new), 28 files
+bun run build    -> exit 0, adapter-static wrote site to "build"
+bunx cap sync android -> exit 0, "Found 2 Capacitor plugins for android: @capacitor/filesystem@9.0.0, @capacitor/share@9.0.2"
+./gradlew assembleDebug (in apps/web/android) -> BUILD SUCCESSFUL, APK 20M
+  (the --offline variant failed first because the new plugin dependencies were
+  not in the local Gradle cache yet; the online build above fetched them.)
+adb install -r app-debug.apk -> Success
+~~~
+
+Svelte MCP: `svelte-autofixer` on the edited Data page reports `issues: []` (one pre-existing generic `$effect` suggestion for `loadData`, unchanged). shadcn-svelte MCP was consulted for the Button component already used by the page; no new components were added.
+
+Android measurement (emulator-5554, Android 16 / SDK 36, app com.michaelobele.kirifina):
+
+1. Cleaned any old `kirifina-*.zip` from /sdcard/Documents (folder empty), force-stopped and relaunched the rebuilt app.
+2. Seeding disclosure: one finished workout ("Acceptance export check", bench-press, 8 reps at 60 kg) and its set were inserted into the WebView IndexedDB `kirifina` store through WebView DevTools (counts verified workouts 1, sets 1), the same disclosed seeding method as the M5 delete drill. Every export tap after that was the shipping UI reached through CDP `Runtime.evaluate` clicks.
+3. Backup: the button label read "Save backup (.zip)" on device. Clicking it opened the Android share chooser (acceptance-android-export-share.png). The file was already on disk before the sheet was dismissed:
+
+~~~
+adb shell ls -la /sdcard/Documents/
+-rw-rw---- 1 u0_a149 media_rw 2329 2026-12-10 20:19 kirifina-backup-2026-12-10.zip
+~~~
+
+4. The pulled file was verified outside the app: valid ZIP (testzip() None), 13 entries (manifest.json plus 12 entity files), manifest format kirifina-backup schemaVersion 1, counts workouts 1 and sets 1 and 0 elsewhere, SHA-256 f4baa3c67c3056021a31591f6dc11e7651a11319995e4c397b014eeab196f28a, matching the seeded 2 records. No copy was needed in the app cache (Android/data/.../cache stayed empty).
+5. After dismissing the chooser with BACK, the page message read "Saved to Documents and the share sheet opened (kirifina-backup-2026-12-10.zip): 2 records. Keep the file somewhere safe. Restoring needs this exact file." (acceptance-android-export-saved.png).
+6. CSV: clicking "Save CSV" (Sets) wrote /sdcard/Documents/sets.csv (296 bytes; UTF-8 BOM header plus the seeded set row, loadKg 60). Dismissing that sheet by cancel produced the different, accurate message "Saved to Documents (sets.csv), but the share sheet could not be completed: Sets CSV (1 rows). Values are canonical metric." The two different messages above are the helper result being reported, not an assumed download.
+7. Cleanup: the two seeded records were deleted from IndexedDB afterwards (counts back to workouts 0, sets 0). The exported ZIP and CSV copies remain in /sdcard/Documents on the emulator as the user-visible saved files. No network was used by the export path; the only outward step is the user-driven Android share sheet.
+
+New evidence files in this folder:
+
+- acceptance-android-export-share.png: the Android share chooser presented after tapping Save backup on the emulator.
+- acceptance-android-export-saved.png: the Data page on the emulator showing "Save backup (.zip)" and the message "Saved to Documents and the share sheet opened (kirifina-backup-2026-12-10.zip): 2 records." beside the counts.
+
