@@ -1,0 +1,76 @@
+name: Server
+
+# Standalone workflow (D14): no needs on any other workflow.
+# Paths name apps/server and packages/shared plus this file
+# (plan/platforms.md).
+#
+# No container image job: M6 shipped a Docker Postgres for local
+# development and tests (apps/server/docker-compose.yml) but no server
+# Dockerfile or image, so per plan this workflow builds no image.
+
+on:
+  push:
+    paths:
+      - "apps/server/**"
+      - "packages/shared/**"
+      - ".github/workflows/server.yml"
+  pull_request:
+    paths:
+      - "apps/server/**"
+      - "packages/shared/**"
+      - ".github/workflows/server.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Typecheck and server tests
+    runs-on: ubuntu-latest
+
+    # Ephemeral test database, mirroring apps/server/docker-compose.yml
+    # (postgres:17.5-alpine, kirifina_test). Not an operator secret:
+    # DATABASE_URL and BETTER_AUTH_SECRET stay deployment environment
+    # names only (see README); the test helper supplies its own
+    # local-test secret fallback.
+    services:
+      postgres:
+        image: postgres:17.5-alpine
+        env:
+          POSTGRES_USER: kirifina
+          POSTGRES_PASSWORD: kirifina
+          POSTGRES_DB: kirifina_test
+        ports:
+          - "5432:5432"
+        options: >-
+          --health-cmd "pg_isready -U kirifina -d kirifina_test"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+
+    env:
+      DATABASE_URL: postgres://kirifina:kirifina@127.0.0.1:5432/kirifina_test
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Cache Bun packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+
+      - name: Install (frozen lockfile)
+        run: bun install --frozen-lockfile
+
+      - name: Typecheck
+        working-directory: apps/server
+        run: bun run typecheck
+
+      - name: Test
+        working-directory: apps/server
+        run: bun run test

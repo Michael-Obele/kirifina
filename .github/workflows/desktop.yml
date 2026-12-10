@@ -1,0 +1,90 @@
+name: Desktop
+
+# Standalone workflow (D14): no needs on any other workflow.
+# Paths name apps/web, packages/shared, the generated Tauri project
+# (apps/web/src-tauri, generated inside apps/web per D6) and this file
+# (plan/platforms.md). One OS failing never cancels the others.
+# Cargo cache lives only in this workflow. Builds are unsigned:
+# macOS notarisation needs the owner's paid Apple certificate
+# (plan/decisions.md R4); no signing secrets are referenced here.
+
+on:
+  push:
+    paths:
+      - "apps/web/**"
+      - "apps/web/src-tauri/**"
+      - "packages/shared/**"
+      - ".github/workflows/desktop.yml"
+  pull_request:
+    paths:
+      - "apps/web/**"
+      - "apps/web/src-tauri/**"
+      - "packages/shared/**"
+      - ".github/workflows/desktop.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Tauri build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: desktop-windows
+          - os: macos-latest
+            artifact: desktop-macos
+          - os: ubuntu-24.04
+            artifact: desktop-linux
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Cache Bun packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/index
+            ~/.cargo/git/db
+            apps/web/src-tauri/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('apps/web/src-tauri/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+
+      - name: Install Linux Tauri prerequisites
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libssl-dev libdbus-1-dev libxdo-dev
+
+      - name: Install (frozen lockfile)
+        run: bun install --frozen-lockfile
+
+      - name: Build Tauri bundle
+        working-directory: apps/web
+        run: bunx tauri build
+
+      - name: Upload ${{ matrix.artifact }} artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: apps/web/src-tauri/target/release/bundle/**
+          if-no-files-found: error

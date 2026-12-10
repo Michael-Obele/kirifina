@@ -1,0 +1,56 @@
+name: Web
+
+# Standalone workflow (D14): no needs on any other workflow.
+# Paths name apps/web and packages/shared plus this file (plan/platforms.md).
+
+on:
+  push:
+    paths:
+      - "apps/web/**"
+      - "packages/shared/**"
+      - ".github/workflows/web.yml"
+  pull_request:
+    paths:
+      - "apps/web/**"
+      - "packages/shared/**"
+      - ".github/workflows/web.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Typecheck and static build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Cache Bun packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+
+      - name: Install (frozen lockfile)
+        run: bun install --frozen-lockfile
+
+      - name: Typecheck
+        working-directory: apps/web
+        run: bun run check
+
+      - name: Build static site
+        working-directory: apps/web
+        run: bun run build
+
+      - name: Upload web-static artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-static
+          path: apps/web/build
+          if-no-files-found: error
