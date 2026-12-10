@@ -12,7 +12,6 @@ import {
 	mediaDatabaseReady,
 	resetMediaDatabase
 } from '../body/media-store';
-import { createStoreRestoreWriter } from '../backup/backup-store';
 import type { DecodedBackup } from '../backup/backup';
 import { DB_VERSION, STORE_NAMES, databaseReady, getStore, resetDatabase } from './db';
 import {
@@ -22,11 +21,7 @@ import {
 	type ClearableStore,
 	type DeleteEverythingReport
 } from './purge';
-import {
-	restoreFromBackupIntoRecoveredStore,
-	startFreshStore,
-	type RecoveryRestoreResult
-} from './recovery';
+import type { RecoveryRestoreResult } from './recovery';
 import { checkStoresHealth, type StoreHealth } from './store-health';
 
 const CLEARERS: ClearableStore[] = STORE_NAMES.map((name) => ({
@@ -68,10 +63,16 @@ async function resetDeviceStores(): Promise<void> {
 }
 
 /** Recovery restore: fresh empty stores, then the validated backup
- * records, then a health re-check (recovery.ts owns the order). */
+ * records, then a health re-check (recovery.ts owns the order). The
+ * recovery orchestration and the backup writer (fflate, repositories)
+ * load on demand here: this module is imported by the app shell for
+ * the startup health check, and the M8 shell budget keeps recovery-only
+ * code out of the first-interaction bundle (docs/evidence/m8). */
 export async function restoreDecodedBackup(
 	decoded: DecodedBackup
 ): Promise<RecoveryRestoreResult> {
+	const [{ createStoreRestoreWriter }, { restoreFromBackupIntoRecoveredStore }] =
+		await Promise.all([import('../backup/backup-store'), import('./recovery')]);
 	return restoreFromBackupIntoRecoveredStore(decoded, {
 		resetStore: resetDeviceStores,
 		createWriter: createStoreRestoreWriter,
@@ -81,6 +82,7 @@ export async function restoreDecodedBackup(
 
 /** Recovery start-fresh: fresh empty stores that still open. */
 export async function startFreshOnDevice(): Promise<StoreHealth> {
+	const { startFreshStore } = await import('./recovery');
 	return startFreshStore({ resetStore: resetDeviceStores, verifyHealth: checkDeviceStores });
 }
 

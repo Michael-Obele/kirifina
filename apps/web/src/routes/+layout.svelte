@@ -5,10 +5,8 @@
 	import { page } from '$app/state';
 	import { ModeWatcher } from 'mode-watcher';
 	import AppNav from '$lib/components/app-nav.svelte';
-	import StoreRecovery from '$lib/components/store-recovery.svelte';
 	import ThemeToggle from '$lib/components/theme-toggle.svelte';
 	import { checkDeviceStores } from '$lib/data/purge-store';
-	import { initSyncTriggers } from '$lib/sync/wiring';
 	import type { StoreHealth } from '$lib/data/store-health';
 	import type { LayoutProps } from './$types';
 
@@ -20,17 +18,45 @@
 	// corrupt rows inside a valid store stay warnings on their screens.
 	let storeHealth = $state<StoreHealth | null>(null);
 
+	// Recovery screen and sync triggers load on demand (M8-T1): the
+	// startup health check below is the only store gate before first
+	// interaction, so the recovery UI (backup decoding, fflate) and the
+	// sync engine stay out of the initial shell bundle. The recovery
+	// chunk fetches only when a store actually fails its check; sync
+	// triggers install a moment later and their first attempt was
+	// scheduled 3s out anyway (wiring.ts). Measured in
+	// docs/evidence/m8/performance.md.
+	let StoreRecovery = $state.raw<
+		(typeof import('$lib/components/store-recovery.svelte'))['default'] | null
+	>(null);
+	let recoveryLoadFailed = $state(false);
+
 	onMount(() => {
 		let cancelled = false;
+		let stopSyncTriggers: (() => void) | undefined;
 		void checkDeviceStores().then((health) => {
-			if (!cancelled) storeHealth = health;
+			if (cancelled) return;
+			storeHealth = health;
+			if (health.status === 'recovery') {
+				void import('$lib/components/store-recovery.svelte')
+					.then((mod) => {
+						if (!cancelled) StoreRecovery = mod.default;
+					})
+					.catch(() => {
+						if (!cancelled) recoveryLoadFailed = true;
+					});
+			}
 		});
 		// Sync triggers (M6-T2): focus / online / after a local mutation.
 		// Silent and deduplicated; logging never waits on them.
-		const stopSyncTriggers = initSyncTriggers();
+		void import('$lib/sync/wiring')
+			.then((mod) => {
+				if (!cancelled) stopSyncTriggers = mod.initSyncTriggers();
+			})
+			.catch(() => undefined);
 		return () => {
 			cancelled = true;
-			stopSyncTriggers();
+			stopSyncTriggers?.();
 		};
 	});
 
@@ -68,7 +94,7 @@
 </svelte:head>
 
 <ModeWatcher />
-{#if storeHealth === null}
+{#snippet openingPanel(message: string)}
 	<div
 		class="flex min-h-dvh items-center justify-center bg-background px-4 text-foreground"
 		aria-busy="true"
@@ -82,12 +108,38 @@
 				</span>
 			</p>
 			<p role="status" class="mt-4 text-base text-muted-foreground">
-				Opening your device copy…
+				{message}
 			</p>
 		</div>
 	</div>
-{:else if storeHealth.status === 'recovery'}
-	<StoreRecovery health={storeHealth} onRecovered={() => (storeHealth = { status: 'ok' })} />
+{/snippet}
+
+{#if storeHealth === null}
+	{@render openingPanel('Opening your device copy…')}
+{:else if storeHealth.status === 'recovery' && StoreRecovery === null && !recoveryLoadFailed}
+	{@render openingPanel('Opening recovery options…')}
+{:else if storeHealth.status === 'recovery' && recoveryLoadFailed}
+	<div class="flex min-h-dvh items-center justify-center bg-background px-4 text-foreground">
+		<div class="max-w-md text-center">
+			<h1 class="font-heading text-2xl font-semibold uppercase leading-none tracking-wide">
+				Recovery options could not be loaded
+			</h1>
+			<p role="alert" class="mt-4 text-base leading-relaxed text-muted-foreground">
+				Kirifina found a store it cannot open, but the recovery screen itself failed to
+				load on this device. Reload to try again; this check did not change your records.
+			</p>
+			<button
+				type="button"
+				onclick={() => window.location.reload()}
+				class="mt-6 min-h-11 rounded-lg bg-primary px-4 text-base font-medium text-primary-foreground"
+			>
+				Reload Kirifina
+			</button>
+		</div>
+	</div>
+{:else if storeHealth.status === 'recovery' && StoreRecovery !== null}
+	{@const Recovery = StoreRecovery}
+	<Recovery health={storeHealth} onRecovered={() => (storeHealth = { status: 'ok' })} />
 {:else}
 <a
 	href="#main-content"
