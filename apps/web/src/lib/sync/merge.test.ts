@@ -12,7 +12,9 @@ import {
 import {
 	decideAccountScope,
 	diffSyncRecords,
+	nextSafePullSequence,
 	nextSequenceAfterPull,
+	orderOutboxEntries,
 	planPullApplication,
 	planPullChange,
 	planPushVerdicts,
@@ -100,18 +102,35 @@ function conflictResponse(
 	};
 }
 
+function pushedEntry(record: SyncRecord, queueId = 'q-' + record.id + '-' + String(record.version)) {
+	const classified = classifySyncRecord(record);
+	if (classified === null) throw new Error('fixture record does not classify');
+	return {
+		entry: {
+			queueId,
+			recordId: record.id,
+			entity: classified.def.kind,
+			storeName: classified.def.storeName,
+			version: record.version,
+			queuedAt: NOW,
+			record
+		} satisfies OutboxEntry,
+		record
+	};
+}
+
 describe('planPushVerdicts: accepted', () => {
 	test('accepted write clears its outbox entry and stores no conflict', () => {
 		const recordId = id(1);
 		const pushed = workout(recordId);
 		const plan = planPushVerdicts(
-			[pushed],
+			[pushedEntry(pushed)],
 			acceptedResponse([{ id: recordId, version: 1, sequence: 7 }]),
 			new Map([[recordId, pushed]]),
 			NOW
 		);
 		expect(plan.clearOutbox).toEqual([
-			{ recordId, storeName: 'workouts', version: 1 }
+			{ queueId: 'q-' + recordId + '-1', recordId, storeName: 'workouts', version: 1 }
 		]);
 		expect(plan.conflicts).toEqual([]);
 		expect(plan.rejectedIds).toEqual([]);
@@ -129,13 +148,13 @@ describe('planPushVerdicts: accepted', () => {
 			rejected: [{ id: recordId, reason: 'foreign_owned' }]
 		};
 		const plan = planPushVerdicts(
-			[pushed],
+			[pushedEntry(pushed)],
 			response,
 			new Map([[recordId, pushed]]),
 			NOW
 		);
 		expect(plan.clearOutbox).toEqual([
-			{ recordId, storeName: 'workouts', version: 1 }
+			{ queueId: 'q-' + recordId + '-1', recordId, storeName: 'workouts', version: 1 }
 		]);
 		expect(plan.rejectedIds).toEqual([recordId]);
 		expect(plan.unverdictedIds).toEqual([]);
@@ -146,7 +165,7 @@ describe('planPushVerdicts: accepted', () => {
 		const recordId = id(2);
 		const pushed = workout(recordId);
 		const plan = planPushVerdicts(
-			[pushed],
+			[pushedEntry(pushed)],
 			acceptedResponse([]),
 			new Map([[recordId, pushed]]),
 			NOW
@@ -162,13 +181,13 @@ describe('planPushVerdicts: rejected conflict', () => {
 		const local = workout(recordId, { version: 2, updatedAt: T2, title: 'My offline edit' });
 		const server = workout(recordId, { version: 2, updatedAt: T3, title: 'Server edit' });
 		const plan = planPushVerdicts(
-			[local],
+			[pushedEntry(local)],
 			conflictResponse(server, 9),
 			new Map([[recordId, local]]),
 			NOW
 		);
 		expect(plan.clearOutbox).toEqual([
-			{ recordId, storeName: 'workouts', version: 2 }
+			{ queueId: 'q-' + recordId + '-2', recordId, storeName: 'workouts', version: 2 }
 		]);
 		expect(plan.rejectedIds).toEqual([]);
 		expect(plan.conflicts).toHaveLength(1);
@@ -184,6 +203,88 @@ describe('planPushVerdicts: rejected conflict', () => {
 		const differences = diffSyncRecords(conflict.localRecord, conflict.serverRecord);
 		const titles = differences.filter((diff) => diff.field === 'title');
 		expect(titles).toEqual([{ field: 'title', local: 'My offline edit', server: 'Server edit' }]);
+	});
+});
+
+describe('planPushVerdicts: append-only replay', () => {
+	test('two queued edits of one record clear by their own queue tokens', () => {
+		const recordId = id(30);
+		const v2 = workout(recordId, { version: 2, updatedAt: T2, title: 'Edit one' });
+		const v3 = workout(recordId, { version: 3, updatedAt: T3, title: 'Edit two' });
+		const response: PushResponse = {
+			acceptedIds: [recordId, recordId],
+			accepted: [
+				{ id: recordId, version: 2, sequence: 31 },
+				{ id: recordId, version: 3, sequence: 32 }
+			],
+			conflicts: [],
+			rejected: []
+		};
+		const plan = planPushVerdicts(
+			[pushedEntry(v2, 'q-v2'), pushedEntry(v3, 'q-v3')],
+			response,
+			new Map([[recordId, v3]]),
+			NOW
+		);
+		expect(plan.clearOutbox).toEqual([
+			{ queueId: 'q-v2', recordId, storeName: 'workouts', version: 2 },
+			{ queueId: 'q-v3', recordId, storeName: 'workouts', version: 3 }
+		]);
+		expect(plan.accepted).toHaveLength(2);
+		expect(plan.unverdictedIds).toEqual([]);
+	});
+
+	test('a conflicted first entry and an accepted successor each clear their own token', () => {
+		const recordId = id(31);
+		const v2 = workout(recordId, { version: 2, updatedAt: T2, title: 'Mine v2' });
+		const v3 = workout(recordId, { version: 3, updatedAt: T3, title: 'Mine v3' });
+		const server = workout(recordId, { version: 2, updatedAt: T3, title: 'Server v2' });
+		const response: PushResponse = {
+			acceptedIds: [recordId],
+			accepted: [{ id: recordId, version: 3, sequence: 41 }],
+			conflicts: [
+				{ id: recordId, serverVersion: 2, serverRecord: serverRecord(server, 40) }
+			],
+			rejected: []
+		};
+		const plan = planPushVerdicts(
+			[pushedEntry(v2, 'q-a'), pushedEntry(v3, 'q-b')],
+			response,
+			new Map([[recordId, v3]]),
+			NOW
+		);
+		expect(plan.clearOutbox.map((clear) => clear.queueId)).toEqual(['q-a', 'q-b']);
+		expect(plan.accepted.map((entry) => entry.version)).toEqual([3]);
+		expect(plan.conflicts).toHaveLength(1);
+		expect(plan.conflicts[0]?.serverRecord).toEqual(server);
+	});
+});
+
+describe('orderOutboxEntries and nextSafePullSequence', () => {
+	test('per-record replay order is ascending version even when timestamps tie or skew', () => {
+		const recordId = id(32);
+		const entry = (version: number, queuedAt: string): OutboxEntry => ({
+			queueId: 'q-' + String(version),
+			recordId,
+			entity: 'workout',
+			storeName: 'workouts',
+			version,
+			queuedAt
+		});
+		const ordered = orderOutboxEntries([
+			entry(3, T1),
+			entry(2, T3),
+			entry(4, T3)
+		]);
+		expect(ordered.map((item) => item.version)).toEqual([2, 3, 4]);
+	});
+
+	test('the safe cursor stops at the first unsafe sequence', () => {
+		const changes = [1, 2, 3].map((n) => serverRecord(workout(id(40 + n)), n * 10));
+		expect(nextSafePullSequence(0, changes, new Set([10, 20, 30]))).toBe(30);
+		expect(nextSafePullSequence(0, changes, new Set([10, 30]))).toBe(10);
+		expect(nextSafePullSequence(5, changes, new Set([30]))).toBe(5);
+		expect(nextSafePullSequence(5, [], new Set<number>())).toBe(5);
 	});
 });
 
@@ -208,7 +309,7 @@ describe('planPullChange: tombstone vs edit', () => {
 		const plan = planPullApplication(
 			[serverRecord(tombstone, 5)],
 			new Map([[recordId, local]]),
-			new Set<string>(),
+			[],
 			new Set<string>()
 		);
 		expect(plan.apply.map((change) => change.record.deletedAt)).toEqual([T3]);
@@ -283,10 +384,10 @@ describe('sequence application and idempotent replay', () => {
 		const server = workout(recordId, { version: 2, updatedAt: T2, title: 'From server' });
 		const page = [serverRecord(server, 11)];
 		const local = new Map<string, SyncRecord>();
-		const first = planPullApplication(page, local, new Set<string>(), new Set<string>());
+		const first = planPullApplication(page, local, [], new Set<string>());
 		expect(first.apply).toHaveLength(1);
 		local.set(recordId, server);
-		const second = planPullApplication(page, local, new Set<string>(), new Set<string>());
+		const second = planPullApplication(page, local, [], new Set<string>());
 		expect(second.apply).toEqual([]);
 		expect(second.skippedSequences).toEqual([11]);
 	});
@@ -295,23 +396,26 @@ describe('sequence application and idempotent replay', () => {
 		const recordId = id(10);
 		const local = workout(recordId, { version: 2, updatedAt: T2 });
 		const entry: OutboxEntry = {
+			queueId: 'q-identical-2',
 			recordId,
 			entity: 'workout',
 			storeName: 'workouts',
 			version: 2,
-			queuedAt: NOW
+			queuedAt: NOW,
+			record: local
 		};
 		expect(entry.entity).toBe(kindForStore('workouts'));
 		const plan = planPullApplication(
 			[serverRecord(local, 12)],
 			new Map([[recordId, local]]),
-			new Set([recordId]),
+			[entry],
 			new Set<string>()
 		);
 		expect(plan.apply).toEqual([]);
 		expect(plan.clearOutbox).toEqual([
-			{ recordId, storeName: 'workouts', version: 2 }
+			{ queueId: 'q-identical-2', recordId, storeName: 'workouts', version: 2 }
 		]);
+		expect(plan.identicalSequences).toEqual([12]);
 	});
 
 	test('replaying the same push verdicts produces the same plan', () => {
@@ -320,8 +424,8 @@ describe('sequence application and idempotent replay', () => {
 		const server = workout(recordId, { version: 2, updatedAt: T3, title: 'Theirs' });
 		const response = conflictResponse(server, 13);
 		const localById = new Map([[recordId, local]]);
-		const first = planPushVerdicts([local], response, localById, NOW);
-		const second = planPushVerdicts([local], response, localById, NOW);
+		const first = planPushVerdicts([pushedEntry(local)], response, localById, NOW);
+		const second = planPushVerdicts([pushedEntry(local)], response, localById, NOW);
 		expect(second).toEqual(first);
 	});
 

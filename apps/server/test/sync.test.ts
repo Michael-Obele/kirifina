@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
+import { sql } from "drizzle-orm";
 import * as v from "valibot";
 import {
   PlaceSchema,
@@ -341,6 +342,91 @@ describe("conflicts: version guard (immediate-successor rule)", () => {
   });
 });
 
+describe("append-only replay batches and createdAt ownership", () => {
+  test("consecutive versions of one record replay in one batch as immediate successors", async () => {
+    const app = ctx.appForMode("multi");
+    const a = await signUp(app, "a@example.com");
+    const v1 = workout(id(60), { title: "One" });
+    const v2 = workout(id(60), { version: 2, updatedAt: T2, title: "Two" });
+    const v3 = workout(id(60), { version: 3, updatedAt: T3, title: "Three" });
+    const sent = await push(app, a.cookie, [v1, v2, v3]);
+    expect(sent.acceptedIds).toEqual([id(60), id(60), id(60)]);
+    expect(sent.accepted.map((entry) => entry.version)).toEqual([1, 2, 3]);
+    expect(sent.conflicts).toEqual([]);
+    const page = await pull(app, a.cookie, 0);
+    expect(page.changes).toHaveLength(1);
+    expect(page.changes[0]?.record).toEqual(v3);
+  });
+
+  test("a successor's divergent createdAt is forced to the stored server createdAt", async () => {
+    const app = ctx.appForMode("multi");
+    const a = await signUp(app, "a@example.com");
+    await push(app, a.cookie, [workout(id(61), { title: "Original" })]);
+    const divergent = workout(id(61), {
+      version: 2,
+      createdAt: "1999-01-01T00:00:00.000Z",
+      updatedAt: T2,
+      title: "Edited",
+    });
+    const sent = await push(app, a.cookie, [divergent]);
+    expect(sent.acceptedIds).toEqual([id(61)]);
+    const stored = { ...divergent, createdAt: T1 };
+    const page = await pull(app, a.cookie, 0);
+    expect(page.changes[page.changes.length - 1]?.record).toEqual(stored);
+    // Replaying the same divergent successor is idempotent, not a conflict.
+    const replay = await push(app, a.cookie, [divergent]);
+    expect(replay.acceptedIds).toEqual([id(61)]);
+    expect(replay.conflicts).toEqual([]);
+    expect((await pull(app, a.cookie, 0)).changes.map((c) => c.record)).toEqual([stored]);
+  });
+});
+
+describe("push batch cap and lock timeout", () => {
+  test("a batch over the per-transaction cap is rejected whole at the boundary", async () => {
+    const app = ctx.appForMode("multi");
+    const a = await signUp(app, "a@example.com");
+    const records = Array.from({ length: 501 }, (_, i) => workout(id(6000 + i)));
+    const res = await authedFetch(app, "POST", "/api/sync/push", a.cookie, { records });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe(
+      "validation_failed",
+    );
+    expect((await pull(app, a.cookie, 0)).changes).toEqual([]);
+  });
+
+  test("a push waiting past lock_timeout fails retryable (503) instead of holding its connection", async () => {
+    const app = ctx.appForMode("multi");
+    const a = await signUp(app, "a@example.com");
+    let release: () => void = () => undefined;
+    let lockedResolve: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const locked = new Promise<void>((resolve) => {
+      lockedResolve = resolve;
+    });
+    const held = ctx.db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(727374, 1)`);
+      lockedResolve();
+      await gate;
+    });
+    await locked;
+    try {
+      const res = await authedFetch(app, "POST", "/api/sync/push", a.cookie, {
+        records: [workout(id(70))],
+      });
+      expect(res.status).toBe(503);
+      expect(((await res.json()) as { error: { code: string } }).error.code).toBe("sync_busy");
+    } finally {
+      release();
+      await held;
+    }
+    // After the holder commits, the same push succeeds.
+    const ok = await push(app, a.cookie, [workout(id(70))]);
+    expect(ok.acceptedIds).toEqual([id(70)]);
+  }, 20000);
+});
+
 describe("tombstones", () => {
   test("a successor tombstone beats an older edit; a successor edit resurrects", async () => {
     const app = ctx.appForMode("multi");
@@ -476,7 +562,10 @@ describe("pull pagination", () => {
     const app = ctx.appForMode("multi");
     const a = await signUp(app, "page@example.com");
     const records = Array.from({ length: 501 }, (_, i) => workout(id(1000 + i)));
-    await push(app, a.cookie, records);
+    // The per-transaction cap is 500 records; drain in chunks.
+    for (let offset = 0; offset < records.length; offset += 100) {
+      await push(app, a.cookie, records.slice(offset, offset + 100));
+    }
 
     const page1 = await pull(app, a.cookie, 0);
     expect(page1.changes).toHaveLength(500);

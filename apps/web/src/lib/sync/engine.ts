@@ -3,12 +3,15 @@ import {
 	classifySyncRecord
 } from './entities';
 import {
+	nextSafePullSequence,
 	nextSequenceAfterPull,
+	orderOutboxEntries,
 	planPullApplication,
 	planPushVerdicts,
 	type ConflictEntry,
 	type OutboxClear,
-	type OutboxEntry
+	type OutboxEntry,
+	type PushedOutboxEntry
 } from './merge';
 import { ServerClientError } from './server-client';
 
@@ -42,8 +45,8 @@ export interface SyncPorts {
 	   Missing ids (record hard-deleted locally, corrupt row) are
 	   simply absent from the map. */
 	getLocalRecords(ids: readonly string[]): Promise<Map<string, SyncRecord>>;
-	/* Conditional clears only: an entry is deleted only when the
-	   stored entry still matches the clear's store + version. */
+	/* Conditional clears only: an entry is deleted only when it
+	   still carries the clear's exact queue token. */
 	clearOutbox(clears: readonly OutboxClear[]): Promise<void>;
 	/* Save conflicts and clear their outbox entries in ONE storage
 	   transaction (conflict first), so a crash cannot strand a
@@ -59,7 +62,14 @@ export interface SyncPorts {
 	listConflictIds(): Promise<Set<string>>;
 	getSequence(): Promise<number>;
 	setSequence(sequence: number): Promise<void>;
-	applyServerRecords(records: readonly SyncRecord[]): Promise<void>;
+	/* Write pulled records locally and report the sequences
+	   actually written (a write refused because a local edit
+	   raced the pull reports nothing for that sequence). */
+	applyServerRecords(records: readonly ServerRecord[]): Promise<readonly number[]>;
+	/* Re-validation hook between batches: resolves false when the
+	   account scope changed under this run, in which case the run
+	   aborts before applying verdicts or advancing the cursor. */
+	validateScope?: () => Promise<boolean>;
 	nowIso(): string;
 }
 
@@ -106,7 +116,21 @@ function failureResult(
 	};
 }
 
+/* The account scope changed while a sync run was in flight:
+   verdicts and pulled changes from the old scope must not be
+   committed under the new one, so the run aborts as an error and
+   the next run starts clean under the current account. */
+class ScopeChangedError extends Error {
+	constructor() {
+		super('The signed-in account changed during sync. Nothing more was applied; sync again to continue.');
+		this.name = 'ScopeChangedError';
+	}
+}
+
 function classifyFailure(cause: unknown): SyncResult {
+	if (cause instanceof ScopeChangedError) {
+		return failureResult('error', cause.message);
+	}
 	if (cause instanceof ServerClientError) {
 		if (cause.unreachable) {
 			return failureResult('unreachable', 'Server unreachable. Changes stay queued on this device.');
@@ -128,19 +152,40 @@ export async function runSync(ports: SyncPorts): Promise<SyncResult> {
 	const conflictsStored: ConflictEntry[] = [];
 
 	try {
-		/* Push phase: drain the outbox in queued order, in batches. The
-		   record sent is the current local copy, but only when its
-		   version still matches the outbox entry; a mismatch means the
-		   user edited again mid-flight and the newer entry (queued by
-		   that mutation) belongs to a later batch. */
-		let entries = (await ports.listOutbox()).sort((a, b) =>
-			a.queuedAt < b.queuedAt ? -1 : a.queuedAt > b.queuedAt ? 1 : 0
-		);
+		const assertScope = async (): Promise<void> => {
+			if (ports.validateScope !== undefined && !(await ports.validateScope())) {
+				throw new ScopeChangedError();
+			}
+		};
+
+		/* Push phase: drain the append-only outbox in replay order
+		   (per record, entries in ascending version order), in
+		   batches. Each entry sends the snapshot it queued with, so
+		   consecutive offline edits replay as immediate successors;
+		   only legacy entries without a snapshot fall back to the
+		   current local copy, and only while its version still
+		   matches the entry. The scope is re-validated before each
+		   batch and again before any verdict is applied. */
+		const entries = orderOutboxEntries(await ports.listOutbox());
 		for (let offset = 0; offset < entries.length; offset += BATCH_SIZE) {
+			await assertScope();
 			const batch = entries.slice(offset, offset + BATCH_SIZE);
 			const localById = await ports.getLocalRecords(batch.map((entry) => entry.recordId));
-			const sendable: { entry: OutboxEntry; record: SyncRecord }[] = [];
+			const sendable: PushedOutboxEntry[] = [];
 			for (const entry of batch) {
+				if (entry.record !== undefined) {
+					const classified = classifySyncRecord(entry.record);
+					if (
+						classified === null ||
+						classified.def.storeName !== entry.storeName ||
+						classified.record.id !== entry.recordId ||
+						classified.record.version !== entry.version
+					) {
+						continue;
+					}
+					sendable.push({ entry, record: classified.record });
+					continue;
+				}
 				const local = localById.get(entry.recordId);
 				if (local === undefined || local.version !== entry.version) continue;
 				const classified = classifySyncRecord(local);
@@ -151,6 +196,7 @@ export async function runSync(ports: SyncPorts): Promise<SyncResult> {
 			const records = sendable.map((item) => item.record);
 			const response = await ports.client.push(records);
 			pushed += records.length;
+			await assertScope();
 			// A conflict naming another account must never be stored
 			// against this device's records: abort this run before
 			// applying any verdict from the batch.
@@ -163,13 +209,13 @@ export async function runSync(ports: SyncPorts): Promise<SyncResult> {
 					'The server returned a conflict for a different account. Nothing was applied; sign in again and sync.'
 				);
 			}
-			const plan = planPushVerdicts(records, response, localById, ports.nowIso());
+			const plan = planPushVerdicts(sendable, response, localById, ports.nowIso());
 			accepted += plan.accepted.length;
 			conflicts += plan.conflicts.length;
 			unverdicted += plan.unverdictedIds.length;
 			rejected += plan.rejectedIds.length;
 			// One storage transaction: conflicts first, then the
-			// conditional outbox clears for every judged write.
+			// token-conditional outbox clears for every judged entry.
 			if (plan.conflicts.length > 0 || plan.clearOutbox.length > 0) {
 				await ports.saveConflictsAndClearOutbox(plan.conflicts, plan.clearOutbox);
 				conflictsStored.push(...plan.conflicts);
@@ -179,7 +225,11 @@ export async function runSync(ports: SyncPorts): Promise<SyncResult> {
 		/* Pull phase: changes after the last seen sequence, in order.
 		   Pending ids are re-read so just-accepted writes are judged
 		   against the fresh outbox, and stored conflicts (including
-		   the ones from this push) protect divergent local copies. */
+		   the ones from this push) protect divergent local copies.
+		   The persisted cursor advances only past the contiguous
+		   prefix of changes that were applied or already identical:
+		   a skipped or refused sequence stops the advance there and
+		   is re-read by the next pull instead of being stranded. */
 		const since = await ports.getSequence();
 		// Pull in pages until an empty page: the server caps each
 		// page, and stopping after the first page would strand the
@@ -188,6 +238,7 @@ export async function runSync(ports: SyncPorts): Promise<SyncResult> {
 		let cursor = since;
 		for (;;) {
 			const page = await ports.client.pull(cursor);
+			await assertScope();
 			if (
 				ports.ownerId !== undefined &&
 				ports.ownerId !== null &&
@@ -207,21 +258,19 @@ export async function runSync(ports: SyncPorts): Promise<SyncResult> {
 			}
 			cursor = next;
 		}
-		const pullResponse = { changes, nextSequence: cursor };
-		const pendingIds = new Set((await ports.listOutbox()).map((entry) => entry.recordId));
+		const pendingEntries = await ports.listOutbox();
 		const conflictIds = await ports.listConflictIds();
 		for (const conflict of conflictsStored) conflictIds.add(conflict.recordId);
 		const pulledIds = [...new Set(changes.map((change) => change.record.id))];
 		const localForPull = await ports.getLocalRecords(pulledIds);
-		const plan = planPullApplication(changes, localForPull, pendingIds, conflictIds);
-		const appliedRecords: SyncRecord[] = [];
-		for (const change of plan.apply) {
-			const classified = classifySyncRecord(change.record);
-			if (classified !== null) appliedRecords.push(classified.record);
-		}
-		if (appliedRecords.length > 0) await ports.applyServerRecords(appliedRecords);
+		const plan = planPullApplication(changes, localForPull, pendingEntries, conflictIds);
+		await assertScope();
+		const appliedSequences =
+			plan.apply.length > 0 ? await ports.applyServerRecords(plan.apply) : [];
+		await assertScope();
 		if (plan.clearOutbox.length > 0) await ports.clearOutbox(plan.clearOutbox);
-		const sequence = nextSequenceAfterPull(since, pullResponse.nextSequence);
+		const safeSequences = new Set<number>([...plan.identicalSequences, ...appliedSequences]);
+		const sequence = nextSafePullSequence(since, changes, safeSequences);
 		await ports.setSequence(sequence);
 
 		return {
@@ -232,7 +281,7 @@ export async function runSync(ports: SyncPorts): Promise<SyncResult> {
 			unverdicted,
 			rejected,
 			pulled: changes.length,
-			applied: appliedRecords.length,
+			applied: appliedSequences.length,
 			sequence,
 			message: null
 		};

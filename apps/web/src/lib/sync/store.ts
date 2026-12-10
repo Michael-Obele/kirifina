@@ -1,4 +1,4 @@
-import type { SyncRecord } from '@kirifina/shared';
+import type { ServerRecord, SyncRecord } from '@kirifina/shared';
 import { getStore, idbRequest, transactStores, type StoreName } from '../data/db';
 import {
 	aiPlanDrafts as aiPlanDraftsRepo,
@@ -17,11 +17,16 @@ import {
 } from '../data/repository';
 import { classifySyncRecord, entityDefForStore, SYNC_ENTITIES } from './entities';
 import {
+	appendOutboxEntry,
+	createQueueId,
 	decideAccountScope,
+	outboxRowEntries,
+	removeOutboxEntries,
 	type AccountScopeDecision,
 	type ConflictEntry,
 	type OutboxClear,
-	type OutboxEntry
+	type OutboxEntry,
+	type StoredOutboxRow
 } from './merge';
 
 /**
@@ -174,47 +179,61 @@ export async function ensureAccountScope(
 }
 
 export async function listOutbox(): Promise<OutboxEntry[]> {
-	const rows = await getStore<OutboxEntry>('outbox').getAll();
-	return rows.filter(
-		(row) =>
-			row !== null &&
-			typeof row === 'object' &&
-			typeof row.recordId === 'string' &&
-			typeof row.version === 'number' &&
-			entityDefForStore(row.storeName) !== null
-	);
+	const rows = await getStore<StoredOutboxRow>('outbox').getAll();
+	const entries: OutboxEntry[] = [];
+	for (const row of rows) {
+		if (row === null || typeof row !== 'object' || typeof row.recordId !== 'string') continue;
+		for (const entry of outboxRowEntries(row)) {
+			if (typeof entry.queueId !== 'string' || entry.queueId.length === 0) continue;
+			if (typeof entry.recordId !== 'string') continue;
+			if (typeof entry.version !== 'number') continue;
+			if (entityDefForStore(entry.storeName) === null) continue;
+			entries.push(entry);
+		}
+	}
+	return entries;
 }
 
 export async function outboxCount(): Promise<number> {
 	return (await listOutbox()).length;
 }
 
-/** Conditional outbox clears in ONE IndexedDB transaction: an entry
- * is deleted only when the stored entry still matches the clear's
- * store and version, so an edit queued during the round trip (which
- * replaced the entry with a newer version) is never deleted with
- * the entry it replaced. */
+function groupClearsByRecord(clears: readonly OutboxClear[]): Map<string, Set<string>> {
+	const grouped = new Map<string, Set<string>>();
+	for (const clear of clears) {
+		const queueIds = grouped.get(clear.recordId) ?? new Set<string>();
+		queueIds.add(clear.queueId);
+		grouped.set(clear.recordId, queueIds);
+	}
+	return grouped;
+}
+
+/** Conditional outbox clears in ONE IndexedDB transaction: only
+ * the entry carrying each clear's exact queue token is removed,
+ * so an entry appended during the round trip (another token, even
+ * for the same record at the same version) is never deleted with
+ * the entries this round judged. */
 export async function clearOutboxEntries(clears: readonly OutboxClear[]): Promise<void> {
 	if (clears.length === 0) return;
-	const matches = (entry: OutboxEntry | undefined | null, clear: OutboxClear): boolean =>
-		entry !== undefined &&
-		entry !== null &&
-		entry.version === clear.version &&
-		entry.storeName === clear.storeName;
+	const grouped = groupClearsByRecord(clears);
 	await transactStores(
 		['outbox'],
 		'readwrite',
 		async (tx) => {
 			const store = tx.objectStore('outbox');
-			for (const clear of clears) {
-				const entry = (await idbRequest(store.get(clear.recordId))) as OutboxEntry | undefined;
-				if (matches(entry, clear)) await idbRequest(store.delete(clear.recordId));
+			for (const [recordId, queueIds] of grouped) {
+				const row = (await idbRequest(store.get(recordId))) as StoredOutboxRow | undefined;
+				const updated = removeOutboxEntries(row, queueIds);
+				if (updated === null) await idbRequest(store.delete(recordId));
+				else await idbRequest(store.put(updated));
 			}
 		},
 		async () => {
-			const store = getStore<OutboxEntry>('outbox');
-			for (const clear of clears) {
-				if (matches(await store.get(clear.recordId), clear)) await store.delete(clear.recordId);
+			const store = getStore<StoredOutboxRow>('outbox');
+			for (const [recordId, queueIds] of grouped) {
+				const updated = removeOutboxEntries(await store.get(recordId), queueIds);
+				if (updated === null) await store.delete(recordId);
+				else await store.put(updated);
 			}
 		}
 	);
@@ -229,11 +248,7 @@ export async function saveConflictsAndClearOutbox(
 	clears: readonly OutboxClear[]
 ): Promise<void> {
 	if (conflicts.length === 0 && clears.length === 0) return;
-	const matches = (entry: OutboxEntry | undefined | null, clear: OutboxClear): boolean =>
-		entry !== undefined &&
-		entry !== null &&
-		entry.version === clear.version &&
-		entry.storeName === clear.storeName;
+	const grouped = groupClearsByRecord(clears);
 	await transactStores(
 		['conflicts', 'outbox'],
 		'readwrite',
@@ -241,11 +256,11 @@ export async function saveConflictsAndClearOutbox(
 			const conflictStore = tx.objectStore('conflicts');
 			for (const conflict of conflicts) await idbRequest(conflictStore.put(conflict));
 			const outboxStore = tx.objectStore('outbox');
-			for (const clear of clears) {
-				const entry = (await idbRequest(outboxStore.get(clear.recordId))) as
-					| OutboxEntry
-					| undefined;
-				if (matches(entry, clear)) await idbRequest(outboxStore.delete(clear.recordId));
+			for (const [recordId, queueIds] of grouped) {
+				const row = (await idbRequest(outboxStore.get(recordId))) as StoredOutboxRow | undefined;
+				const updated = removeOutboxEntries(row, queueIds);
+				if (updated === null) await idbRequest(outboxStore.delete(recordId));
+				else await idbRequest(outboxStore.put(updated));
 			}
 		},
 		async () => {
@@ -254,7 +269,6 @@ export async function saveConflictsAndClearOutbox(
 		}
 	);
 }
-
 /** Current local copies for sync reads: validated through each record's
  * shared schema (via its repository get), tombstones included. Missing
  * or corrupt rows are absent from the map, never guessed at. Lookups
@@ -318,17 +332,23 @@ export async function listConflictIds(): Promise<Set<string>> {
 
 /** Apply pulled server records through the repositories' server path:
  * validated, written locally, and deliberately NOT queued in the
- * outbox (the server already has them). */
-export async function applyServerRecords(records: readonly SyncRecord[]): Promise<void> {
-	for (const record of records) {
-		const classified = classifySyncRecord(record);
+ * outbox (the server already has them). Returns the sequences
+ * actually written: a record the repository refused because a
+ * local edit raced the pull is missing from the list, so the
+ * engine never advances its cursor past it. */
+export async function applyServerRecords(records: readonly ServerRecord[]): Promise<number[]> {
+	const appliedSequences: number[] = [];
+	for (const serverRecord of records) {
+		const classified = classifySyncRecord(serverRecord.record);
 		if (classified === null) continue;
 		const repo = (
 			REPOSITORIES as Partial<Record<StoreName, SyncRepository<never>>>
 		)[classified.def.storeName];
 		if (repo === undefined) continue;
-		await repo.putFromServer(classified.record as never);
+		const result = await repo.putFromServer(classified.record as never);
+		if (result.applied) appliedSequences.push(serverRecord.sequence);
 	}
+	return appliedSequences;
 }
 
 /** First-connect backfill: queue every existing local record (including
@@ -340,8 +360,7 @@ export async function applyServerRecords(records: readonly SyncRecord[]): Promis
 export async function backfillOutbox(): Promise<number> {
 	const existing = new Set((await listOutbox()).map((entry) => entry.recordId));
 	const queuedAt = new Date().toISOString();
-	let queued = 0;
-	const store = getStore<OutboxEntry>('outbox');
+	const appends: OutboxEntry[] = [];
 	for (const def of SYNC_ENTITIES) {
 		const repo = REPOSITORIES[def.storeName];
 		if (repo === undefined) continue;
@@ -349,15 +368,36 @@ export async function backfillOutbox(): Promise<number> {
 		for (const record of records) {
 			const candidate = record as unknown as SyncRecord;
 			if (existing.has(candidate.id)) continue;
-			await store.put({
+			const classified = classifySyncRecord(candidate);
+			if (classified === null || classified.def.storeName !== def.storeName) continue;
+			appends.push({
+				queueId: createQueueId(),
 				recordId: candidate.id,
 				entity: def.kind,
 				storeName: def.storeName,
 				version: candidate.version,
-				queuedAt
+				queuedAt,
+				record: classified.record
 			});
-			queued += 1;
 		}
 	}
-	return queued;
+	if (appends.length === 0) return 0;
+	await transactStores(
+		['outbox'],
+		'readwrite',
+		async (tx) => {
+			const store = tx.objectStore('outbox');
+			for (const entry of appends) {
+				const row = (await idbRequest(store.get(entry.recordId))) as StoredOutboxRow | undefined;
+				await idbRequest(store.put(appendOutboxEntry(row, entry)));
+			}
+		},
+		async () => {
+			const store = getStore<StoredOutboxRow>('outbox');
+			for (const entry of appends) {
+				await store.put(appendOutboxEntry(await store.get(entry.recordId), entry));
+			}
+		}
+	);
+	return appends.length;
 }

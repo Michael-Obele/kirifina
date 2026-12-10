@@ -43,9 +43,19 @@ export const ServerRecordSchema = v.strictObject({
 });
 export type ServerRecord = v.InferOutput<typeof ServerRecordSchema>;
 
+/** Maximum records in one push batch (one server transaction): a
+ * batch larger than this is rejected whole at the boundary, so the
+ * server never runs an unbounded transaction. Clients drain their
+ * outbox in smaller batches. */
+export const PUSH_BATCH_MAX_RECORDS = 500;
+
 /** One drained outbox batch, in the order the changes were made. */
 export const PushRequestSchema = v.strictObject({
-  records: v.pipe(v.array(SyncRecordSchema), v.minLength(1)),
+  records: v.pipe(
+    v.array(SyncRecordSchema),
+    v.minLength(1),
+    v.maxLength(PUSH_BATCH_MAX_RECORDS),
+  ),
 });
 export type PushRequest = v.InferOutput<typeof PushRequestSchema>;
 

@@ -13,6 +13,8 @@ docker compose up -d            # pinned postgres image, named volume kirifina_p
 export DATABASE_URL=postgres://kirifina:kirifina@127.0.0.1:5432/kirifina
 export BETTER_AUTH_SECRET=<a-long-random-secret>   # name only here; set the value locally
 export MODE=single              # or multi; see Modes below
+export NODE_ENV=development     # local only: allows the default trusted origins below
+export TRUSTED_ORIGINS=https://your-web-origin.example  # required unless NODE_ENV is development or test
 bun run db:migrate              # applies drizzle/ migrations
 bun run start                   # http://localhost:3000, GET /health
 ```
@@ -43,7 +45,9 @@ preflights and sets credentialed CORS headers on API responses
 - `TRUSTED_ORIGINS` is the comma-separated allowlist, for example
   `TRUSTED_ORIGINS=https://your-web-origin.example` (names only here;
   set real values in your shell or gitignored `.env`). When it is
-  unset, the default dev and shell origins apply:
+  unset, startup fails closed unless `NODE_ENV` is explicitly
+  `development` or `test`; in those environments the default dev
+  and shell origins apply:
   `http://localhost:5173` (web dev server), `https://localhost` and
   `capacitor://localhost` (Capacitor shell), and `http://localhost`
   (Tauri/loopback shell). Setting `TRUSTED_ORIGINS` replaces those

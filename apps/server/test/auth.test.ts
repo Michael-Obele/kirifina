@@ -113,7 +113,15 @@ describe("single-mode sign-up race", () => {
       signUp(app, "race-two@example.com"),
     ]);
     const statuses = [one.status, two.status].sort((a, b) => a - b);
-    expect(statuses).toEqual([200, 403]);
+    expect(statuses[0]).toBe(200);
+    // The loser either re-counts after the winner commits (403
+    // closed) or fails the try-lock immediately (503 busy):
+    // both are correct, and a retry after the winner commits is
+    // deterministically closed.
+    expect([403, 503]).toContain(statuses[1] ?? -1);
+    const retry = await signUp(app, "race-late@example.com");
+    expect(retry.status).toBe(403);
+    expect((retry.body.error as { code?: string } | undefined)?.code).toBe("sign_up_closed");
   });
 });
 

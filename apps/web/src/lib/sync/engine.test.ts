@@ -46,11 +46,13 @@ interface FakeState {
 
 function fakePorts(transport: SyncTransport, ownerId: string | null, state: FakeState): SyncPorts {
 	const entry = (recordId: string): OutboxEntry => ({
+		queueId: 'q-' + recordId,
 		recordId,
 		entity: 'workout',
 		storeName: 'workouts',
 		version: 1,
-		queuedAt: NOW
+		queuedAt: NOW,
+		record: workout(recordId)
 	});
 	return {
 		client: {
@@ -78,7 +80,8 @@ function fakePorts(transport: SyncTransport, ownerId: string | null, state: Fake
 			state.sequences.push(sequence);
 		},
 		applyServerRecords: async (records) => {
-			state.applied.push(...records);
+			state.applied.push(...records.map((change) => change.record));
+			return records.map((change) => change.sequence);
 		},
 		nowIso: () => NOW
 	};
@@ -151,5 +154,114 @@ describe('runSync pull paging', () => {
 		const result = await runSync(fakePorts(transport, 'acct-1', state));
 		expect(result.status).toBe('error');
 		expect(state.saves).toBe(0);
+	});
+});
+
+describe('runSync cursor and scope safety', () => {
+	test('a skipped sequence stops the cursor advance at the contiguous prefix', async () => {
+		const state: FakeState = { applied: [], sequences: [], clears: 0, saves: 0, pullCalls: [] };
+		const change = (sequence: number, n: number): ServerRecord => ({
+			ownerId: 'acct-1',
+			sequence,
+			record: workout(id(n))
+		});
+		const pages = new Map<number, PullResponse>([
+			[0, { changes: [change(1, 101), change(2, 102), change(3, 103)], nextSequence: 3 }],
+			[3, { changes: [], nextSequence: 3 }]
+		]);
+		const transport: SyncTransport = {
+			push: async () => acceptedPush,
+			pull: async (since) => pages.get(since) ?? { changes: [], nextSequence: since }
+		};
+		const ports = fakePorts(transport, 'acct-1', state);
+		ports.listConflictIds = async () => new Set([id(102)]);
+		const result = await runSync(ports);
+		expect(result.status).toBe('synced');
+		// Sequences 1 and 3 were applied locally, but the cursor
+		// stays at 1 so sequence 2 is re-read next pull, not stranded.
+		expect(state.applied.map((r) => r.id)).toEqual([id(101), id(103)]);
+		expect(state.sequences).toEqual([1]);
+		expect(result.sequence).toBe(1);
+	});
+
+	test('a refused pull write (putFromServer race) does not advance past its sequence', async () => {
+		const state: FakeState = { applied: [], sequences: [], clears: 0, saves: 0, pullCalls: [] };
+		const transport: SyncTransport = {
+			push: async () => acceptedPush,
+			pull: async (since) =>
+				since === 0
+					? {
+							changes: [
+								{ ownerId: 'acct-1', sequence: 7, record: workout(id(201)) },
+								{ ownerId: 'acct-1', sequence: 8, record: workout(id(202)) }
+							],
+							nextSequence: 8
+					}
+					: { changes: [], nextSequence: since }
+		};
+		const ports = fakePorts(transport, 'acct-1', state);
+		ports.applyServerRecords = async () => [];
+		const result = await runSync(ports);
+		expect(result.status).toBe('synced');
+		expect(state.sequences).toEqual([0]);
+		expect(result.sequence).toBe(0);
+	});
+
+	test('a scope change after the push response aborts before verdicts are saved', async () => {
+		const state: FakeState = { applied: [], sequences: [], clears: 0, saves: 0, pullCalls: [] };
+		const transport: SyncTransport = {
+			push: async () => acceptedPush,
+			pull: async () => ({ changes: [], nextSequence: 0 })
+		};
+		const ports = fakePorts(transport, 'acct-1', state);
+		let validations = 0;
+		ports.validateScope = async () => {
+			validations += 1;
+			return validations === 1;
+		};
+		const result = await runSync(ports);
+		expect(result.status).toBe('error');
+		expect(state.saves).toBe(0);
+		expect(state.sequences).toEqual([]);
+	});
+
+	test('queued snapshots replay in version order even when the local copy has moved on', async () => {
+		const state: FakeState = { applied: [], sequences: [], clears: 0, saves: 0, pullCalls: [] };
+		const recordId = id(300);
+		const v2 = workout(recordId, { version: 2, updatedAt: NOW, title: 'Second' });
+		const v3 = workout(recordId, { version: 3, updatedAt: NOW, title: 'Third' });
+		const entryFor = (record: typeof v2, queueId: string): OutboxEntry => ({
+			queueId,
+			recordId,
+			entity: 'workout',
+			storeName: 'workouts',
+			version: record.version,
+			queuedAt: NOW,
+			record
+		});
+		const sentVersions: number[] = [];
+		const transport: SyncTransport = {
+			push: async (records): Promise<PushResponse> => {
+				sentVersions.push(...records.map((record) => record.version));
+				return {
+					acceptedIds: records.map((record) => record.id),
+					accepted: records.map((record, index) => ({
+						id: record.id,
+						version: record.version,
+						sequence: index + 1
+					})),
+					conflicts: [],
+					rejected: []
+				};
+			},
+			pull: async () => ({ changes: [], nextSequence: 0 })
+		};
+		const ports = fakePorts(transport, 'acct-1', state);
+		ports.listOutbox = async () => [entryFor(v3, 'q-v3'), entryFor(v2, 'q-v2')];
+		ports.getLocalRecords = async () => new Map([[recordId, v3]]);
+		const result = await runSync(ports);
+		expect(result.status).toBe('synced');
+		expect(sentVersions).toEqual([2, 3]);
+		expect(result.accepted).toBe(2);
 	});
 });

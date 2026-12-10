@@ -14,7 +14,7 @@ import {
   preflightResponse,
   withCorsHeaders,
 } from "./cors.ts";
-import { syncPull, syncPush, parseSince } from "./sync.ts";
+import { SyncBusyError, syncPull, syncPush, parseSince } from "./sync.ts";
 import { buildBackupZip } from "./backup-export.ts";
 import { deleteAccount } from "./account.ts";
 import pkg from "../package.json" with { type: "json" };
@@ -141,15 +141,25 @@ export function createApp(deps: AppDeps) {
       // once one exists, sign-up is closed. The check and the sign-up
       // itself run under one transaction-scoped advisory lock held
       // until the sign-up commits, so two concurrent first sign-ups
-      // cannot both pass the count (the loser re-counts after the
-      // winner commits and is rejected).
+      // cannot both pass the count. The lock is taken with
+      // pg_try_advisory_xact_lock: contenders fail immediately with a
+      // retryable 503 instead of each holding a pooled connection
+      // while queued, which is what left the pool unable to serve
+      // the winner's own handler queries. A retry after the winner
+      // commits re-counts and is rejected as closed.
       if (
         deps.config.mode === "single" &&
         req.method === "POST" &&
         path === "/api/auth/sign-up/email"
       ) {
         return deps.db.transaction(async (tx) => {
-          await tx.execute(sql`select pg_advisory_xact_lock(727374, 2)`);
+          const lockRows = (await tx.execute(
+            sql`select pg_try_advisory_xact_lock(727374, 2) as locked`,
+          )) as unknown as Array<{ locked?: unknown }>;
+          const locked = lockRows[0]?.locked === true || lockRows[0]?.locked === "t";
+          if (!locked) {
+            throw new HttpError(503, "sign_up_busy", "Sign-up is busy on this server. Try again in a moment.");
+          }
           const rows = await tx.execute(
             sql.raw('select count(*)::int as count from "user"'),
           );
@@ -170,7 +180,15 @@ export function createApp(deps: AppDeps) {
         throw new HttpError(415, "unsupported_media_type", "Sync push requires application/json.");
       }
       const body = (await parseJsonBody(req, PushRequestSchema)) as PushRequest;
-      const result = await syncPush(deps.db, user.id, body.records);
+      let result;
+      try {
+        result = await syncPush(deps.db, user.id, body.records);
+      } catch (cause) {
+        if (cause instanceof SyncBusyError) {
+          throw new HttpError(503, "sync_busy", "Sync is busy on this server. Try again shortly; nothing was lost.");
+        }
+        throw cause;
+      }
       return Response.json(result);
     }
 

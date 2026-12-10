@@ -1,4 +1,11 @@
-import type { PushResponse, ServerRecord, SyncRecord } from '@kirifina/shared';
+import type {
+	PushAccepted,
+	PushConflict,
+	PushRejected,
+	PushResponse,
+	ServerRecord,
+	SyncRecord
+} from '@kirifina/shared';
 import type { StoreName } from '../data/db';
 import { classifySyncRecord, type SyncEntityKind } from './entities';
 
@@ -12,6 +19,11 @@ import { classifySyncRecord, type SyncEntityKind } from './entities';
  * apps/server/src/sync.ts). This module decides only what the client
  * does with the verdicts it was given:
  *
+ * - The outbox is append-only: one entry (unique queueId plus the
+ *   record snapshot as written) per local mutation, replayed per
+ *   record in version order, so a second offline edit of an
+ *   already-synced record arrives as the immediate successor of
+ *   the first instead of skipping a version at the server.
  * - accepted push  -> clear the outbox entry. The pull cursor never
  *   advances from a push verdict: other changes may hold lower
  *   sequences the client has not pulled yet.
@@ -26,12 +38,123 @@ import { classifySyncRecord, type SyncEntityKind } from './entities';
  *   rule, so a newer edit resurrects and a newer tombstone deletes.
  */
 
+/* One queued mutation, appended per local write and never
+   coalesced away: two offline edits of one record queue two
+   entries, each carrying the record snapshot as written, so the
+   engine replays them in version order and every entry is the
+   immediate successor of the version before it at the server.
+   queueId is the unique token every conditional clear matches on
+   (never store + version alone: another tab's same-version edit
+   carries a different token and must survive this entry's clear).
+   `record` is present on every entry queued by current code; it
+   is absent only on legacy rows written before append-only
+   queueing, whose snapshot is the current local copy. */
 export interface OutboxEntry {
+	queueId: string;
 	recordId: string;
 	entity: SyncEntityKind;
 	storeName: StoreName;
 	version: number;
 	queuedAt: string;
+	record?: SyncRecord;
+}
+
+/* The stored outbox row: one row per record holding its appended
+   queue entries in append order. (Pre-append-only rows stored the
+   four legacy fields below directly on the row; outboxRowEntries
+   reads those as a single synthesized entry so an upgrade loses
+   no queued write.) */
+export interface StoredOutboxRow {
+	recordId: string;
+	entries?: OutboxEntry[];
+	entity?: SyncEntityKind;
+	storeName?: StoreName;
+	version?: number;
+	queuedAt?: string;
+}
+
+/** Unique queue token for one appended outbox entry. */
+export function createQueueId(): string {
+	if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+		return crypto.randomUUID();
+	}
+	return (
+		'q-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2) + '-' + Math.random().toString(36).slice(2)
+	);
+}
+
+/** Flatten one stored row to its queue entries (legacy rows become
+ * one synthesized entry with a deterministic token). */
+export function outboxRowEntries(row: StoredOutboxRow | undefined | null): OutboxEntry[] {
+	if (row === undefined || row === null) return [];
+	if (Array.isArray(row.entries)) return [...row.entries];
+	if (
+		typeof row.recordId === 'string' &&
+		typeof row.entity === 'string' &&
+		typeof row.storeName === 'string' &&
+		typeof row.version === 'number' &&
+		typeof row.queuedAt === 'string'
+	) {
+		return [
+			{
+				queueId: 'legacy:' + row.recordId + ':' + String(row.version),
+				recordId: row.recordId,
+				entity: row.entity,
+				storeName: row.storeName,
+				version: row.version,
+				queuedAt: row.queuedAt
+			}
+		];
+	}
+	return [];
+}
+
+/** Append one entry to a stored row (read-modify-write inside the
+ * caller's transaction). Appending an already-queued token is a
+ * no-op, so a retried write never duplicates its entry. */
+export function appendOutboxEntry(
+	row: StoredOutboxRow | undefined | null,
+	entry: OutboxEntry
+): StoredOutboxRow {
+	const existing = outboxRowEntries(row).filter((queued) => queued.queueId !== entry.queueId);
+	return { recordId: entry.recordId, entries: [...existing, entry] };
+}
+
+/** Remove exactly the entries with these queue tokens from a row;
+ * null when nothing remains (the row itself is deleted). */
+export function removeOutboxEntries(
+	row: StoredOutboxRow | undefined | null,
+	queueIds: ReadonlySet<string>
+): StoredOutboxRow | null {
+	const remaining = outboxRowEntries(row).filter((entry) => !queueIds.has(entry.queueId));
+	if (remaining.length === 0) return null;
+	return { recordId: remaining[0]?.recordId ?? row?.recordId ?? '', entries: remaining };
+}
+
+/** Replay order for queued entries: queuedAt order overall, with
+ * each record's own entries reordered into ascending version
+ * order in the slots that record already occupies, so a record's
+ * mutations always replay earliest-first even when timestamps
+ * tie or the device clock moved between edits. */
+export function orderOutboxEntries(entries: readonly OutboxEntry[]): OutboxEntry[] {
+	const sorted = [...entries].sort((a, b) =>
+		a.queuedAt < b.queuedAt ? -1 : a.queuedAt > b.queuedAt ? 1 : 0
+	);
+	const byRecord = new Map<string, OutboxEntry[]>();
+	for (const entry of sorted) {
+		const list = byRecord.get(entry.recordId) ?? [];
+		list.push(entry);
+		byRecord.set(entry.recordId, list);
+	}
+	for (const list of byRecord.values()) {
+		list.sort((a, b) => a.version - b.version);
+	}
+	const positions = new Map<string, number>();
+	return sorted.map((entry) => {
+		const index = positions.get(entry.recordId) ?? 0;
+		positions.set(entry.recordId, index + 1);
+		return byRecord.get(entry.recordId)?.[index] ?? entry;
+	});
 }
 
 export interface ConflictEntry {
@@ -65,11 +188,12 @@ export function syncRecordsEqual(a: SyncRecord, b: SyncRecord): boolean {
 	return canonicalJson(a) === canonicalJson(b);
 }
 
-/* One conditional outbox clear: delete the entry for this record
-   only when the stored entry still carries this store and version,
-   so an edit queued during the round trip is never deleted with the
-   entry it replaced. */
+/* One conditional outbox clear: delete only the entry carrying
+   this exact queue token, so an edit queued during the round trip
+   (a different token, even at the same version from another tab)
+   is never deleted with the entry it replaced. */
 export interface OutboxClear {
+	queueId: string;
 	recordId: string;
 	storeName: StoreName;
 	version: number;
@@ -77,7 +201,7 @@ export interface OutboxClear {
 
 export interface PushVerdictPlan {
 	/* Conditional outbox clears (accepted, conflicted and rejected
-	   writes), each carrying the pushed store + version it judged. */
+	   writes), each carrying the queue token of the entry it judged. */
 	clearOutbox: OutboxClear[];
 	/* Server versions to store as conflicts, keyed by record. */
 	conflicts: ConflictEntry[];
@@ -101,77 +225,123 @@ export interface PushVerdictPlan {
  * pushed version if the user kept editing during the round trip; the
  * conflict then shows the current local values).
  */
+/* One pushed outbox entry together with the snapshot that was
+   sent for it. Verdicts are matched back to individual entries:
+   accepted verdicts carry the stored version, so several entries
+   for one record in a single batch each clear by their own queue
+   token instead of collapsing to one clear per record. */
+export interface PushedOutboxEntry {
+	entry: OutboxEntry;
+	record: SyncRecord;
+}
+
 export function planPushVerdicts(
-	pushed: readonly SyncRecord[],
+	pushed: readonly PushedOutboxEntry[],
 	response: PushResponse,
 	localById: ReadonlyMap<string, SyncRecord>,
 	nowIso: string
 ): PushVerdictPlan {
-	const acceptedIds = new Set(response.acceptedIds);
-	const conflictIds = new Set(response.conflicts.map((conflict) => conflict.id));
-	const rejectedIds = response.rejected
-		.map((entry) => entry.id)
-		.filter((id) => pushed.some((record) => record.id === id));
-	const rejectedIdSet = new Set(rejectedIds);
-	const pushedIds = new Set(pushed.map((record) => record.id));
-
-	// Conditional clears carry the pushed record's store + version:
-	// the store deletes only an entry that still matches both, so an
-	// edit queued during the round trip survives the verdict.
-	const clearById = new Map<string, OutboxClear>();
-	const addClear = (id: string) => {
-		if (clearById.has(id)) return;
-		const record = pushed.find((r) => r.id === id);
-		if (record === undefined) return;
-		const classified = classifySyncRecord(record);
-		if (classified === null) return;
-		clearById.set(id, {
-			recordId: id,
-			storeName: classified.def.storeName,
-			version: record.version
-		});
-	};
-	const conflicts: ConflictEntry[] = [];
+	const pushedIds = new Set(pushed.map((item) => item.record.id));
+	const acceptedById = new Map<string, PushAccepted[]>();
+	for (const entry of response.accepted) {
+		if (!pushedIds.has(entry.id)) continue;
+		const queue = acceptedById.get(entry.id) ?? [];
+		queue.push(entry);
+		acceptedById.set(entry.id, queue);
+	}
+	const conflictsByIdQueue = new Map<string, PushConflict[]>();
 	for (const conflict of response.conflicts) {
 		if (!pushedIds.has(conflict.id)) continue;
-		addClear(conflict.id);
-		const classified = classifySyncRecord(conflict.serverRecord.record);
-		if (classified === null) continue;
-		const local = localById.get(conflict.id) ?? pushed.find((r) => r.id === conflict.id);
-		if (local === undefined) continue;
-		conflicts.push({
-			recordId: conflict.id,
-			entity: classified.def.kind,
-			storeName: classified.def.storeName,
-			localRecord: local,
-			serverRecord: classified.record,
-			serverSequence: conflict.serverRecord.sequence,
-			detectedAt: nowIso
+		const queue = conflictsByIdQueue.get(conflict.id) ?? [];
+		queue.push(conflict);
+		conflictsByIdQueue.set(conflict.id, queue);
+	}
+	const rejectedById = new Map<string, PushRejected[]>();
+	for (const rejected of response.rejected) {
+		if (!pushedIds.has(rejected.id)) continue;
+		const queue = rejectedById.get(rejected.id) ?? [];
+		queue.push(rejected);
+		rejectedById.set(rejected.id, queue);
+	}
+
+	const clearOutbox: OutboxClear[] = [];
+	const conflictsByRecordId = new Map<string, ConflictEntry>();
+	const accepted: PushAccepted[] = [];
+	const rejectedIds: string[] = [];
+	const rejectedIdSet = new Set<string>();
+	const unverdictedIds: string[] = [];
+	const unverdictedIdSet = new Set<string>();
+	const addClear = (item: PushedOutboxEntry) => {
+		clearOutbox.push({
+			queueId: item.entry.queueId,
+			recordId: item.record.id,
+			storeName: item.entry.storeName,
+			version: item.record.version
 		});
+	};
+
+	for (const item of pushed) {
+		const { entry, record } = item;
+		const acceptedQueue = acceptedById.get(record.id) ?? [];
+		const acceptedIndex = acceptedQueue.findIndex((verdict) => verdict.version === record.version);
+		if (acceptedIndex >= 0) {
+			const [matched] = acceptedQueue.splice(acceptedIndex, 1);
+			if (matched !== undefined) accepted.push(matched);
+			addClear(item);
+			continue;
+		}
+		const conflictQueue = conflictsByIdQueue.get(record.id) ?? [];
+		const conflict = conflictQueue.shift();
+		if (conflict !== undefined) {
+			addClear(item);
+			const classified = classifySyncRecord(conflict.serverRecord.record);
+			if (classified !== null) {
+				const local = localById.get(conflict.id) ?? record;
+				conflictsByRecordId.set(conflict.id, {
+					recordId: conflict.id,
+					entity: classified.def.kind,
+					storeName: classified.def.storeName,
+					localRecord: local,
+					serverRecord: classified.record,
+					serverSequence: conflict.serverRecord.sequence,
+					detectedAt: nowIso
+				});
+			}
+			continue;
+		}
+		const rejectedQueue = rejectedById.get(record.id) ?? [];
+		if (rejectedQueue.shift() !== undefined) {
+			addClear(item);
+			if (!rejectedIdSet.has(record.id)) {
+				rejectedIdSet.add(record.id);
+				rejectedIds.push(record.id);
+			}
+			continue;
+		}
+		void entry;
+		if (!unverdictedIdSet.has(record.id)) {
+			unverdictedIdSet.add(record.id);
+			unverdictedIds.push(record.id);
+		}
 	}
-	for (const entry of response.accepted) {
-		if (pushedIds.has(entry.id)) addClear(entry.id);
-	}
-	for (const id of rejectedIds) addClear(id);
-	const unverdictedIds = pushed
-		.map((record) => record.id)
-		.filter((id) => !acceptedIds.has(id) && !conflictIds.has(id) && !rejectedIdSet.has(id));
 
 	return {
-		clearOutbox: [...clearById.values()],
-		conflicts,
-		accepted: response.accepted.filter((entry) => pushedIds.has(entry.id)),
+		clearOutbox,
+		conflicts: [...conflictsByRecordId.values()],
+		accepted,
 		rejectedIds,
 		unverdictedIds
 	};
 }
-
 export interface PullApplicationPlan {
 	/* Server records to write into the local stores, in sequence order. */
 	apply: ServerRecord[];
-	/* Outbox entries proven identical to the server copy: clear them
-	   conditionally (store + version of the identical server copy). */
+	/* Outbox entries proven identical to the server copy: clear
+	   exactly those queue tokens. */
 	clearOutbox: OutboxClear[];
+	/* Sequences whose server copy is already the local copy:
+	   safe for the pull cursor to advance past. */
+	identicalSequences: number[];
 	/* Sequences deliberately not applied (pending local write, conflict
 	   on record, local copy ahead, or unclassifiable payload). */
 	skippedSequences: number[];
@@ -208,18 +378,21 @@ export function planPullChange(input: {
 export function planPullApplication(
 	changes: readonly ServerRecord[],
 	localById: ReadonlyMap<string, SyncRecord>,
-	pendingOutboxIds: ReadonlySet<string>,
+	pendingEntries: readonly OutboxEntry[],
 	conflictIds: ReadonlySet<string>
 ): PullApplicationPlan {
 	const apply: ServerRecord[] = [];
 	const clearOutbox: OutboxClear[] = [];
+	const clearedQueueIds = new Set<string>();
+	const identicalSequences: number[] = [];
 	const skippedSequences: number[] = [];
+	const pendingIds = new Set(pendingEntries.map((entry) => entry.recordId));
 	const working = new Map(localById);
 	for (const change of changes) {
 		const decision = planPullChange({
 			server: change,
 			local: working.get(change.record.id) ?? null,
-			hasPendingOutbox: pendingOutboxIds.has(change.record.id),
+			hasPendingOutbox: pendingIds.has(change.record.id),
 			hasConflict: conflictIds.has(change.record.id)
 		});
 		if (decision === 'apply') {
@@ -229,20 +402,50 @@ export function planPullApplication(
 		} else {
 			skippedSequences.push(change.sequence);
 			if (decision === 'identical') {
+				identicalSequences.push(change.sequence);
 				const classified = classifySyncRecord(change.record);
 				if (classified !== null) {
-					clearOutbox.push({
-						recordId: change.record.id,
-						storeName: classified.def.storeName,
-						version: classified.record.version
-					});
+					for (const entry of pendingEntries) {
+						if (entry.recordId !== change.record.id || clearedQueueIds.has(entry.queueId)) continue;
+						const proven =
+							entry.record !== undefined
+								? syncRecordsEqual(entry.record, classified.record)
+								: entry.version === classified.record.version;
+						if (!proven) continue;
+						clearedQueueIds.add(entry.queueId);
+						clearOutbox.push({
+							queueId: entry.queueId,
+							recordId: change.record.id,
+							storeName: classified.def.storeName,
+							version: classified.record.version
+						});
+					}
 				}
 			}
 		}
 	}
-	return { apply, clearOutbox, skippedSequences };
+	return { apply, clearOutbox, identicalSequences, skippedSequences };
 }
 
+/* The furthest sequence the pull cursor may advance to: walk the
+   pulled changes in order and stop at the first sequence that was
+   neither applied nor already identical locally. Later changes may
+   already be applied locally; the cursor simply stays behind the
+   blocker, so the next pull re-reads from there (applied changes
+   then read back as identical) instead of stranding a server
+   version past the cursor forever. */
+export function nextSafePullSequence(
+	since: number,
+	changes: readonly ServerRecord[],
+	safeSequences: ReadonlySet<number>
+): number {
+	let cursor = since;
+	for (const change of changes) {
+		if (!safeSequences.has(change.sequence)) break;
+		cursor = change.sequence;
+	}
+	return Math.max(cursor, since);
+}
 /* The pull cursor advances to the response's nextSequence, never
    backwards, and only from pull responses (never from push verdicts). */
 export function nextSequenceAfterPull(current: number, responseNextSequence: number): number {

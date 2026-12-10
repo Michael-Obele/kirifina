@@ -24,13 +24,24 @@ import {
 	type RecordMeta,
 	type Routine,
 	type RoutineDay,
+	type SyncRecord,
 	type RoutineExercise,
 	type Workout,
 	type WorkoutSet
 } from '@kirifina/shared';
-import { getStore, idbRequest, transactStores, writeStoresAtomically, type StoreName } from './db';
-import { kindForStore } from '../sync/entities';
-import { syncRecordsEqual, type OutboxEntry } from '../sync/merge';
+import { getStore, idbRequest, transactStores, type StoreName } from './db';
+import { classifySyncRecord, kindForStore } from '../sync/entities';
+import {
+	appendOutboxEntry,
+	createQueueId,
+	outboxRowEntries,
+	resolveConflictRecord,
+	syncRecordsEqual,
+	type ConflictChoice,
+	type ConflictEntry,
+	type OutboxEntry,
+	type StoredOutboxRow
+} from '../sync/merge';
 
 /** Window event fired after every local sync-record mutation (M6-T2).
  * The sync trigger in src/lib/sync/wiring.ts listens for it; records
@@ -73,12 +84,25 @@ export interface Repository<T> {
  * record and its outbox entry in one IndexedDB transaction (M6-T2);
  * putFromServer() is the pull path and never queues an outbox entry. */
 export interface SyncRepository<T extends RecordMeta> extends Repository<T> {
-	putFromServer(record: T): Promise<T>;
-	/** Write a conflict-resolution record, its outbox entry and the
-	 * deletion of the resolved conflict in ONE transaction, so a
-	 * crash cannot leave the resolution written but the conflict
-	 * still listed (or the reverse). */
-	putAndDeleteConflict(record: T, conflictRecordId: string): Promise<T>;
+	/** Pull path: write the server copy unless a local edit raced
+	 * it. `applied` is false exactly when the write was refused
+	 * and the previous local copy (or the incoming record, when
+	 * there is none) was returned instead. */
+	putFromServer(record: T): Promise<{ record: T; applied: boolean }>;
+	/** Resolve a conflict atomically: inside ONE transaction this
+	 * reads the stored conflict and the current local record,
+	 * derives the resolution from them (conditional on the local
+	 * record still being at expectedLocalVersion), and writes the
+	 * resolution, its outbox entry and the conflict deletion
+	 * together, so a crash cannot leave the resolution written
+	 * but the conflict still listed (or the reverse), and an edit
+	 * landing mid-resolution is never silently overwritten. */
+	resolveConflict(
+		conflictRecordId: string,
+		choice: ConflictChoice,
+		expectedLocalVersion: number,
+		nowIso: string
+	): Promise<T>;
 	/** Every validated row including tombstones (backfill, sync reads). */
 	listAll(): Promise<ListResult<T>>;
 	delete(id: string): Promise<T | null>;
@@ -195,17 +219,34 @@ export function createSyncRepository<T extends RecordMeta>(
 		const parsed = validate(record);
 		const kind = kindForStore(storeName);
 		if (kind !== null) {
+			// Append-only queueing: this mutation's entry (unique
+			// token plus the snapshot just written) is appended to
+			// the record's outbox row in the same transaction, never
+			// replacing entries queued by earlier edits.
 			const entry: OutboxEntry = {
+				queueId: createQueueId(),
 				recordId: parsed.id,
 				entity: kind,
 				storeName,
 				version: parsed.version,
-				queuedAt: new Date().toISOString()
+				queuedAt: new Date().toISOString(),
+				record: parsed as unknown as SyncRecord
 			};
-			await writeStoresAtomically([
-				{ storeName, value: parsed },
-				{ storeName: 'outbox', value: entry }
-			]);
+			await transactStores(
+				[storeName, 'outbox'],
+				'readwrite',
+				async (tx) => {
+					const outboxStore = tx.objectStore('outbox');
+					const row = (await idbRequest(outboxStore.get(parsed.id))) as StoredOutboxRow | undefined;
+					await idbRequest(tx.objectStore(storeName).put(parsed));
+					await idbRequest(outboxStore.put(appendOutboxEntry(row, entry)));
+				},
+				async () => {
+					const outboxStore = getStore<StoredOutboxRow>('outbox');
+					await getStore<T>(storeName).put(parsed);
+					await outboxStore.put(appendOutboxEntry(await outboxStore.get(parsed.id), entry));
+				}
+			);
 		} else {
 			await getStore<T>(storeName).put(parsed);
 		}
@@ -213,71 +254,131 @@ export function createSyncRepository<T extends RecordMeta>(
 		return parsed;
 	}
 
-	async function putAndDeleteConflict(record: T, conflictRecordId: string): Promise<T> {
-		const parsed = validate(record);
-		const kind = kindForStore(storeName);
-		if (kind === null) throw new Error('[repository] ' + storeName + ' is not a sync store');
-		const entry: OutboxEntry = {
-			recordId: parsed.id,
-			entity: kind,
-			storeName,
-			version: parsed.version,
-			queuedAt: new Date().toISOString()
-		};
-		await writeStoresAtomically([
-			{ storeName, value: parsed },
-			{ storeName: 'outbox', value: entry },
-			{ storeName: 'conflicts', deleteKey: conflictRecordId }
-		]);
-		notifyLocalMutation();
-		return parsed;
+	function readExisting(raw: unknown): T | null {
+		if (raw === undefined || raw === null) return null;
+		const checked = v.safeParse(schema, raw);
+		return checked.success ? checked.output : null;
 	}
 
-	async function putFromServer(record: T): Promise<T> {
+	async function resolveConflict(
+		conflictRecordId: string,
+		choice: ConflictChoice,
+		expectedLocalVersion: number,
+		nowIso: string
+	): Promise<T> {
+		const kind = kindForStore(storeName);
+		if (kind === null) throw new Error('[repository] ' + storeName + ' is not a sync store');
+		// Derive the resolution from the conflict and the current
+		// local record as read inside the write transaction, and
+		// only when the local record is still at the version the
+		// caller based its choice on. An edit landing between the
+		// caller's read and this transaction fails the version
+		// condition instead of being silently overwritten.
+		const derive = (
+			conflictRaw: unknown,
+			currentRaw: unknown
+		): { resolved: T; entry: OutboxEntry } => {
+			const conflict = conflictRaw as ConflictEntry | undefined | null;
+			if (conflict === undefined || conflict === null || conflict.serverRecord === undefined) {
+				throw new Error('[repository] this conflict was already resolved');
+			}
+			const classifiedServer = classifySyncRecord(conflict.serverRecord);
+			if (classifiedServer === null) {
+				throw new Error('[repository] the stored conflict is unreadable, so it was kept');
+			}
+			const current = readExisting(currentRaw);
+			if (current === null) {
+				throw new Error('[repository] this record is no longer on this device, so the conflict was kept');
+			}
+			if (current.version !== expectedLocalVersion) {
+				throw new Error('[repository] this record changed again before the choice was saved; review it and choose again');
+			}
+			const resolved = validate(
+				resolveConflictRecord(
+					{ localRecord: current as unknown as SyncRecord, serverRecord: classifiedServer.record },
+					choice,
+					nowIso
+				) as unknown as T
+			);
+			const entry: OutboxEntry = {
+				queueId: createQueueId(),
+				recordId: resolved.id,
+				entity: kind,
+				storeName,
+				version: resolved.version,
+				queuedAt: nowIso,
+				record: resolved as unknown as SyncRecord
+			};
+			return { resolved, entry };
+		};
+		const resolved = await transactStores<T>(
+			[storeName, 'conflicts', 'outbox'],
+			'readwrite',
+			async (tx) => {
+				const conflictStore = tx.objectStore('conflicts');
+				const recordStore = tx.objectStore(storeName);
+				const outboxStore = tx.objectStore('outbox');
+				const conflictRaw = await idbRequest(conflictStore.get(conflictRecordId));
+				const currentRaw = await idbRequest(recordStore.get(conflictRecordId));
+				const derived = derive(conflictRaw, currentRaw);
+				const row = (await idbRequest(outboxStore.get(derived.resolved.id))) as StoredOutboxRow | undefined;
+				await idbRequest(recordStore.put(derived.resolved));
+				await idbRequest(outboxStore.put(appendOutboxEntry(row, derived.entry)));
+				await idbRequest(conflictStore.delete(conflictRecordId));
+				return derived.resolved;
+			},
+			async () => {
+				const conflictRaw = await getStore<ConflictEntry>('conflicts').get(conflictRecordId);
+				const derived = derive(conflictRaw, await base.get(conflictRecordId));
+				const outboxStore = getStore<StoredOutboxRow>('outbox');
+				await getStore<T>(storeName).put(derived.resolved);
+				await outboxStore.put(appendOutboxEntry(await outboxStore.get(derived.resolved.id), derived.entry));
+				await getStore<ConflictEntry>('conflicts').delete(conflictRecordId);
+				return derived.resolved;
+			}
+		);
+		notifyLocalMutation();
+		return resolved;
+	}
+
+	async function putFromServer(record: T): Promise<{ record: T; applied: boolean }> {
 		const parsed = validate(record);
 		// Re-check inside the write transaction: the pull plan was
 		// computed earlier, and a local edit may have landed (and
-		// queued an outbox entry) since. A pending outbox entry, a
-		// newer local version, or an equal version with different
-		// payload all mean this server copy raced a local edit and
-		// must not overwrite it; the local write will be judged by
-		// the next push instead.
-		const readExisting = (raw: unknown): T | null => {
-			if (raw === undefined || raw === null) return null;
-			const checked = v.safeParse(schema, raw);
-			return checked.success ? checked.output : null;
-		};
+		// queued an outbox entry) since. Any queued entry, a newer
+		// local version, or an equal version with different payload
+		// all mean this server copy raced a local edit and must not
+		// overwrite it; the local write will be judged by the next
+		// push instead. Refusals report applied:false so the sync
+		// engine never advances its pull cursor past them.
 		const raced = (existing: T | null): boolean =>
 			existing !== null &&
 			(existing.version > parsed.version ||
 				(existing.version === parsed.version &&
 					!syncRecordsEqual(existing as never, parsed as never)));
-		return transactStores<T>(
+		return transactStores<{ record: T; applied: boolean }>(
 			[storeName, 'outbox'],
 			'readwrite',
 			async (tx) => {
 				const recordStore = tx.objectStore(storeName);
-				const pending = (await idbRequest(
-					tx.objectStore('outbox').get(parsed.id)
-				)) as OutboxEntry | undefined;
+				const row = (await idbRequest(tx.objectStore('outbox').get(parsed.id))) as StoredOutboxRow | undefined;
 				const existing = readExisting(await idbRequest(recordStore.get(parsed.id)));
-				if (pending !== undefined && pending !== null) return existing ?? parsed;
-				if (raced(existing)) return existing as T;
+				if (outboxRowEntries(row).length > 0) return { record: existing ?? parsed, applied: false };
+				if (raced(existing)) return { record: existing as T, applied: false };
 				await idbRequest(recordStore.put(parsed));
-				return parsed;
+				return { record: parsed, applied: true };
 			},
 			async () => {
-				const pending = await getStore<OutboxEntry>('outbox').get(parsed.id);
+				const row = await getStore<StoredOutboxRow>('outbox').get(parsed.id);
 				const existing = await base.get(parsed.id);
-				if ((pending !== undefined && pending !== null) || raced(existing)) {
-					return existing ?? parsed;
+				if (outboxRowEntries(row).length > 0 || raced(existing)) {
+					return { record: existing ?? parsed, applied: false };
 				}
 				await getStore<T>(storeName).put(parsed);
-				return parsed;
+				return { record: parsed, applied: true };
 			}
 		);
 	}
-
 	async function deleteRecord(id: string): Promise<T | null> {
 		const existing = await base.get(id);
 		if (existing === null || existing.deletedAt !== null) return existing;
@@ -294,7 +395,7 @@ export function createSyncRepository<T extends RecordMeta>(
 		...base,
 		put,
 		putFromServer,
-		putAndDeleteConflict,
+		resolveConflict,
 		listAll: () => baseAll.list(),
 		delete: deleteRecord
 	};

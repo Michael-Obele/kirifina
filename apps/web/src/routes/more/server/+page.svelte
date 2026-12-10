@@ -4,26 +4,24 @@
 	import { purgeEverythingOnDevice } from '$lib/data/purge-store';
 	import type { SyncRecord } from '@kirifina/shared';
 	import { syncRepositoryForStore } from '$lib/sync/store';
-	import {
-		ensureAccountScope,
-		listConflicts,
-		loadSyncSettings,
-		outboxCount,
-		resetSequenceAndConflicts,
-		saveBackfilledFor,
-		saveServerUrl,
-		saveSignedInEmail,
-		type SyncSettings
-	} from '$lib/sync/store';
+	import { listConflicts, loadSyncSettings, outboxCount, type SyncSettings } from '$lib/sync/store';
 	import {
 		diffSyncRecords,
-		resolveConflictRecord,
 		summarizeSyncRecord,
 		syncRecordsEqual,
 		type ConflictEntry
 	} from '$lib/sync/merge';
 	import { ServerClient, ServerClientError, validateServerUrl } from '$lib/sync/server-client';
-	import { observeConnection, maybeBackfill, syncNow, type ObservedConnection } from '$lib/sync/wiring';
+	import {
+		observeConnection,
+		runSyncTransition,
+		saveServerUrlScoped,
+		signInScoped,
+		signOutScoped,
+		signUpScoped,
+		syncNow,
+		type ObservedConnection
+	} from '$lib/sync/wiring';
 	import { describeExportOutcome, exportFile } from '$lib/backup/export-file';
 	import * as AlertDialog from '$lib/components/ui/alert-dialog/index.js';
 	import { Badge } from '$lib/components/ui/badge/index.js';
@@ -136,7 +134,7 @@
 		void loadPage();
 	});
 
-	async function saveUrl(): Promise<void> {
+async function saveUrl(): Promise<void> {
 		if (savingUrl) return;
 		urlError = null;
 		const validated = validateServerUrl(serverUrlInput);
@@ -146,25 +144,15 @@
 		}
 		savingUrl = true;
 		try {
-			const previous = settings?.serverUrl ?? null;
-			if (previous !== null && previous !== validated.url) {
-				await resetSequenceAndConflicts();
-				await saveBackfilledFor(null);
-			}
-			await saveServerUrl(validated.url);
-			await saveSignedInEmail(null);
+			// URL reset + observe run as one serialized transition
+			// through the wiring mutex, so no sync run for the old
+			// server can still be committing writes under it.
+			const observed = await saveServerUrlScoped(validated.url);
 			settings = await loadSyncSettings();
 			serverUrlInput = validated.url;
 			connection = null;
 			await refreshCounts();
-			try {
-				connection = await observeConnection(clientFor(validated.url));
-			} catch (cause) {
-				connection =
-					cause instanceof ServerClientError && !cause.unreachable
-						? { kind: 'unverified' }
-						: { kind: 'unreachable' };
-			}
+			connection = observed;
 			announcement =
 				connection.kind === 'connected'
 					? 'Server saved and connected as ' + connection.email + '.'
@@ -194,15 +182,21 @@
 		}
 		authBusy = action;
 		try {
+			// Cookie change + account-scope switch + backfill run as
+			// one serialized wiring transition, so a sync run for the
+			// previous account cannot commit writes under this one.
 			const client = clientFor(settings.serverUrl);
-			const user =
+			const { user, queued } =
 				action === 'sign-up'
-					? await client.signUp(email.trim(), password, email.trim().split('@')[0] ?? 'Kirifina user')
-					: await client.signIn(email.trim(), password);
+					? await signUpScoped(
+							client,
+							email.trim(),
+							password,
+							email.trim().split('@')[0] ?? 'Kirifina user'
+						)
+					: await signInScoped(client, email.trim(), password);
 			password = '';
-			await ensureAccountScope(settings.serverUrl, user.id, user.email);
 			connection = { kind: 'connected', email: user.email };
-			const queued = await maybeBackfill(user).catch(() => 0);
 			announcement =
 				(action === 'sign-up' ? 'Account created and signed in as ' : 'Signed in as ') +
 				user.email +
@@ -222,24 +216,22 @@
 		authBusy = 'sign-out';
 		authError = null;
 		try {
-			await clientFor(settings.serverUrl).signOut();
-			await saveSignedInEmail(null);
+			// Serialized through the wiring mutex like every other
+			// account transition (see runAuth).
+			const outcome = await signOutScoped(clientFor(settings.serverUrl));
 			connection = { kind: 'reachable-signed-out' };
-			announcement = 'Signed out. Records on this device stay put; sync resumes after you sign in again.';
+			announcement =
+				outcome === 'already-signed-out'
+					? 'Already signed out on the server.'
+					: 'Signed out. Records on this device stay put; sync resumes after you sign in again.';
 		} catch (cause) {
-			if (cause instanceof ServerClientError && cause.status === 401) {
-				await saveSignedInEmail(null);
-				connection = { kind: 'reachable-signed-out' };
-				announcement = 'Already signed out on the server.';
-			} else {
-				authError = describeCause(cause);
-			}
+			authError = describeCause(cause);
 		} finally {
 			authBusy = null;
 		}
 	}
 
-	async function runSyncFromPage(): Promise<void> {
+		async function runSyncFromPage(): Promise<void> {
 		if (syncBusy) return;
 		syncBusy = true;
 		syncMessage = '';
@@ -302,36 +294,33 @@
 		return side === 'local' ? 'Keep this device version' : 'Keep server version';
 	}
 
-	async function resolveConflict(conflict: ConflictEntry, choice: 'local' | 'server'): Promise<void> {
+async function resolveConflict(conflict: ConflictEntry, choice: 'local' | 'server'): Promise<void> {
 		if (resolvingId !== null) return;
 		resolvingId = conflict.recordId;
 		resolveError = null;
 		try {
 			const repo = syncRepositoryForStore(conflict.storeName);
 			if (repo === null) throw new Error('This record type cannot be written on this device.');
-			// Re-read the stored conflict and the current local record:
-			// the snapshot in conflict may be stale if the record was
-			// edited again after detection. Re-diff against the fresh
-			// local copy before choosing.
+			// Read the freshest displayed snapshot so the choice is
+			// based on the current version; the repository then
+			// re-reads the conflict and the local record INSIDE the
+			// write transaction, derives the resolution there, and
+			// only writes when the record is still at this version.
+			// An edit landing between this read and the transaction
+			// fails that condition (and refreshes the list below)
+			// instead of being silently overwritten.
 			const freshList = await listConflicts();
 			const fresh = freshList.find((item) => item.recordId === conflict.recordId) ?? conflict;
 			const currentRaw = await repo.get(fresh.recordId);
 			if (currentRaw === null) {
-				throw new Error(
-					'This record is no longer on this device, so the conflict was kept for safety.'
-				);
+				throw new Error('This record is no longer on this device, so the conflict was kept for safety.');
 			}
 			const current = currentRaw as unknown as SyncRecord;
-			const effective: ConflictEntry = { ...fresh, localRecord: current };
 			if (!syncRecordsEqual(current, fresh.localRecord)) {
-				conflicts = conflicts.map((item) =>
-					item.recordId === effective.recordId ? effective : item
-				);
+				const effective: ConflictEntry = { ...fresh, localRecord: current };
+				conflicts = conflicts.map((item) => (item.recordId === effective.recordId ? effective : item));
 			}
-			const record = resolveConflictRecord(effective, choice, new Date().toISOString());
-			// Resolution record + outbox entry + conflict deletion land
-			// in one transaction.
-			await repo.putAndDeleteConflict(record as never, effective.recordId);
+			await repo.resolveConflict(fresh.recordId, choice, current.version, new Date().toISOString());
 			conflicts = conflicts.filter((item) => item.recordId !== conflict.recordId);
 			announcement =
 				choice === 'local'
@@ -343,11 +332,11 @@
 			}
 		} catch (cause) {
 			resolveError = 'The choice could not be saved. ' + describeCause(cause);
+			await refreshCounts().catch(() => undefined);
 		} finally {
 			resolvingId = null;
 		}
 	}
-
 
 	async function exportFromServer(): Promise<void> {
 		if (exportBusy || settings?.serverUrl == null) return;
@@ -371,29 +360,34 @@
 		}
 	}
 
-	async function confirmDeleteAccount(): Promise<void> {
+async function confirmDeleteAccount(): Promise<void> {
 		if (!deleteConfirmed || deleting || settings?.serverUrl == null) return;
+		const serverUrl = settings.serverUrl;
 		deleting = true;
 		deleteError = null;
+		let serverDeleted = false;
 		try {
-			await clientFor(settings.serverUrl).deleteAccount();
+			// Server deletion + device purge run as one serialized
+			// wiring transition, so no sync run can interleave with
+			// the account disappearing.
+			await runSyncTransition(async () => {
+				await clientFor(serverUrl).deleteAccount();
+				serverDeleted = true;
+				await purgeEverythingOnDevice();
+			});
 		} catch (cause) {
 			deleting = false;
-			deleteError =
-				'The server did not confirm the deletion, so nothing was erased on this device. ' +
-				describeCause(cause);
-			return;
-		}
-		// The server confirmed: only now is the local copy erased.
-		try {
-			await purgeEverythingOnDevice();
-		} catch (cause) {
-			deleting = false;
-			deleteError =
-				'The account was deleted on the server, but erasing this device did not finish. ' +
-				describeCause(cause) +
-				' You can delete everything on this device from More > Data.';
-			deleteOpen = false;
+			if (!serverDeleted) {
+				deleteError =
+					'The server did not confirm the deletion, so nothing was erased on this device. ' +
+					describeCause(cause);
+			} else {
+				deleteError =
+					'The account was deleted on the server, but erasing this device did not finish. ' +
+					describeCause(cause) +
+					' You can delete everything on this device from More > Data.';
+				deleteOpen = false;
+			}
 			return;
 		}
 		deleting = false;

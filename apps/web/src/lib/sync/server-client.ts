@@ -139,7 +139,23 @@ export class ServerClient {
 				: DEFAULT_REQUEST_TIMEOUT_MS;
 	}
 
-	async #request(path: string, init: RequestInit = {}): Promise<Response> {
+	#timeoutError(): ServerClientError {
+		return new ServerClientError('The server at ' + this.baseUrl + ' did not answer in time.', {
+			code: 'timeout',
+			unreachable: true
+		});
+	}
+
+	/* One request with a single deadline spanning the fetch AND
+	   consumption of the response body: the abort timer stays armed
+	   until the caller's consume step (body parsing/reading) has
+	   finished, so a server that trickles its body forever times
+	   out instead of hanging the caller. */
+	async #requestWith<T>(
+		path: string,
+		init: RequestInit,
+		consume: (response: Response, timedOut: () => boolean) => Promise<T>
+	): Promise<T> {
 		const headers = new Headers(init.headers);
 		if (init.body !== undefined && !headers.has('content-type')) {
 			headers.set('content-type', 'application/json');
@@ -155,66 +171,85 @@ export class ServerClient {
 			if (callerSignal.aborted) controller.abort(callerSignal.reason);
 			else callerSignal.addEventListener('abort', onCallerAbort, { once: true });
 		}
+		const timedOut = (): boolean =>
+			controller.signal.aborted && (callerSignal === undefined || !callerSignal.aborted);
 		const timer = setTimeout(() => controller.abort(), this.#timeoutMs);
-		let response: Response;
+		let fetched = false;
 		try {
-			response = await this.#fetchImpl(this.baseUrl + path, {
+			const response = await this.#fetchImpl(this.baseUrl + path, {
 				...init,
 				headers,
 				credentials: 'include',
 				signal: controller.signal
 			});
-		} catch {
-			if (controller.signal.aborted && callerSignal === undefined) {
-				throw new ServerClientError(
-					'The server at ' + this.baseUrl + ' did not answer in time.',
-					{ code: 'timeout', unreachable: true }
-				);
+			fetched = true;
+			return await consume(response, timedOut);
+		} catch (cause) {
+			if (cause instanceof ServerClientError) throw cause;
+			if (timedOut()) throw this.#timeoutError();
+			if (!fetched) {
+				throw new ServerClientError('Could not reach the server at ' + this.baseUrl + '.', {
+					code: 'unreachable',
+					unreachable: true
+				});
 			}
-			throw new ServerClientError('Could not reach the server at ' + this.baseUrl + '.', {
-				code: 'unreachable',
-				unreachable: true
-			});
+			throw cause;
 		} finally {
 			clearTimeout(timer);
 			if (callerSignal !== undefined) callerSignal.removeEventListener('abort', onCallerAbort);
 		}
-		return response;
 	}
 
-	async #json<T>(path: string, init: RequestInit, parse: (data: unknown) => T, fallbackMessage: string): Promise<T> {
-		const response = await this.#request(path, init);
-		const body: unknown = await response.json().catch(() => null);
-		if (!response.ok) {
-			const described = describeErrorBody(body);
-			throw new ServerClientError(described.message ?? fallbackMessage, {
-				status: response.status,
-				code: described.code
-			});
-		}
+	async #readJsonBody(response: Response, timedOut: () => boolean): Promise<unknown> {
 		try {
-			return parse(body);
+			return await response.json();
 		} catch {
-			throw new ServerClientError('The server sent a reply this device could not check. Nothing was changed.', {
-				status: response.status,
-				code: 'invalid_response'
-			});
+			if (timedOut()) throw this.#timeoutError();
+			return null;
 		}
 	}
 
-	/* Reachability probe for the settings badge: true only when the
+		async #json<T>(path: string, init: RequestInit, parse: (data: unknown) => T, fallbackMessage: string): Promise<T> {
+		return this.#requestWith(path, init, async (response, timedOut) => {
+			const body: unknown = await this.#readJsonBody(response, timedOut);
+			if (!response.ok) {
+				const described = describeErrorBody(body);
+				throw new ServerClientError(described.message ?? fallbackMessage, {
+					status: response.status,
+					code: described.code
+				});
+			}
+			try {
+				return parse(body);
+			} catch {
+				throw new ServerClientError('The server sent a reply this device could not check. Nothing was changed.', {
+					status: response.status,
+					code: 'invalid_response'
+				});
+			}
+		});
+	}
+
+		/* Reachability probe for the settings badge: true only when the
 	   server answered the health route (any HTTP response counts as
 	   observed contact; a throw means unreachable). */
 	async probeReachable(): Promise<boolean> {
 		try {
-			await this.#request('/health', { method: 'GET' });
-			return true;
+			return await this.#requestWith('/health', { method: 'GET' }, async (response) => {
+				try {
+					await response.body?.cancel();
+				} catch {
+					// Headers already proved reachability; a body that
+					// cannot be cancelled does not change that.
+				}
+				return true;
+			});
 		} catch {
 			return false;
 		}
 	}
 
-	async signUp(email: string, password: string, name: string): Promise<ServerUser> {
+		async signUp(email: string, password: string, name: string): Promise<ServerUser> {
 		return this.#authUser('/api/auth/sign-up/email', { email, password, name }, 'Sign-up failed. Check the email and password and try again.');
 	}
 
@@ -237,45 +272,48 @@ export class ServerClient {
 	}
 
 	async signOut(): Promise<void> {
-		const response = await this.#request('/api/auth/sign-out', {
-			method: 'POST',
-			body: JSON.stringify({})
-		});
-		if (!response.ok) {
-			const body: unknown = await response.json().catch(() => null);
-			const described = describeErrorBody(body);
-			throw new ServerClientError(described.message ?? 'Sign-out failed.', {
-				status: response.status,
-				code: described.code
-			});
-		}
+		await this.#requestWith(
+			'/api/auth/sign-out',
+			{ method: 'POST', body: JSON.stringify({}) },
+			async (response, timedOut) => {
+				if (!response.ok) {
+					const body: unknown = await this.#readJsonBody(response, timedOut);
+					const described = describeErrorBody(body);
+					throw new ServerClientError(described.message ?? 'Sign-out failed.', {
+						status: response.status,
+						code: described.code
+					});
+				}
+			}
+		);
 	}
 
-	/* The observed account for the current cookie, or null when the
+		/* The observed account for the current cookie, or null when the
 	   server says there is no session (401). Network failures throw
 	   with unreachable set, so callers never show a guessed state. */
 	async me(): Promise<ServerUser | null> {
-		const response = await this.#request('/api/me', { method: 'GET' });
-		if (response.status === 401) return null;
-		const body: unknown = await response.json().catch(() => null);
-		if (!response.ok) {
-			const described = describeErrorBody(body);
-			throw new ServerClientError(described.message ?? 'The server could not confirm the sign-in.', {
-				status: response.status,
-				code: described.code
-			});
-		}
-		const checked = v.safeParse(ServerUserSchema, body);
-		if (!checked.success) {
-			throw new ServerClientError('The server sent account details this device could not check.', {
-				status: response.status,
-				code: 'invalid_response'
-			});
-		}
-		return { id: checked.output.id, email: checked.output.email, name: checked.output.name };
+		return this.#requestWith('/api/me', { method: 'GET' }, async (response, timedOut) => {
+			if (response.status === 401) return null;
+			const body: unknown = await this.#readJsonBody(response, timedOut);
+			if (!response.ok) {
+				const described = describeErrorBody(body);
+				throw new ServerClientError(described.message ?? 'The server could not confirm the sign-in.', {
+					status: response.status,
+					code: described.code
+				});
+				}
+			const checked = v.safeParse(ServerUserSchema, body);
+			if (!checked.success) {
+				throw new ServerClientError('The server sent account details this device could not check.', {
+					status: response.status,
+					code: 'invalid_response'
+				});
+			}
+			return { id: checked.output.id, email: checked.output.email, name: checked.output.name };
+		});
 	}
 
-	async push(records: readonly SyncRecord[]): Promise<PushResponse> {
+		async push(records: readonly SyncRecord[]): Promise<PushResponse> {
 		return this.#json(
 			'/api/sync/push',
 			{ method: 'POST', body: JSON.stringify({ records }) },
@@ -294,19 +332,20 @@ export class ServerClient {
 	}
 
 	async exportBackup(): Promise<Uint8Array> {
-		const response = await this.#request('/api/me/export', { method: 'GET' });
-		if (!response.ok) {
-			const body: unknown = await response.json().catch(() => null);
-			const described = describeErrorBody(body);
-			throw new ServerClientError(described.message ?? 'Server export failed.', {
-				status: response.status,
-				code: described.code
-			});
-		}
-		return new Uint8Array(await response.arrayBuffer());
+		return this.#requestWith('/api/me/export', { method: 'GET' }, async (response, timedOut) => {
+			if (!response.ok) {
+				const body: unknown = await this.#readJsonBody(response, timedOut);
+				const described = describeErrorBody(body);
+				throw new ServerClientError(described.message ?? 'Server export failed.', {
+					status: response.status,
+					code: described.code
+				});
+			}
+			return new Uint8Array(await response.arrayBuffer());
+		});
 	}
 
-	async deleteAccount(): Promise<void> {
+		async deleteAccount(): Promise<void> {
 		const parsed = await this.#json<unknown>(
 			'/api/me',
 			{ method: 'DELETE' },

@@ -14,6 +14,7 @@ import {
   PlaceSchema,
   ProfileSchema,
   PullResponseSchema,
+  PUSH_BATCH_MAX_RECORDS,
   PushRequestSchema,
   PushResponseSchema,
   RoutineExerciseSchema,
@@ -408,6 +409,13 @@ describe('sync', () => {
   test('caps record version at the Postgres integer maximum', () => {
     expect(v.safeParse(WorkoutSchema, { ...workout, version: 2147483647 }).success).toBe(true);
     expect(v.safeParse(WorkoutSchema, { ...workout, version: 2147483648 }).success).toBe(false);
+  });
+
+  test('caps a push batch at the per-transaction record maximum', () => {
+    const atCap = Array.from({ length: PUSH_BATCH_MAX_RECORDS }, () => workout);
+    const overCap = [...atCap, workout];
+    expect(v.safeParse(PushRequestSchema, { records: atCap }).success).toBe(true);
+    expect(v.safeParse(PushRequestSchema, { records: overCap }).success).toBe(false);
   });
 
   test('rejects empty push batches and invalid nested records', () => {

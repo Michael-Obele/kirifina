@@ -1,6 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import * as v from "valibot";
 import {
+  PUSH_BATCH_MAX_RECORDS,
   PushResponseSchema,
   PullResponseSchema,
   type PushAccepted,
@@ -25,7 +26,12 @@ import {
  * Sequencing (commit-safe order): a transaction-scoped advisory
  * lock (pg_advisory_xact_lock) is taken as the first statement of
  * every push transaction and held until commit, so push commits
- * are fully serialized. Sequence values from nextval therefore
+ * are fully serialized. The wait is bounded by lock_timeout: a
+ * push that cannot take the lock in time fails with the retryable
+ * SyncBusyError instead of holding a pooled connection forever,
+ * and one transaction never carries more than
+ * PUSH_BATCH_MAX_RECORDS records (enforced at the shared-schema
+ * boundary and again here). Sequence values from nextval therefore
  * become visible to pull in commit order: a pull can never advance
  * past a sequence whose transaction has not committed yet, so no
  * committed change is ever skipped by the cursor.
@@ -50,7 +56,10 @@ import {
  *   record) are all rejected as conflicts with the server record
  *   returned, never merged: there is no whole-record or field-
  *   level merge of divergent payloads, so a late device cannot
- *   silently overwrite another device's newer edits. Client
+ *   silently overwrite another device's newer edits. createdAt is
+ *   server-owned once stored: a successor carrying a divergent
+ *   createdAt is stored with the stored server createdAt forced
+ *   onto both the payload and the meta column. Client
  *   updatedAt never decides acceptance, so a wrong future or past
  *   clock can neither win forever nor block successors; pull
  *   order is the server sequence. A conflict resolution is
@@ -67,6 +76,33 @@ import {
  * server record return a rejected verdict (id + reason) instead
  * of being silently skipped.
  */
+
+/** Retryable: another push held the sequencing lock past
+ * lock_timeout. The client keeps its outbox and tries again. */
+export class SyncBusyError extends Error {
+  constructor() {
+    super("sync busy");
+    this.name = "SyncBusyError";
+  }
+}
+
+/** How long one push transaction waits for the sequencing lock
+ * before failing retryable (see SyncBusyError). */
+export const PUSH_LOCK_TIMEOUT_MS = 5000;
+
+function isLockTimeout(cause: unknown): boolean {
+  // Walk the cause chain: drivers may wrap the Postgres error
+  // (55P03 lock_not_available from lock_timeout, or 57014
+  // query_canceled) one level deep.
+  let current: unknown = cause;
+  for (let depth = 0; depth < 5; depth += 1) {
+    if (current === null || typeof current !== "object") return false;
+    const code = (current as { code?: unknown }).code;
+    if (code === "55P03" || code === "57014") return true;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return false;
+}
 
 function canonical(value: unknown): string {
   if (Array.isArray(value)) {
@@ -119,10 +155,24 @@ export async function syncPush(
   ownerId: string,
   records: readonly SyncRecord[],
 ): Promise<PushResponse> {
+  if (records.length > PUSH_BATCH_MAX_RECORDS) {
+    throw new Error("push batch exceeds the per-transaction record cap");
+  }
   return db.transaction(async (tx) => {
     // Serialize push commits until this transaction commits (see
     // the sequencing note above): the lock key is fixed for push.
-    await tx.execute(sql`select pg_advisory_xact_lock(727374, 1)`);
+    // lock_timeout bounds the wait so a queued push fails retryable
+    // (503 sync_busy at the HTTP layer) instead of holding its
+    // pooled connection indefinitely.
+    await tx.execute(
+      sql`select set_config('lock_timeout', ${String(PUSH_LOCK_TIMEOUT_MS)}, true)`,
+    );
+    try {
+      await tx.execute(sql`select pg_advisory_xact_lock(727374, 1)`);
+    } catch (cause) {
+      if (isLockTimeout(cause)) throw new SyncBusyError();
+      throw cause;
+    }
     const accepted: PushAccepted[] = [];
     const conflicts: PushConflict[] = [];
     const rejected: PushRejected[] = [];
@@ -188,9 +238,14 @@ export async function syncPush(
       ) as SyncRecord;
       const existingRow: ExistingRow = { ...existing, payload: server };
 
+      // createdAt is server-owned once stored: normalizing the
+      // incoming copy onto the stored createdAt makes an
+      // equal-version replay that differs only there idempotent,
+      // and forces the stored value onto successor writes below.
+      const normalized: SyncRecord = { ...incoming, createdAt: server.createdAt };
       if (
         incoming.version === server.version &&
-        canonical(incoming) === canonical(server)
+        canonical(normalized) === canonical(server)
       ) {
         accepted.push({
           id: incoming.id,
@@ -214,7 +269,7 @@ export async function syncPush(
       const updated = await tx
         .update(table)
         .set({
-          ...meta(incoming),
+          ...meta(normalized),
           sequence: sql.raw("nextval('record_sequence')"),
         } as never)
         .where(and(eq(table.id, incoming.id), eq(table.ownerId, ownerId)))

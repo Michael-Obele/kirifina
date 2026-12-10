@@ -18,6 +18,7 @@ describe("loadConfig", () => {
     const cfg = loadConfig({
       DATABASE_URL: "postgres://x/y",
       BETTER_AUTH_SECRET: "s3cr3t-value",
+      NODE_ENV: "test",
     });
     expect(cfg.port).toBe(3000);
     expect(cfg.mode).toBe("single");
@@ -27,6 +28,7 @@ describe("loadConfig", () => {
     const cfg = loadConfig({
       DATABASE_URL: "postgres://x/y",
       BETTER_AUTH_SECRET: "s3cr3t-value",
+      NODE_ENV: "test",
       PORT: "4123",
       MODE: "multi",
     });
@@ -38,6 +40,7 @@ describe("loadConfig", () => {
     const cfg = loadConfig({
       DATABASE_URL: "postgres://x/y",
       BETTER_AUTH_SECRET: "s3cr3t-value",
+      NODE_ENV: "development",
     });
     expect(cfg.trustedOrigins).toEqual([...DEFAULT_TRUSTED_ORIGINS]);
     expect(cfg.trustedOrigins).toContain("https://localhost");
@@ -45,6 +48,26 @@ describe("loadConfig", () => {
     expect(cfg.trustedOrigins).toContain("http://localhost");
     expect(cfg.trustedOrigins).toContain("http://localhost:5173");
     expect(cfg.baseUrl).toBeUndefined();
+  });
+
+  test("fails closed unless NODE_ENV is explicitly development or test", () => {
+    const base = {
+      DATABASE_URL: "postgres://x/y",
+      BETTER_AUTH_SECRET: "s3cr3t-value",
+    };
+    for (const env of [{}, { NODE_ENV: "" }, { NODE_ENV: "staging" }, { NODE_ENV: "Production" }]) {
+      expect(() => loadConfig({ ...base, ...env })).toThrow("TRUSTED_ORIGINS");
+    }
+    expect(parseTrustedOrigins(undefined, { NODE_ENV: "development" })).toEqual([
+      ...DEFAULT_TRUSTED_ORIGINS,
+    ]);
+    expect(parseTrustedOrigins(undefined, { NODE_ENV: "test" })).toEqual([
+      ...DEFAULT_TRUSTED_ORIGINS,
+    ]);
+    // An explicit allowlist is accepted in any environment.
+    expect(parseTrustedOrigins("https://app.example.com", { NODE_ENV: "staging" })).toEqual([
+      "https://app.example.com",
+    ]);
   });
 
   test("requires an explicit TRUSTED_ORIGINS in production", () => {
@@ -108,6 +131,7 @@ describe("loadConfig", () => {
     const cfg = loadConfig({
       DATABASE_URL: "postgres://x/y",
       BETTER_AUTH_SECRET: "s3cr3t-value",
+      NODE_ENV: "development",
       BETTER_AUTH_URL: "https://api.example.com/",
     });
     expect(cfg.baseUrl).toBe("https://api.example.com");

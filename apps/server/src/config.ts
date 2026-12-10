@@ -57,7 +57,9 @@ export function normalizeOrigin(raw: string): string | null {
 
 /**
  * Parse TRUSTED_ORIGINS (comma-separated). Unset or blank means the
- * dev/shell defaults. "*" is rejected because cross-origin credential
+ * dev/shell defaults, but only when NODE_ENV is explicitly
+ * "development" or "test": every other value (including unset)
+ * fails closed and requires an explicit allowlist. "*" is rejected because cross-origin credential
  * mode must never allow every origin. Error messages name the
  * variable only; submitted values are never printed.
  */
@@ -65,7 +67,11 @@ export function parseTrustedOrigins(
   raw: string | undefined,
   env: Env = {},
 ): string[] {
-  const production = env.NODE_ENV?.trim() === "production";
+  // Fail closed: the dev/shell defaults apply only when NODE_ENV is
+  // explicitly an allowed dev/test value. Unset, blank, production,
+  // or any other value requires an explicit TRUSTED_ORIGINS.
+  const nodeEnv = env.NODE_ENV?.trim().toLowerCase() ?? "";
+  const production = nodeEnv !== "development" && nodeEnv !== "test";
   if (raw === undefined || raw.trim() === "") {
     if (production) {
       throw new Error(
