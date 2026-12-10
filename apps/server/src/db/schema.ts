@@ -1,11 +1,13 @@
 import {
   bigint,
   boolean,
+  date,
   index,
   integer,
   jsonb,
   pgSequence,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uuid,
@@ -128,6 +130,41 @@ export const places = ownedTable<Place>("places");
 export const profiles = ownedTable<Profile>("profiles");
 export const aiPlanDrafts = ownedTable<AIPlanDraftRecord>("ai_plan_drafts");
 
+/**
+ * Server-stored AI consent (D13): one row per account, checked by the
+ * server before any provider call. Not a sync record; it never leaves
+ * the server except as the consent-state answer for its own owner.
+ * Consent is active only while grantedAt is set and revokedAt is null.
+ */
+export const aiConsents = pgTable("ai_consents", {
+  ownerId: text("owner_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  grantedAt: timestamp("granted_at", { withTimezone: true }),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * Per-account daily AI request counts (the cost guard): one row per
+ * owner per UTC day, incremented atomically before a provider call so
+ * concurrent requests cannot both slip under the cap. Owner-scoped by
+ * construction; counts are never exposed across accounts.
+ */
+export const aiDailyUsage = pgTable(
+  "ai_daily_usage",
+  {
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    usageDate: date("usage_date", { mode: "string" }).notNull(),
+    requestCount: integer("request_count").notNull().default(0),
+  },
+  (table) => [
+    primaryKey({ columns: [table.ownerId, table.usageDate] }),
+  ],
+);
+
 export const schema = {
   user,
   session,
@@ -145,4 +182,6 @@ export const schema = {
   places,
   profiles,
   aiPlanDrafts,
+  aiConsents,
+  aiDailyUsage,
 };

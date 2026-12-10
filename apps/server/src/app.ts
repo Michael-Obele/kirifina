@@ -1,7 +1,14 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { sql } from "drizzle-orm";
-import { PushRequestSchema, type PushRequest } from "@kirifina/shared";
+import {
+  AIDraftConsentUpdateSchema,
+  AIDraftPlanRequestSchema,
+  PushRequestSchema,
+  type AIDraftConsentUpdate,
+  type AIDraftPlanRequest,
+  type PushRequest,
+} from "@kirifina/shared";
 import type { ServerConfig } from "./config.ts";
 import type { Db } from "./db/client.ts";
 import type { Auth } from "./auth.ts";
@@ -17,12 +24,24 @@ import {
 import { SyncBusyError, syncPull, syncPush, parseSince } from "./sync.ts";
 import { buildBackupZip } from "./backup-export.ts";
 import { deleteAccount } from "./account.ts";
+import {
+  CATALOGUE_EXERCISE_IDS,
+  getAIConsent,
+  requestAIDraft,
+  reserveAIDailyQuota,
+  setAIConsent,
+  type FetchLike,
+} from "./ai.ts";
 import pkg from "../package.json" with { type: "json" };
 
 export interface AppDeps {
   config: ServerConfig;
   db: Db;
   auth: Auth;
+  /** Provider fetch for AI drafts; defaults to global fetch. Tests inject a fake. */
+  aiFetch?: FetchLike;
+  /** Catalogue id set for AI draft checks; defaults to the bundled catalogue. */
+  catalogueExerciseIds?: ReadonlySet<string>;
   /** Receives "METHOD PATH STATUS" lines only; never payloads. */
   log?: (line: string) => void;
 }
@@ -230,6 +249,75 @@ export function createApp(deps: AppDeps) {
       return Response.json({ id: user.id, email: user.email, name: user.name });
     }
 
+    if (path === "/api/ai/consent") {
+      if (req.method === "GET") {
+        const user = await requireSession(req);
+        return Response.json(await getAIConsent(deps.db, user.id));
+      }
+      if (req.method === "POST") {
+        const user = await requireSession(req);
+        const contentType = req.headers.get("content-type") ?? "";
+        if (!contentType.toLowerCase().includes("application/json")) {
+          throw new HttpError(415, "unsupported_media_type", "AI consent requires application/json.");
+        }
+        const body = (await parseJsonBody(req, AIDraftConsentUpdateSchema)) as AIDraftConsentUpdate;
+        return Response.json(await setAIConsent(deps.db, user.id, body.consented));
+      }
+      throw new HttpError(405, "method_not_allowed", "Method not allowed.");
+    }
+
+    if (path === "/api/ai/draft-plan") {
+      if (req.method !== "POST") throw new HttpError(405, "method_not_allowed", "Method not allowed.");
+      const user = await requireSession(req);
+      const contentType = req.headers.get("content-type") ?? "";
+      if (!contentType.toLowerCase().includes("application/json")) {
+        throw new HttpError(415, "unsupported_media_type", "AI draft requires application/json.");
+      }
+      const body = (await parseJsonBody(req, AIDraftPlanRequestSchema)) as AIDraftPlanRequest;
+      // Offered ids must already be catalogue ids: invented ids are
+      // rejected here, before consent, quota, or any provider call.
+      const catalogueIds = deps.catalogueExerciseIds ?? CATALOGUE_EXERCISE_IDS;
+      if (body.exerciseIds.some((id) => !catalogueIds.has(id))) {
+        throw new HttpError(400, "validation_failed", "Request body failed validation.", [
+          { path: "exerciseIds", reason: "unknown_exercise_id" },
+        ]);
+      }
+      // Server-stored consent is a precondition: no consent, no call,
+      // and no quota is consumed.
+      const consent = await getAIConsent(deps.db, user.id);
+      if (!consent.consented) {
+        throw new HttpError(
+          403,
+          "ai_consent_required",
+          "AI drafting needs your consent first. Review what would be sent, then try again, or build the routine manually.",
+        );
+      }
+      if (deps.config.ai.disabled) {
+        throw new HttpError(
+          503,
+          "ai_disabled",
+          "AI drafting is turned off on this server. Build the routine manually.",
+        );
+      }
+      // Hosted mode: the operator key from config. Self-hosted mode:
+      // a per-request user key (never stored, logged, or synced) wins.
+      const apiKey = body.userApiKey ?? deps.config.ai.apiKey;
+      if (!deps.config.ai.baseUrl || !deps.config.ai.model || !apiKey) {
+        throw new HttpError(
+          503,
+          "ai_not_configured",
+          "AI drafting is not configured on this server. Build the routine manually.",
+        );
+      }
+      await reserveAIDailyQuota(deps.db, user.id, deps.config.ai.dailyLimit);
+      const draft = await requestAIDraft({
+        config: deps.config.ai,
+        fetchFn: deps.aiFetch ?? ((url, init) => fetch(url, init)),
+        request: body,
+        apiKey,
+      });
+      return Response.json({ draft });
+    }
     throw new HttpError(404, "not_found", "Not found.");
   }
 

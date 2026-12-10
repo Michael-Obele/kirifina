@@ -93,6 +93,9 @@ preflights and sets credentialed CORS headers on API responses
 | `GET /api/sync/pull?since=<sequence>` | Changes after the sequence, in sequence order, tombstones included |
 | `GET /api/me/export` | Owner-scoped ZIP backup in the device backup shape |
 | `DELETE /api/me` | Delete the account and cascade every server record; returns `{ "deleted": true }` |
+| `GET /api/ai/consent` | Stored AI consent state for the signed-in account |
+| `POST /api/ai/consent` | Grant or revoke AI consent (`{ "consented": bool }`); owner is the session |
+| `POST /api/ai/draft-plan` | Optional AI draft behind stored consent; returns `{ "draft": … }` (see AI drafts below) |
 
 ### Sync semantics
 
@@ -140,6 +143,63 @@ preflights and sets credentialed CORS headers on API responses
 Password reset: the endpoint exists, but no mailer is configured yet,
 so reset email is not delivered. The stub logs nothing (never the
 reset URL or token). Wire real delivery before relying on resets.
+
+### AI drafts (optional, D13/Q5)
+
+AI drafting is off by default and absent from every logging path; the
+manual routine builder works fully with it off. One user action calls
+`POST /api/ai/draft-plan`, which requires a session and server-stored
+consent (`POST /api/ai/consent` with `{ "consented": true }` first;
+`false` revokes). Consent is checked per account on the server before
+any provider call, and no consent row means no call and no quota used.
+
+- **Request** (shared `AIDraftPlanRequestSchema`, unknown fields
+  rejected): goal, days per week (1-7), equipment and places,
+  experience, constraints text, catalogue exercise ids, the inspected
+  recent-training summary, and `approvedSummary`, which must match that
+  summary exactly. Offered ids must already be catalogue ids.
+- **Provider configuration is by env name only**: `AI_BASE_URL`,
+  `AI_MODEL`, `AI_API_KEY`, plus operator controls `AI_TIMEOUT_MS`
+  (default 30000), `AI_DAILY_LIMIT` (per-account daily cap, default
+  10), and `AI_DISABLED=true` (the global kill switch). No model name
+  or price exists in code, copy, or tests. Hosted mode uses the
+  operator key; self-hosted mode may instead send a per-request
+  `userApiKey`, which is used only for that call and is never stored,
+  logged, or synced. Keys never sync between devices.
+- **Wire protocol**: the server POSTs `{ model, messages }` to
+  `{AI_BASE_URL}/chat/completions` (OpenAI-compatible chat
+  completions) with the key as a bearer token, and reads
+  `choices[0].message.content` as a JSON string. Operators point
+  `AI_BASE_URL` at the base their provider documents for that shape.
+- **Prompt**: built server-side from the validated inputs. Exercises
+  appear as catalogue ids only — no exercise names are interpolated,
+  so the prompt cannot carry free-text exercise inventions.
+- **Output**: parsed as JSON and validated whole against the shared
+  `AIDraftSchema`. It is rejected whole (plain retry error, never a
+  partial save, never a silent repair) when the JSON or shape is
+  invalid, when the day count differs from `daysPerWeek`, or when any
+  exercise id was not among the offered catalogue ids. A valid draft
+  is returned as `{ "draft": … }` and is not saved server-side; the
+  client previews, edits, and saves it as a normal routine.
+- **Quota**: one slot per account per UTC day is reserved atomically
+  in `ai_daily_usage` before the provider call, so concurrent requests
+  cannot exceed `AI_DAILY_LIMIT` and failed provider attempts also
+  count. Usage and consent rows are owner-scoped, cascade on account
+  deletion, and one account cannot spend another's quota.
+- **Errors** (structured `{ error: { code, message } }`):
+  `ai_consent_required` (403), `ai_disabled` (503),
+  `ai_not_configured` (503), `ai_rate_limited` (429), `ai_refused`
+  (422, provider refusal), `ai_timeout` (504), `ai_provider_error`
+  (502, provider HTTP/network failure), and `ai_invalid_output` (502,
+  malformed or schema/catalogue-invalid draft). Provider bodies are
+  never echoed to the client.
+- **Logging**: AI payloads, keys, and drafts never enter log lines;
+  request logs stay `METHOD PATH STATUS` only.
+
+The test suite exercises this route against a fake provider (injected
+fetch with sentinel config values). The live provider path is
+unmeasured until an operator configures a real `AI_BASE_URL` /
+`AI_MODEL` / `AI_API_KEY` and runs a draft against it.
 
 ## Schema and migrations
 

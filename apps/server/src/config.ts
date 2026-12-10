@@ -1,10 +1,31 @@
 export type Mode = "single" | "multi";
 
+/**
+ * Optional AI draft provider (D13), configured by env name only.
+ * baseUrl/model/key come from AI_BASE_URL / AI_MODEL / AI_API_KEY;
+ * no model name or price is ever hardcoded. Without baseUrl and
+ * model the draft route answers ai_not_configured and every other
+ * feature is unaffected. dailyLimit is the per-account daily request
+ * cap; disabled is the global kill switch (AI_DISABLED).
+ */
+export interface AIConfig {
+  baseUrl?: string;
+  apiKey?: string;
+  model?: string;
+  timeoutMs: number;
+  dailyLimit: number;
+  disabled: boolean;
+}
+
+export const DEFAULT_AI_TIMEOUT_MS = 30000;
+export const DEFAULT_AI_DAILY_LIMIT = 10;
+
 export interface ServerConfig {
   port: number;
   mode: Mode;
   databaseUrl: string;
   authSecret: string;
+  ai: AIConfig;
   /** Cross-origin allowlist (TRUSTED_ORIGINS); also Better Auth trustedOrigins. */
   trustedOrigins: string[];
   /** Public server origin from BETTER_AUTH_URL, when set; always trusted by auth. */
@@ -106,12 +127,90 @@ export function parseTrustedOrigins(
   return origins;
 }
 
+function parseAiDisabled(raw: string | undefined): boolean {
+  const value = raw?.trim().toLowerCase();
+  if (value === undefined || value === "" || value === "false" || value === "0") {
+    return false;
+  }
+  if (value === "true" || value === "1") return true;
+  throw new Error("AI_DISABLED must be true or false");
+}
+
+function parseAiInt(
+  raw: string | undefined,
+  name: string,
+  fallback: number,
+  min: number,
+  max: number,
+): number {
+  const trimmed = raw?.trim();
+  if (!trimmed) return fallback;
+  const value = Number(trimmed);
+  if (!Number.isInteger(value) || value < min || value > max) {
+    throw new Error(name + " must be an integer between " + min + " and " + max);
+  }
+  return value;
+}
+
+/**
+ * Provider config by env name only (AI_BASE_URL, AI_API_KEY,
+ * AI_MODEL, AI_TIMEOUT_MS, AI_DAILY_LIMIT, AI_DISABLED). Values are
+ * never printed; errors name the variable only. AI_BASE_URL is the
+ * provider base the server POSTs chat completions to; a trailing
+ * slash is dropped so the path join is stable.
+ */
+export function parseAiConfig(env: Env = {}): AIConfig {
+  const baseUrlRaw = env.AI_BASE_URL?.trim();
+  let baseUrl: string | undefined;
+  if (baseUrlRaw) {
+    let parsed: URL;
+    try {
+      parsed = new URL(baseUrlRaw);
+    } catch {
+      throw new Error("AI_BASE_URL must be a valid http(s) URL");
+    }
+    if (
+      (parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
+      parsed.username !== "" ||
+      parsed.password !== "" ||
+      parsed.search !== "" ||
+      parsed.hash !== ""
+    ) {
+      throw new Error("AI_BASE_URL must be a valid http(s) URL");
+    }
+    baseUrl = baseUrlRaw.replace(/\/+$/, "");
+  }
+  const apiKey = env.AI_API_KEY?.trim() || undefined;
+  const model = env.AI_MODEL?.trim() || undefined;
+  return {
+    ...(baseUrl !== undefined ? { baseUrl } : {}),
+    ...(apiKey !== undefined ? { apiKey } : {}),
+    ...(model !== undefined ? { model } : {}),
+    timeoutMs: parseAiInt(
+      env.AI_TIMEOUT_MS,
+      "AI_TIMEOUT_MS",
+      DEFAULT_AI_TIMEOUT_MS,
+      100,
+      120000,
+    ),
+    dailyLimit: parseAiInt(
+      env.AI_DAILY_LIMIT,
+      "AI_DAILY_LIMIT",
+      DEFAULT_AI_DAILY_LIMIT,
+      0,
+      10000,
+    ),
+    disabled: parseAiDisabled(env.AI_DISABLED),
+  };
+}
+
 /**
  * Config by env name only: DATABASE_URL, BETTER_AUTH_SECRET, PORT
  * (default 3000), MODE single|multi (default single, the closed
  * sign-up policy), TRUSTED_ORIGINS (comma-separated cross-origin
  * allowlist, defaulting to DEFAULT_TRUSTED_ORIGINS), and
- * BETTER_AUTH_URL (the public server origin, optional). Missing
+ * BETTER_AUTH_URL (the public server origin, optional), and the
+ * optional AI provider names parsed by parseAiConfig. Missing
  * secrets fail loudly, naming the variable; values are never printed.
  */
 export function loadConfig(env: Env = Bun.env): ServerConfig {
@@ -162,5 +261,6 @@ export function loadConfig(env: Env = Bun.env): ServerConfig {
     authSecret: env.BETTER_AUTH_SECRET as string,
     trustedOrigins: parseTrustedOrigins(env.TRUSTED_ORIGINS, env),
     baseUrl,
+    ai: parseAiConfig(env),
   };
 }

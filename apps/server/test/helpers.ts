@@ -3,7 +3,14 @@ import { sql } from "drizzle-orm";
 import { join } from "node:path";
 import { createApp } from "../src/app.ts";
 import { createAuth } from "../src/auth.ts";
-import { DEFAULT_TRUSTED_ORIGINS, type Mode } from "../src/config.ts";
+import {
+  DEFAULT_AI_DAILY_LIMIT,
+  DEFAULT_AI_TIMEOUT_MS,
+  DEFAULT_TRUSTED_ORIGINS,
+  type AIConfig,
+  type Mode,
+} from "../src/config.ts";
+import type { FetchLike } from "../src/ai.ts";
 import { createDb, type Db } from "../src/db/client.ts";
 
 /**
@@ -19,10 +26,18 @@ export const TEST_DATABASE_URL =
 const TEST_SECRET =
   process.env.BETTER_AUTH_SECRET ?? "kirifina-local-test-secret-do-not-use-in-production";
 
+export interface AppWithAiOptions {
+  ai?: Partial<AIConfig>;
+  aiFetch?: FetchLike;
+  catalogueExerciseIds?: ReadonlySet<string>;
+  log?: (line: string) => void;
+}
+
 export interface TestContext {
   db: Db;
   close: () => Promise<void>;
   appForMode: (mode: Mode) => ReturnType<typeof createApp>;
+  appWithAi: (options?: AppWithAiOptions) => ReturnType<typeof createApp>;
 }
 
 let migratedFor: Promise<void> | null = null;
@@ -30,7 +45,7 @@ let migratedFor: Promise<void> | null = null;
 export async function truncateAll(db: Db): Promise<void> {
   await db.execute(
     sql.raw(
-      'truncate table "ai_plan_drafts", "workout_sets", "routine_exercises", "photos", "journal_entries", "body_records", "custom_exercises", "routine_days", "workouts", "routines", "places", "profiles", "verification", "session", "account", "user" cascade',
+      'truncate table "ai_daily_usage", "ai_consents", "ai_plan_drafts", "workout_sets", "routine_exercises", "photos", "journal_entries", "body_records", "custom_exercises", "routine_days", "workouts", "routines", "places", "profiles", "verification", "session", "account", "user" cascade',
     ),
   );
 }
@@ -45,6 +60,11 @@ export function createTestContext(
     databaseUrl: TEST_DATABASE_URL,
     authSecret: TEST_SECRET,
     trustedOrigins: options.trustedOrigins ?? [...DEFAULT_TRUSTED_ORIGINS],
+    ai: {
+      timeoutMs: DEFAULT_AI_TIMEOUT_MS,
+      dailyLimit: DEFAULT_AI_DAILY_LIMIT,
+      disabled: false,
+    } satisfies AIConfig,
   };
   const auth = createAuth(db, config);
   migratedFor ??= migrate(db, {
@@ -55,6 +75,20 @@ export function createTestContext(
     close,
     appForMode: (mode) =>
       createApp({ config: { ...config, mode }, db, auth, log: () => {} }),
+    appWithAi: (options: AppWithAiOptions = {}) =>
+      createApp({
+        config: {
+          ...config,
+          ai: { ...config.ai, ...(options.ai ?? {}) },
+        },
+        db,
+        auth,
+        log: options.log ?? (() => {}),
+        ...(options.aiFetch !== undefined ? { aiFetch: options.aiFetch } : {}),
+        ...(options.catalogueExerciseIds !== undefined
+          ? { catalogueExerciseIds: options.catalogueExerciseIds }
+          : {}),
+      }),
   };
 }
 

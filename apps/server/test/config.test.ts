@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import {
+  DEFAULT_AI_DAILY_LIMIT,
+  DEFAULT_AI_TIMEOUT_MS,
   DEFAULT_TRUSTED_ORIGINS,
   loadConfig,
+  parseAiConfig,
   parseTrustedOrigins,
 } from "../src/config.ts";
 
@@ -142,6 +145,61 @@ describe("loadConfig", () => {
         BETTER_AUTH_URL: "not a url",
       }),
     ).toThrow("BETTER_AUTH_URL");
+  });
+
+  test("AI provider is off by default with documented defaults", () => {
+    const ai = parseAiConfig({});
+    expect(ai.baseUrl).toBeUndefined();
+    expect(ai.apiKey).toBeUndefined();
+    expect(ai.model).toBeUndefined();
+    expect(ai.timeoutMs).toBe(DEFAULT_AI_TIMEOUT_MS);
+    expect(ai.dailyLimit).toBe(DEFAULT_AI_DAILY_LIMIT);
+    expect(ai.disabled).toBe(false);
+    const cfg = loadConfig({
+      DATABASE_URL: "postgres://x/y",
+      BETTER_AUTH_SECRET: "s3cr3t-value",
+      NODE_ENV: "test",
+    });
+    expect(cfg.ai.disabled).toBe(false);
+  });
+
+  test("parses AI provider env names and trims the base URL trail", () => {
+    const ai = parseAiConfig({
+      AI_BASE_URL: "https://provider.example/v1///",
+      AI_API_KEY: "sentinel-key-value",
+      AI_MODEL: "sentinel-model-value",
+      AI_TIMEOUT_MS: "4500",
+      AI_DAILY_LIMIT: "3",
+      AI_DISABLED: "true",
+    });
+    expect(ai.baseUrl).toBe("https://provider.example/v1");
+    expect(ai.apiKey).toBe("sentinel-key-value");
+    expect(ai.model).toBe("sentinel-model-value");
+    expect(ai.timeoutMs).toBe(4500);
+    expect(ai.dailyLimit).toBe(3);
+    expect(ai.disabled).toBe(true);
+    expect(parseAiConfig({ AI_DISABLED: "1" }).disabled).toBe(true);
+    expect(parseAiConfig({ AI_DISABLED: "false" }).disabled).toBe(false);
+  });
+
+  test("rejects invalid AI env values by name only, without printing them", () => {
+    const secretBase = "not-a-url-with-secret";
+    let message = "";
+    try {
+      parseAiConfig({ AI_BASE_URL: secretBase });
+    } catch (err) {
+      message = err instanceof Error ? err.message : "";
+    }
+    expect(message).toContain("AI_BASE_URL");
+    expect(message).not.toContain(secretBase);
+    expect(() => parseAiConfig({ AI_BASE_URL: "https://user:pw@example.com/v1" })).toThrow(
+      "AI_BASE_URL",
+    );
+    expect(() => parseAiConfig({ AI_DISABLED: "maybe" })).toThrow("AI_DISABLED");
+    expect(() => parseAiConfig({ AI_TIMEOUT_MS: "10" })).toThrow("AI_TIMEOUT_MS");
+    expect(() => parseAiConfig({ AI_TIMEOUT_MS: "soon" })).toThrow("AI_TIMEOUT_MS");
+    expect(() => parseAiConfig({ AI_DAILY_LIMIT: "-1" })).toThrow("AI_DAILY_LIMIT");
+    expect(() => parseAiConfig({ AI_DAILY_LIMIT: "1.5" })).toThrow("AI_DAILY_LIMIT");
   });
 
   test("rejects invalid MODE and PORT", () => {

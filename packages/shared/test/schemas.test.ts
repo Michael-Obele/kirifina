@@ -2,6 +2,10 @@ import { describe, expect, test } from 'bun:test';
 import * as v from 'valibot';
 import {
   AIPlanDraftRecordSchema,
+  AIDraftConsentStateSchema,
+  AIDraftConsentUpdateSchema,
+  AIDraftPlanRequestSchema,
+  AIDraftPlanResponseSchema,
   AIDraftSchema,
   ArtManifestRowSchema,
   BodyRecordSchema,
@@ -522,6 +526,129 @@ describe('AI draft', () => {
       }).success,
     ).toBe(false);
     expect(v.safeParse(AIDraftSchema, { ...aiDraft, surprise: true }).success).toBe(false);
+  });
+});
+
+describe('AI draft plan request', () => {
+  const request = {
+    goal: 'Build strength',
+    daysPerWeek: 3,
+    equipment: ['bodyweight', 'dumbbell'],
+    places: ['Home gym'],
+    experience: 'beginner',
+    constraintsText: 'No barbell.',
+    exerciseIds: ['exercise-push-up', 'exercise-squat'],
+    recentTrainingSummary: 'Trained push-up twice last week.',
+    approvedSummary: 'Trained push-up twice last week.',
+  };
+
+  test('accepts a valid request, with or without a per-request user key', () => {
+    expect(v.safeParse(AIDraftPlanRequestSchema, request).success).toBe(true);
+    expect(
+      v.safeParse(AIDraftPlanRequestSchema, { ...request, userApiKey: 'k' })
+        .success,
+    ).toBe(true);
+    expect(
+      v.safeParse(AIDraftPlanResponseSchema, { draft: aiDraft }).success,
+    ).toBe(true);
+    expect(
+      v.safeParse(AIDraftPlanResponseSchema, { draft: aiDraft, extra: 1 })
+        .success,
+    ).toBe(false);
+  });
+
+  test('rejects unknown fields, owner fields and free-text exercise names', () => {
+    expect(
+      v.safeParse(AIDraftPlanRequestSchema, { ...request, ownerId })
+        .success,
+    ).toBe(false);
+    expect(
+      v.safeParse(AIDraftPlanRequestSchema, {
+        ...request,
+        exerciseNames: ['Push-up'],
+      }).success,
+    ).toBe(false);
+    expect(
+      v.safeParse(AIDraftPlanRequestSchema, { ...request, surprise: true })
+        .success,
+    ).toBe(false);
+  });
+
+  test('requires the approved summary to match the inspected summary', () => {
+    expect(
+      v.safeParse(AIDraftPlanRequestSchema, {
+        ...request,
+        approvedSummary: 'Something else the user never saw.',
+      }).success,
+    ).toBe(false);
+    expect(
+      v.safeParse(AIDraftPlanRequestSchema, {
+        ...request,
+        recentTrainingSummary: '',
+        approvedSummary: '',
+      }).success,
+    ).toBe(false);
+  });
+
+  test('bounds days, equipment, ids and duplicates', () => {
+    expect(
+      v.safeParse(AIDraftPlanRequestSchema, { ...request, daysPerWeek: 0 })
+        .success,
+    ).toBe(false);
+    expect(
+      v.safeParse(AIDraftPlanRequestSchema, { ...request, daysPerWeek: 8 })
+        .success,
+    ).toBe(false);
+    expect(
+      v.safeParse(AIDraftPlanRequestSchema, { ...request, experience: 'pro' })
+        .success,
+    ).toBe(false);
+    expect(
+      v.safeParse(AIDraftPlanRequestSchema, { ...request, exerciseIds: [] })
+        .success,
+    ).toBe(false);
+    expect(
+      v.safeParse(AIDraftPlanRequestSchema, {
+        ...request,
+        exerciseIds: ['exercise-push-up', 'exercise-push-up'],
+      }).success,
+    ).toBe(false);
+  });
+
+  test('consent update and state shapes are strict', () => {
+    expect(
+      v.safeParse(AIDraftConsentUpdateSchema, { consented: true }).success,
+    ).toBe(true);
+    expect(
+      v.safeParse(AIDraftConsentUpdateSchema, { consented: 'yes' }).success,
+    ).toBe(false);
+    expect(
+      v.safeParse(AIDraftConsentUpdateSchema, {
+        consented: true,
+        ownerId,
+      }).success,
+    ).toBe(false);
+    expect(
+      v.safeParse(AIDraftConsentStateSchema, {
+        consented: false,
+        grantedAt: null,
+        revokedAt: null,
+      }).success,
+    ).toBe(true);
+    expect(
+      v.safeParse(AIDraftConsentStateSchema, {
+        consented: true,
+        grantedAt: '2026-01-01T08:00:00.000Z',
+        revokedAt: null,
+      }).success,
+    ).toBe(true);
+    expect(
+      v.safeParse(AIDraftConsentStateSchema, {
+        consented: true,
+        grantedAt: '2026-01-01',
+        revokedAt: null,
+      }).success,
+    ).toBe(false);
   });
 });
 
