@@ -28,7 +28,24 @@ import {
 	type Workout,
 	type WorkoutSet
 } from '@kirifina/shared';
-import { getStore, type StoreName } from './db';
+import { getStore, writeStoresAtomically, type StoreName } from './db';
+import { kindForStore } from '../sync/entities';
+import type { OutboxEntry } from '../sync/merge';
+
+/** Window event fired after every local sync-record mutation (M6-T2).
+ * The sync trigger in src/lib/sync/wiring.ts listens for it; records
+ * applied from the server (putFromServer) deliberately do not fire it,
+ * so applying a pull never echoes back as a new local write. */
+export const LOCAL_MUTATION_EVENT = 'kirifina:local-mutation';
+
+function notifyLocalMutation(): void {
+	if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') return;
+	try {
+		window.dispatchEvent(new CustomEvent(LOCAL_MUTATION_EVENT));
+	} catch {
+		// A failed notification must never fail the local write.
+	}
+}
 
 /** A stored row that failed its shared Valibot schema. Reported, never
  * thrown into a screen: list() returns these beside the valid records. */
@@ -52,8 +69,13 @@ export interface Repository<T> {
 }
 
 /** Sync records only: delete() tombstones (deletedAt set, version bumped)
- * instead of removing the row, per architecture.md D9. */
+ * instead of removing the row, per architecture.md D9. put() writes the
+ * record and its outbox entry in one IndexedDB transaction (M6-T2);
+ * putFromServer() is the pull path and never queues an outbox entry. */
 export interface SyncRepository<T extends RecordMeta> extends Repository<T> {
+	putFromServer(record: T): Promise<T>;
+	/** Every validated row including tombstones (backfill, sync reads). */
+	listAll(): Promise<ListResult<T>>;
 	delete(id: string): Promise<T | null>;
 }
 
@@ -149,12 +171,54 @@ export function createSyncRepository<T extends RecordMeta>(
 	options: RepositoryOptions = {}
 ): SyncRepository<T> {
 	const base = createRepository<T>(storeName, schema, options, (record) => record.deletedAt === null);
+	const baseAll = createRepository<T>(storeName, schema, options);
+
+	function validate(record: T): T {
+		const parsed = v.safeParse(schema, record);
+		if (!parsed.success) {
+			throw new Error(
+				'[repository] invalid ' +
+					storeName +
+					' record: ' +
+					parsed.issues.map((issue) => issue.message).join('; ')
+			);
+		}
+		return parsed.output;
+	}
+
+	async function put(record: T): Promise<T> {
+		const parsed = validate(record);
+		const kind = kindForStore(storeName);
+		if (kind !== null) {
+			const entry: OutboxEntry = {
+				recordId: parsed.id,
+				entity: kind,
+				storeName,
+				version: parsed.version,
+				queuedAt: new Date().toISOString()
+			};
+			await writeStoresAtomically([
+				{ storeName, value: parsed },
+				{ storeName: 'outbox', value: entry }
+			]);
+		} else {
+			await getStore<T>(storeName).put(parsed);
+		}
+		notifyLocalMutation();
+		return parsed;
+	}
+
+	async function putFromServer(record: T): Promise<T> {
+		const parsed = validate(record);
+		await getStore<T>(storeName).put(parsed);
+		return parsed;
+	}
 
 	async function deleteRecord(id: string): Promise<T | null> {
 		const existing = await base.get(id);
 		if (existing === null || existing.deletedAt !== null) return existing;
 		const now = new Date().toISOString();
-		return base.put({
+		return put({
 			...existing,
 			deletedAt: now,
 			updatedAt: now,
@@ -162,7 +226,7 @@ export function createSyncRepository<T extends RecordMeta>(
 		});
 	}
 
-	return { ...base, delete: deleteRecord };
+	return { ...base, put, putFromServer, listAll: () => baseAll.list(), delete: deleteRecord };
 }
 
 /** Diagnostic marker for /storage-proof. Web-local shape built from the

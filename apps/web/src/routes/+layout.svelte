@@ -8,6 +8,7 @@
 	import StoreRecovery from '$lib/components/store-recovery.svelte';
 	import ThemeToggle from '$lib/components/theme-toggle.svelte';
 	import { checkDeviceStores } from '$lib/data/purge-store';
+	import { initSyncTriggers } from '$lib/sync/wiring';
 	import type { StoreHealth } from '$lib/data/store-health';
 	import type { LayoutProps } from './$types';
 
@@ -24,8 +25,12 @@
 		void checkDeviceStores().then((health) => {
 			if (!cancelled) storeHealth = health;
 		});
+		// Sync triggers (M6-T2): focus / online / after a local mutation.
+		// Silent and deduplicated; logging never waits on them.
+		const stopSyncTriggers = initSyncTriggers();
 		return () => {
 			cancelled = true;
+			stopSyncTriggers();
 		};
 	});
 
@@ -39,6 +44,7 @@
 		if (pathname.startsWith('/progress')) return 'Progress';
 		if (pathname.startsWith('/more/tools/')) return 'Tools';
 		if (pathname.startsWith('/more/tools')) return 'Tools';
+		if (pathname.startsWith('/more/server')) return 'Server sync';
 		if (pathname.startsWith('/more/data')) return 'Data';
 		if (pathname.startsWith('/more/body')) return 'Body';
 		if (pathname.startsWith('/more/journal')) return 'Journal';

@@ -98,9 +98,9 @@
 			</p>
 		{/if}
 		<p class="mt-2 text-sm leading-snug text-muted-foreground">
-			No server is connected on this device, so deletes do not need to be sent anywhere first.
-			When server sync arrives (M6), Kirifina will send the deletes to the server and erase
-			this copy only after the server confirms.
+			This erases this device only. If a server is connected, the server copy and your
+			account stay as they are: use More > Server sync to export or delete the server
+			account, which erases this device copy only after the server confirms.
 		</p>
 		{#if purgeError}
 			<p

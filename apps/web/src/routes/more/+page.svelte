@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Calculator, DatabaseBackup, NotebookPen, RotateCcw, Ruler } from '@lucide/svelte';
+	import { Calculator, DatabaseBackup, NotebookPen, RotateCcw, Ruler, Server } from '@lucide/svelte';
 	import type { Profile, UnitsPreference } from '@kirifina/shared';
 	import * as Card from '$lib/components/ui/card/index.js';
 	import { Button } from '$lib/components/ui/button/index.js';
@@ -209,6 +209,22 @@
 			<Card.Footer>
 				<Button href="/more/data" class="min-h-11 w-full px-4 text-base sm:w-auto">
 					<DatabaseBackup aria-hidden="true" /> Backup, restore and export
+				</Button>
+			</Card.Footer>
+		</Card.Root>
+
+		<Card.Root class="mt-6 w-full">
+			<Card.Header>
+				<Card.Title class="font-heading text-2xl uppercase tracking-wide">Server sync</Card.Title>
+				<Card.Description class="text-base">
+					Connect this device to your Kirifina server so records agree across devices. Shows the real
+					state (not connected, connected, unreachable), the count of changes waiting to sync, and any
+					conflicts needing your choice. Everything still works offline with no server.
+				</Card.Description>
+			</Card.Header>
+			<Card.Footer>
+				<Button href="/more/server" class="min-h-11 w-full px-4 text-base sm:w-auto">
+					<Server aria-hidden="true" /> Server connection and conflicts
 				</Button>
 			</Card.Footer>
 		</Card.Root>

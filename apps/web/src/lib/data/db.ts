@@ -8,7 +8,15 @@ import { createDB, type Database, type IStore } from 'svelte-idb';
  * any screen reads data.
  */
 export const DB_NAME = 'kirifina';
-export const DB_VERSION = 1;
+/**
+ * Version 2 (M6-T2) adds the sync stores: outbox, conflicts and
+ * syncState. svelte-idb's schema applier creates any missing store
+ * during onupgradeneeded, so the v1 -> v2 migration is purely additive:
+ * every v1 store, index and row is left untouched and the new stores
+ * start empty. Existing records gain outbox entries only through new
+ * mutations or the first-connect backfill in src/lib/sync/store.ts.
+ */
+export const DB_VERSION = 2;
 
 export const stores = {
 	workouts: {
@@ -59,6 +67,12 @@ export const stores = {
 	places: { keyPath: 'id' },
 	profiles: { keyPath: 'id' },
 	aiPlanDrafts: { keyPath: 'id' },
+	outbox: {
+		keyPath: 'recordId',
+		indexes: { byQueuedAt: { keyPath: 'queuedAt' } }
+	},
+	conflicts: { keyPath: 'recordId' },
+	syncState: { keyPath: 'key' },
 	proofMarkers: {
 		keyPath: 'id',
 		indexes: { byAt: { keyPath: 'at' } }
@@ -72,9 +86,9 @@ export const STORE_NAMES: readonly StoreName[] = Object.keys(stores) as StoreNam
 
 let database: KirifinaDatabase | undefined;
 
-/** Open the single connection (created once). Version 1 needs no custom
- * migration: the declarative schema above creates every store and index.
- * Later versions branch on oldVersion here. */
+/** Open the single connection (created once). The declarative schema
+ * above creates every store and index, including the stores version 2
+ * adds, inside onupgradeneeded; nothing else needs a manual migration. */
 export function openDatabase(): KirifinaDatabase {
 	database ??= createDB({
 		name: DB_NAME,
@@ -100,6 +114,46 @@ export function databaseReady(): Promise<IDBDatabase> {
  * IStore<Record<string, unknown>>, so the cast to T lives here only. */
 export function getStore<T>(name: StoreName): StoreHandle<T> {
 	return openDatabase()[name] as unknown as StoreHandle<T>;
+}
+
+export interface AtomicWrite {
+	storeName: StoreName;
+	value: unknown;
+}
+
+/** Write several stores in ONE IndexedDB transaction, so a record and
+ * its outbox entry land together or not at all (M6-T2: the outbox entry
+ * is written in the same interaction as the mutation it tracks). The
+ * synchronous loop keeps every put inside the transaction's lifetime.
+ * Outside a browser (Bun tests, SSR) there is no IndexedDB to be atomic
+ * against, so writes fall back to sequential store puts. */
+export async function writeStoresAtomically(writes: readonly AtomicWrite[]): Promise<void> {
+	if (writes.length === 0) return;
+	if (typeof indexedDB === 'undefined') {
+		for (const write of writes) {
+			await getStore(write.storeName).put(write.value);
+		}
+		return;
+	}
+	const db = await databaseReady();
+	await new Promise<void>((resolve, reject) => {
+		const names = [...new Set(writes.map((write) => write.storeName))];
+		let tx: IDBTransaction;
+		try {
+			tx = db.transaction(names, 'readwrite');
+		} catch (cause) {
+			reject(cause instanceof Error ? cause : new Error(String(cause)));
+			return;
+		}
+		tx.oncomplete = () => resolve();
+		tx.onerror = () =>
+			reject(tx.error ?? new Error('[kirifina-db] atomic write failed'));
+		tx.onabort = () =>
+			reject(tx.error ?? new Error('[kirifina-db] atomic write was aborted'));
+		for (const write of writes) {
+			tx.objectStore(write.storeName).put(write.value);
+		}
+	});
 }
 
 function deleteIndexedDatabase(name: string): Promise<void> {
