@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { NotebookPen, RotateCcw, Ruler } from '@lucide/svelte';
+	import { Calculator, NotebookPen, RotateCcw, Ruler } from '@lucide/svelte';
 	import type { Profile, UnitsPreference } from '@kirifina/shared';
 	import * as Card from '$lib/components/ui/card/index.js';
 	import { Button } from '$lib/components/ui/button/index.js';
@@ -190,6 +190,22 @@
 				</Button>
 				<Button href="/more/journal" variant="outline" class="min-h-11 w-full px-4 text-base sm:flex-1">
 					<NotebookPen aria-hidden="true" /> Journal
+				</Button>
+			</Card.Footer>
+		</Card.Root>
+
+		<Card.Root class="mt-6 w-full">
+			<Card.Header>
+				<Card.Title class="font-heading text-2xl uppercase tracking-wide">Tools</Card.Title>
+				<Card.Description class="text-base">
+					Twelve calculators: estimated 1RM, percentage loads, plates per side, session volume,
+					body measures, calories, macros, pace, heart-rate zones and RPE loads. Each names its
+					formula and runs on this device.
+				</Card.Description>
+			</Card.Header>
+			<Card.Footer>
+				<Button href="/more/tools" class="min-h-11 w-full px-4 text-base sm:w-auto">
+					<Calculator aria-hidden="true" /> Open tools
 				</Button>
 			</Card.Footer>
 		</Card.Root>

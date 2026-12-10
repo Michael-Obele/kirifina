@@ -16,6 +16,8 @@
 		if (pathname.startsWith('/train')) return 'Train';
 		if (pathname.startsWith('/library')) return 'Library';
 		if (pathname.startsWith('/progress')) return 'Progress';
+		if (pathname.startsWith('/more/tools/')) return 'Tools';
+		if (pathname.startsWith('/more/tools')) return 'Tools';
 		if (pathname.startsWith('/more/body')) return 'Body';
 		if (pathname.startsWith('/more/journal')) return 'Journal';
 		if (pathname.startsWith('/more')) return 'More';
