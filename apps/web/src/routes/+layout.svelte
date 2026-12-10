@@ -19,6 +19,7 @@
 		if (pathname.startsWith('/progress')) return 'Progress';
 		if (pathname.startsWith('/more/tools/')) return 'Tools';
 		if (pathname.startsWith('/more/tools')) return 'Tools';
+		if (pathname.startsWith('/more/data')) return 'Data';
 		if (pathname.startsWith('/more/body')) return 'Body';
 		if (pathname.startsWith('/more/journal')) return 'Journal';
 		if (pathname.startsWith('/more')) return 'More';

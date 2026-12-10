@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Calculator, NotebookPen, RotateCcw, Ruler } from '@lucide/svelte';
+	import { Calculator, DatabaseBackup, NotebookPen, RotateCcw, Ruler } from '@lucide/svelte';
 	import type { Profile, UnitsPreference } from '@kirifina/shared';
 	import * as Card from '$lib/components/ui/card/index.js';
 	import { Button } from '$lib/components/ui/button/index.js';
@@ -193,6 +193,22 @@
 				</Button>
 				<Button href="/more/journal" variant="outline" class="min-h-11 w-full px-4 text-base sm:flex-1">
 					<NotebookPen aria-hidden="true" /> Journal
+				</Button>
+			</Card.Footer>
+		</Card.Root>
+
+		<Card.Root class="mt-6 w-full">
+			<Card.Header>
+				<Card.Title class="font-heading text-2xl uppercase tracking-wide">Backup, restore and export</Card.Title>
+				<Card.Description class="text-base">
+					Download a ZIP backup of everything on this device (photos only when you choose), restore it
+					back after checking every checksum, or export CSV files and Strava FIT files. Nothing leaves
+					the device except the file you download yourself.
+				</Card.Description>
+			</Card.Header>
+			<Card.Footer>
+				<Button href="/more/data" class="min-h-11 w-full px-4 text-base sm:w-auto">
+					<DatabaseBackup aria-hidden="true" /> Backup, restore and export
 				</Button>
 			</Card.Footer>
 		</Card.Root>

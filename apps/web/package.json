@@ -25,6 +25,7 @@
 		"@tailwindcss/vite": "^4.3.5",
 		"bits-ui": "^2.20.0",
 		"cn": "^0.5.0",
+		"fit-file-parser": "^6.2.12",
 		"shadcn-svelte": "^1.8.2",
 		"svelte": "^5.57.3",
 		"svelte-check": "^4.7.8",
@@ -41,6 +42,7 @@
 		"@fontsource/barlow-condensed": "^5.3.1",
 		"@kirifina/shared": "workspace:*",
 		"@lucide/svelte": "^1.89.0",
+		"fflate": "^0.8.4",
 		"mode-watcher": "^1.1.0",
 		"svelte-idb": "^0.1.6",
 		"valibot": "^1.6.0"
