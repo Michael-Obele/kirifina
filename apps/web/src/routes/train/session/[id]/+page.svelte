@@ -79,6 +79,10 @@
 	const writeChains = new Map<string, Promise<unknown>>();
 	const pendingWrites = new Set<Promise<unknown>>();
 	const deletedSetIds = new Set<string>();
+	// A write that fails while a reload is flushing it is stale by the time
+	// it settles, so persistSet cannot show the error itself: loadSession
+	// picks this up (tagged with its workout) and re-raises it after reload.
+	let deferredSaveError: { workoutId: string; message: string } | null = null;
 	let loadGeneration = 0;
 	const SET_DELETED = '__kirifina_set_deleted__';
 
@@ -86,6 +90,10 @@
 	let restEndsAt = $state<number | null>(null);
 	let restPausedRemainingSec = $state<number | null>(null);
 	let restNotifiedEndsAt = $state<number | null>(null);
+	// The set that started the current rest, with the endsAt it produced.
+	// RestTimer edits (manual start, pause/resume, duration restart) change
+	// endsAt, so a later uncheck only cancels a rest that still matches both.
+	let restStartedBySet = $state<{ setId: string; endsAt: number } | null>(null);
 	let soundEnabled = $state(true);
 	let vibrationEnabled = $state(false);
 
@@ -128,6 +136,8 @@
 		restEndsAt = null;
 		restPausedRemainingSec = null;
 		restNotifiedEndsAt = null;
+		// A restored rest has no known owning set, so no uncheck cancels it.
+		restStartedBySet = null;
 		try {
 			const raw = window.localStorage.getItem(restStorageKey(id));
 			if (raw) {
@@ -203,11 +213,23 @@
 	async function loadSession(id: string): Promise<void> {
 		const generation = ++loadGeneration;
 		const isCurrent = () => generation === loadGeneration;
+		const hadPendingWrites = pendingWrites.size > 0;
 		// Flush in-flight writes before reloading, so the reload reads what
 		// those writes saved instead of racing them. A newer load that starts
 		// while we wait supersedes this one.
-		await flushPendingWrites();
+		const flushed = await flushPendingWrites();
 		if (!isCurrent()) return;
+		// A write failing during the flush reverts on reload, so its error
+		// must survive the saveError reset below (the same way finishWorkout
+		// honours the flush result): keep it and re-raise it once ready.
+		const deferred = deferredSaveError;
+		deferredSaveError = null;
+		const flushSaveError =
+			deferred?.workoutId === id
+				? deferred.message
+				: hadPendingWrites && !flushed
+					? saveError
+					: null;
 		status = 'loading';
 		errorMessage = null;
 		saveError = null;
@@ -218,6 +240,7 @@
 		restEndsAt = null;
 		restPausedRemainingSec = null;
 		restNotifiedEndsAt = null;
+		restStartedBySet = null;
 		try {
 			catalogueById = new Map(loadCatalogue().map((entry) => [entry.id, entry]));
 			const record = await workoutsRepo.get(id);
@@ -237,6 +260,7 @@
 			nowMs = Date.now();
 			loadRestState(id);
 			status = 'ready';
+			if (flushSaveError !== null) saveError = flushSaveError;
 		} catch (cause) {
 			if (!isCurrent()) return;
 			status = 'error';
@@ -343,15 +367,21 @@
 			return true;
 		} catch (cause) {
 			if (deletedSetIds.has(candidate.id)) return false;
+			const message =
+				'Could not save on this device. Your last saved values are still shown. ' +
+				describeSaveError(cause);
 			// Reloaded state already reflects the last saved values; a stale
-			// rollback or error would corrupt it, so leave it alone.
-			if (generation !== loadGeneration) return false;
+			// rollback would corrupt it, so leave it alone — but hand the error
+			// to the reload (tagged with this workout) so a write failing during
+			// its flush is not silently reverted by that reload.
+			if (generation !== loadGeneration) {
+				deferredSaveError = { workoutId: candidate.workoutId, message };
+				return false;
+			}
 			allSets = allSets.map((set) =>
 				set.id === previous.id && set.version === checked.data.version ? previous : set
 			);
-			saveError =
-				'Could not save on this device. Your last saved values are still shown. ' +
-				describeSaveError(cause);
+			saveError = message;
 			return false;
 		}
 	}
@@ -458,17 +488,29 @@
 		void persistSet(candidate, set).then((saved) => {
 			if (!saved) return;
 			if (!checked) {
-				// Uncompleting a set cancels the rest it started.
-				restEndsAt = null;
-				restPausedRemainingSec = null;
-				restNotifiedEndsAt = null;
+				// Uncompleting a set cancels only the rest it started: a rest
+				// another set (or a manual start) began, or one RestTimer has
+				// since paused/restarted, no longer matches and stays running.
+				if (
+					restStartedBySet !== null &&
+					restStartedBySet.setId === set.id &&
+					restStartedBySet.endsAt === restEndsAt
+				) {
+					restEndsAt = null;
+					restPausedRemainingSec = null;
+					restNotifiedEndsAt = null;
+					restStartedBySet = null;
+				}
 				return;
 			}
 			const duration = candidate.restSec ?? restDurationSec;
 			if (duration > 0) {
 				const now = Date.now();
-				restDurationSec = clampRestDurationSec(duration);
-				restEndsAt = now + clampRestDurationSec(duration) * 1000;
+				const clampedDurationSec = clampRestDurationSec(duration);
+				const endsAt = now + clampedDurationSec * 1000;
+				restDurationSec = clampedDurationSec;
+				restStartedBySet = { setId: candidate.id, endsAt };
+				restEndsAt = endsAt;
 				restPausedRemainingSec = null;
 				restNotifiedEndsAt = null;
 			}
@@ -602,9 +644,11 @@
 			(group) => group.exerciseId === exerciseId
 		);
 		const remainingInGroup = (groupBefore?.sets ?? []).filter((row) => row.id !== set.id);
-		// Deleting the only set of the only exercise unmounts its heading too;
-		// focus then falls back to the empty-state heading.
-		const willBeEmpty = previous.length <= 1;
+		// Deleting a group's last set unmounts its heading too, so focus
+		// must fall back to a heading that survives: the first remaining
+		// group's, or the empty-state heading when none remain.
+		const remainingGroups = groupSetsByExercise(previous.filter((row) => row.id !== set.id));
+		const firstRemainingGroupId = remainingGroups[0]?.exerciseId;
 		const focusTarget =
 			remainingInGroup.length === 0
 				? null
@@ -618,9 +662,9 @@
 			await tick();
 			const targetId = focusTarget
 				? 'set-' + focusTarget.id + '-heading'
-				: willBeEmpty
-					? 'empty-workout-heading'
-					: 'exercise-' + exerciseId + '-heading';
+				: firstRemainingGroupId
+					? 'exercise-' + firstRemainingGroupId + '-heading'
+					: 'empty-workout-heading';
 			document.getElementById(targetId)?.focus();
 		} catch (cause) {
 			deletedSetIds.delete(set.id);
@@ -879,6 +923,7 @@
 					bind:notifiedEndsAt={restNotifiedEndsAt}
 					bind:soundEnabled={soundEnabled}
 					bind:vibrationEnabled={vibrationEnabled}
+					disabled={finishing}
 				/>
 			</div>
 		{/if}

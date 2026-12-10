@@ -23,6 +23,8 @@
 		notifiedEndsAt?: number | null;
 		soundEnabled?: boolean;
 		vibrationEnabled?: boolean;
+		/** Disable every control (e.g. while the workout is finishing). */
+		disabled?: boolean;
 		onFinish?: () => void;
 	};
 
@@ -33,6 +35,7 @@
 		notifiedEndsAt = $bindable(null),
 		soundEnabled = $bindable(true),
 		vibrationEnabled = $bindable(false),
+		disabled = false,
 		onFinish
 	}: RestTimerProps = $props();
 
@@ -182,6 +185,7 @@
 	});
 
 	function startRest(): void {
+		if (disabled) return;
 		const now = Date.now();
 		nowMs = now;
 		endsAt = now + clampRestDurationSec(durationSec) * 1000;
@@ -192,11 +196,13 @@
 	}
 
 	function pauseRest(): void {
+		if (disabled) return;
 		pausedRemainingSec = snapshot.remainingSec;
 		endsAt = null;
 	}
 
 	function resumeRest(): void {
+		if (disabled) return;
 		if (pausedRemainingSec === null) return;
 		const now = Date.now();
 		nowMs = now;
@@ -206,6 +212,7 @@
 	}
 
 	function resetRest(): void {
+		if (disabled) return;
 		endsAt = null;
 		pausedRemainingSec = null;
 		notifiedEndsAt = null;
@@ -214,12 +221,14 @@
 	}
 
 	function skipRest(): void {
+		if (disabled) return;
 		endsAt = null;
 		pausedRemainingSec = null;
 		finishedOvershootSec = null;
 	}
 
 	function onDurationChange(event: Event): void {
+		if (disabled) return;
 		const target = event.currentTarget as HTMLInputElement;
 		const raw = target.value.trim();
 		const value = Number(raw);
@@ -313,23 +322,23 @@
 			{/if}
 			<div class="mt-4 flex flex-wrap justify-center gap-2 sm:justify-start">
 				{#if snapshot.status === 'paused'}
-					<Button type="button" onclick={resumeRest} class="min-h-11 min-w-11 px-4 text-base">
+					<Button type="button" disabled={disabled} onclick={resumeRest} class="min-h-11 min-w-11 px-4 text-base">
 						<Play aria-hidden="true" /> Resume
 					</Button>
 				{:else if snapshot.status === 'running'}
-					<Button type="button" onclick={pauseRest} class="min-h-11 min-w-11 px-4 text-base">
+					<Button type="button" disabled={disabled} onclick={pauseRest} class="min-h-11 min-w-11 px-4 text-base">
 						<Pause aria-hidden="true" /> Pause
 					</Button>
 				{:else}
-					<Button type="button" onclick={startRest} class="min-h-11 min-w-11 px-4 text-base">
+					<Button type="button" disabled={disabled} onclick={startRest} class="min-h-11 min-w-11 px-4 text-base">
 						<Play aria-hidden="true" /> Start rest
 					</Button>
 				{/if}
-				<Button type="button" variant="outline" onclick={resetRest} class="min-h-11 min-w-11 px-4 text-base">
+				<Button type="button" variant="outline" disabled={disabled} onclick={resetRest} class="min-h-11 min-w-11 px-4 text-base">
 					<RotateCcw aria-hidden="true" /> Reset
 				</Button>
 				{#if snapshot.status === 'running' || snapshot.status === 'paused' || snapshot.status === 'finished'}
-					<Button type="button" variant="outline" onclick={skipRest} class="min-h-11 min-w-11 px-4 text-base">
+					<Button type="button" variant="outline" disabled={disabled} onclick={skipRest} class="min-h-11 min-w-11 px-4 text-base">
 						<SkipForward aria-hidden="true" /> Skip rest
 					</Button>
 				{/if}
@@ -347,6 +356,7 @@
 			max={3600}
 			step={15}
 			value={durationSec}
+			disabled={disabled}
 			onchange={onDurationChange}
 			aria-invalid={durationError !== null}
 			aria-describedby={durationError ? 'rest-duration-error' : 'rest-duration-hint'}
@@ -363,7 +373,7 @@
 
 	<div class="mt-4 grid gap-2 sm:grid-cols-2">
 		<div class="flex min-h-11 items-center gap-3">
-			<Switch id="rest-sound" bind:checked={soundEnabled} class="shrink-0" />
+			<Switch id="rest-sound" bind:checked={soundEnabled} disabled={disabled} class="shrink-0" />
 			<Label for="rest-sound" class="flex min-h-11 cursor-pointer items-center gap-2 text-base">
 				{#if soundEnabled}
 					<Volume2 aria-hidden="true" class="size-5 shrink-0" />
@@ -374,7 +384,7 @@
 			</Label>
 		</div>
 		<div class="flex min-h-11 items-center gap-3">
-			<Switch id="rest-vibrate" bind:checked={vibrationEnabled} class="shrink-0" />
+			<Switch id="rest-vibrate" bind:checked={vibrationEnabled} disabled={disabled} class="shrink-0" />
 			<Label for="rest-vibrate" class="flex min-h-11 cursor-pointer items-center gap-2 text-base">
 				<Vibrate aria-hidden="true" class="size-5 shrink-0" />
 				Vibrate once when rest finishes
