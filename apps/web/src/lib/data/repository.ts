@@ -437,7 +437,9 @@ export const journalEntries = createSyncRepository<JournalEntry>(
 );
 export const places = createSyncRepository<Place>('places', PlaceSchema);
 export const profiles = createSyncRepository<Profile>('profiles', ProfileSchema);
-export const aiPlanDrafts = createSyncRepository<AIPlanDraftRecord>(
+/** Device-local AI-draft provenance: a plain (non-sync) repository,
+ * so writes never queue outbox entries and the record never syncs. */
+export const aiPlanDrafts = createRepository<AIPlanDraftRecord>(
 	'aiPlanDrafts',
 	AIPlanDraftRecordSchema
 );

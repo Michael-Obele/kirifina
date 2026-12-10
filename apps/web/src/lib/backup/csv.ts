@@ -73,7 +73,7 @@ export const CSV_COLUMNS: Record<BackupEntityName, readonly string[]> = {
 	bodyRecords: [...META_COLUMNS, 'date', 'kind', 'value', 'unit'],
 	photos: [...META_COLUMNS, 'workoutId', 'bodyRecordId', 'localRef', 'capturedAt'],
 	journalEntries: [...META_COLUMNS, 'date', 'text', 'photoId', 'videoRef'],
-	aiPlanDrafts: [...META_COLUMNS, 'promptSummary', 'providerCategory', 'routineId', 'draft']
+	aiPlanDrafts: [...META_COLUMNS, 'providerCategory', 'routineId']
 };
 
 export const CSV_UNITS_NOTE =

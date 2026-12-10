@@ -52,7 +52,7 @@ import {
  * export story.
  */
 
-type AnySyncRepository =
+type AnyBackupRepository =
 	| SyncRepository<Profile>
 	| SyncRepository<Place>
 	| SyncRepository<Routine>
@@ -64,9 +64,9 @@ type AnySyncRepository =
 	| SyncRepository<BodyRecord>
 	| SyncRepository<Photo>
 	| SyncRepository<JournalEntry>
-	| SyncRepository<AIPlanDraftRecord>;
+	| Repository<AIPlanDraftRecord>;
 
-const REPOSITORIES: Record<BackupEntityName, AnySyncRepository> = {
+const REPOSITORIES: Record<BackupEntityName, AnyBackupRepository> = {
 	profiles: profilesRepo,
 	places: placesRepo,
 	routines: routinesRepo,

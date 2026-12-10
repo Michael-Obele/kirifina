@@ -26,10 +26,16 @@ import {
 import { addDays } from '../progress/progress.ts';
 import { ServerClientError } from '../sync/server-client.ts';
 
-/** Client deadline for a draft call: the server allows its provider
- * up to its own timeout (30s by default), so the client waits longer
- * than the usual 15s sync deadline rather than giving up first. */
+/** Client deadline for a draft call: the server caps its provider
+ * timeout below this (40s max, 30s by default), so the client waits
+ * longer than the usual 15s sync deadline rather than giving up
+ * first on a slow but valid answer whose quota was already spent. */
 export const AI_DRAFT_CLIENT_TIMEOUT_MS = 45000;
+
+/** Short deadline for the availability probes (me + consent) before
+ * a draft is even attempted: an unresponsive server must not spin
+ * the panel for two sequential draft-length waits. */
+export const AI_PROBE_TIMEOUT_MS = 8000;
 
 /** Provider category named in consent and provenance text. Never a
  * model name or price: the operator configures the provider, this
@@ -293,6 +299,9 @@ export interface BuildDraftPlanRequestInput {
 	/** The full allowed catalogue id set actually sent to the server. */
 	catalogueIds: readonly string[];
 	recentTrainingSummary: string;
+	/** Optional device-only BYOK key: sent per request, never synced
+	 * or stored server-side. Blank means the server's configured key. */
+	userApiKey?: string;
 }
 
 /**
@@ -307,6 +316,7 @@ export function buildAIDraftPlanRequest(input: BuildDraftPlanRequestInput): AIDr
 	for (const item of input.equipment) {
 		if (!equipment.includes(item)) equipment.push(item);
 	}
+	const userApiKey = input.userApiKey?.trim() ?? '';
 	return v.parse(AIDraftPlanRequestSchema, {
 		goal: input.goal.trim(),
 		daysPerWeek: input.daysPerWeek,
@@ -316,11 +326,24 @@ export function buildAIDraftPlanRequest(input: BuildDraftPlanRequestInput): AIDr
 		constraintsText: input.constraintsText,
 		exerciseIds,
 		recentTrainingSummary: input.recentTrainingSummary,
-		approvedSummary: input.recentTrainingSummary
+		approvedSummary: input.recentTrainingSummary,
+		...(userApiKey.length > 0 ? { userApiKey } : {})
 	});
 }
 
+let editableUidCounter = 0;
+
+/** Stable local uid for one editable day/exercise row: keys the
+ * preview DOM by identity, so removing a row never reuses another
+ * row's DOM nodes or moves focus. Local only; never persisted. */
+export function newEditableUid(): string {
+	editableUidCounter += 1;
+	const random = globalThis.crypto?.randomUUID?.() ?? String(editableUidCounter);
+	return 'editable-' + random + '-' + String(editableUidCounter);
+}
+
 export interface EditableDraftExercise {
+	uid: string;
 	exerciseId: string;
 	targetSets: string;
 	targetReps: string;
@@ -329,6 +352,7 @@ export interface EditableDraftExercise {
 }
 
 export interface EditableDraftDay {
+	uid: string;
 	name: string;
 	rationale: string;
 	exercises: EditableDraftExercise[];
@@ -346,9 +370,11 @@ export function editableDraftFromDraft(draft: AIDraft): EditableDraft {
 		name: draft.name,
 		constraintsClaimed: [...draft.constraintsClaimed],
 		days: draft.days.map((day) => ({
+			uid: newEditableUid(),
 			name: day.name,
 			rationale: day.rationale,
 			exercises: day.exercises.map((exercise) => ({
+				uid: newEditableUid(),
 				exerciseId: exercise.exerciseId,
 				targetSets: String(exercise.targetSets),
 				targetReps: exercise.targetReps === null ? '' : String(exercise.targetReps),
@@ -463,24 +489,25 @@ export interface MappedAIDraftRecords {
 
 /**
  * Map a validated draft to new routine records: a brand-new routine
- * with fresh ids, never an overwrite of an existing routine. The
- * provenance record links to it with the draft, a prompt summary and
- * the provider category only (no model name is ever stored).
+ * with fresh ids, never an overwrite of an existing routine. Save-time
+ * validation is shape, catalogue membership and caps only — the user
+ * may have removed a day in preview, so the originally requested day
+ * count is not re-imposed here. The provenance record is device-local
+ * minimal metadata: routine link, date (createdAt) and provider
+ * category only; no draft text, goal or prompt summary is stored, and
+ * no model name is ever stored.
  */
 export function mapAIDraftToRecords(
 	draft: AIDraft,
 	options: {
 		catalogueIds: ReadonlySet<string> | readonly string[];
-		expectedDaysPerWeek?: number;
 		nowIso: string;
 		makeId: () => string;
-		promptSummary: string;
 		providerCategory?: string;
 	}
 ): MappedAIDraftRecords {
 	const checked = validateAIDraft(draft, {
-		catalogueIds: options.catalogueIds,
-		expectedDaysPerWeek: options.expectedDaysPerWeek
+		catalogueIds: options.catalogueIds
 	});
 	if (!checked.ok) throw new Error(checked.message);
 	const validDraft = checked.draft;
@@ -531,20 +558,14 @@ export function mapAIDraftToRecords(
 			});
 		});
 	}
-	const promptSummary =
-		options.promptSummary.trim().length > 0
-			? options.promptSummary.trim().slice(0, 500)
-			: 'AI draft plan · ' + now.slice(0, 10);
 	const provenance: AIPlanDraftRecord = {
 		id: options.makeId(),
 		version: 1,
 		createdAt: now,
 		updatedAt: now,
 		deletedAt: null,
-		promptSummary,
 		providerCategory: options.providerCategory ?? AI_PROVIDER_CATEGORY,
-		routineId,
-		draft: validDraft
+		routineId
 	};
 	const checkedRoutine = v.safeParse(RoutineSchema, routine);
 	if (!checkedRoutine.success) {

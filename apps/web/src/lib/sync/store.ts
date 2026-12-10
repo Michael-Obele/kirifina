@@ -1,7 +1,6 @@
 import type { ServerRecord, SyncRecord } from '@kirifina/shared';
 import { getStore, idbRequest, transactStores, type StoreName } from '../data/db';
 import {
-	aiPlanDrafts as aiPlanDraftsRepo,
 	bodyRecords as bodyRecordsRepo,
 	customExercises as customExercisesRepo,
 	journalEntries as journalEntriesRepo,
@@ -74,8 +73,7 @@ const REPOSITORIES: Record<SyncStoreName, SyncRepository<never>> = {
 	photos: photosRepo as unknown as SyncRepository<never>,
 	journalEntries: journalEntriesRepo as unknown as SyncRepository<never>,
 	places: placesRepo as unknown as SyncRepository<never>,
-	profiles: profilesRepo as unknown as SyncRepository<never>,
-	aiPlanDrafts: aiPlanDraftsRepo as unknown as SyncRepository<never>
+	profiles: profilesRepo as unknown as SyncRepository<never>
 };
 
 export function syncRepositoryForStore(storeName: StoreName): SyncRepository<never> | null {

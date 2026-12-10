@@ -75,7 +75,6 @@ const ENTITY_FILES = [
   "body-records.json",
   "photos.json",
   "journal-entries.json",
-  "ai-plan-drafts.json",
 ];
 
 async function exportZip(app: App, cookie: string): Promise<Response> {
@@ -158,7 +157,6 @@ describe("GET /api/me/export", () => {
       bodyRecords: 0,
       photos: 0,
       journalEntries: 0,
-      aiPlanDrafts: 0,
     });
 
     for (const file of ENTITY_FILES) {

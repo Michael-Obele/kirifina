@@ -26,6 +26,7 @@ import { buildBackupZip } from "./backup-export.ts";
 import { deleteAccount } from "./account.ts";
 import {
   CATALOGUE_EXERCISE_IDS,
+  catalogueEquipmentAllows,
   getAIConsent,
   requestAIDraft,
   reserveAIDailyQuota,
@@ -280,6 +281,20 @@ export function createApp(deps: AppDeps) {
       if (body.exerciseIds.some((id) => !catalogueIds.has(id))) {
         throw new HttpError(400, "validation_failed", "Request body failed validation.", [
           { path: "exerciseIds", reason: "unknown_exercise_id" },
+        ]);
+      }
+      // A non-empty equipment selection bounds the offered ids on
+      // the server too, not just on the client: ids whose catalogue
+      // equipment is outside the selection are rejected here,
+      // before consent, quota, or any provider call. Ids only known
+      // to an injected catalogue set (tests) are not in the bundled
+      // map and are left to that set's membership check above.
+      if (
+        body.equipment.length > 0 &&
+        !catalogueEquipmentAllows(body.exerciseIds, body.equipment)
+      ) {
+        throw new HttpError(400, "validation_failed", "Request body failed validation.", [
+          { path: "exerciseIds", reason: "equipment_not_available" },
         ]);
       }
       // Server-stored consent is a precondition: no consent, no call,

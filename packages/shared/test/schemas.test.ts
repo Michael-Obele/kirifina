@@ -24,6 +24,7 @@ import {
   RoutineExerciseSchema,
   RoutineSchema,
   ServerRecordSchema,
+  SyncRecordSchema,
   WorkoutSchema,
   WorkoutSetSchema,
 } from '../src/index.ts';
@@ -248,10 +249,8 @@ const aiDraft = {
 
 const aiPlanDraftRecord = {
   ...meta(aiDraftId),
-  promptSummary: 'Build a two-day beginner week with no barbell.',
   providerCategory: 'hosted-ai',
   routineId: null,
-  draft: aiDraft,
 };
 
 const allRecords = [
@@ -267,7 +266,6 @@ const allRecords = [
   journalEntry,
   place,
   profile,
-  aiPlanDraftRecord,
 ];
 
 const serverWorkout = { ownerId, sequence: 41, record: workout };
@@ -395,6 +393,9 @@ describe('records', () => {
 describe('sync', () => {
   test('accepts a push request containing every record type', () => {
     expect(v.safeParse(PushRequestSchema, { records: allRecords }).success).toBe(true);
+    // AI-draft provenance is device-local: valid on its own schema,
+    // but never a sync record.
+    expect(v.safeParse(SyncRecordSchema, aiPlanDraftRecord).success).toBe(false);
   });
 
   test('accepts server wrapper, push response and pull response', () => {
@@ -526,6 +527,42 @@ describe('AI draft', () => {
       }).success,
     ).toBe(false);
     expect(v.safeParse(AIDraftSchema, { ...aiDraft, surprise: true }).success).toBe(false);
+    // Caps: targets mirror the routine builder; counts and strings
+    // are bounded so a provider cannot return a megabyte draft.
+    expect(
+      v.safeParse(AIDraftSchema, {
+        ...aiDraft,
+        days: [
+          {
+            ...aiDayOne,
+            exercises: [{ ...aiDayOne.exercises[0]!, targetSets: 31 }],
+          },
+        ],
+      }).success,
+    ).toBe(false);
+    expect(
+      v.safeParse(AIDraftSchema, {
+        ...aiDraft,
+        days: [
+          {
+            ...aiDayOne,
+            exercises: Array.from({ length: 51 }, () => aiDayOne.exercises[0]!),
+          },
+        ],
+      }).success,
+    ).toBe(false);
+    expect(
+      v.safeParse(AIDraftSchema, {
+        ...aiDraft,
+        constraintsClaimed: Array.from({ length: 21 }, () => 'claim'),
+      }).success,
+    ).toBe(false);
+    expect(
+      v.safeParse(AIDraftSchema, {
+        ...aiDraft,
+        days: [{ ...aiDayOne, rationale: 'x'.repeat(501) }],
+      }).success,
+    ).toBe(false);
   });
 });
 
@@ -544,6 +581,11 @@ describe('AI draft plan request', () => {
 
   test('accepts a valid request, with or without a per-request user key', () => {
     expect(v.safeParse(AIDraftPlanRequestSchema, request).success).toBe(true);
+    // Control characters in a place name are rejected whole.
+    expect(
+      v.safeParse(AIDraftPlanRequestSchema, { ...request, places: ['Home\ngym'] })
+        .success,
+    ).toBe(false);
     expect(
       v.safeParse(AIDraftPlanRequestSchema, { ...request, userApiKey: 'k' })
         .success,

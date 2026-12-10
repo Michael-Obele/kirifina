@@ -153,11 +153,32 @@ function parseAiInt(
 }
 
 /**
+ * Loopback hosts that may use plain http (local providers only):
+ * localhost and subdomains, 127.0.0.0/8, and ::1. Every other
+ * AI_BASE_URL host must be https, because API keys and prompts
+ * travel with the provider request and must never go cleartext.
+ */
+export function isLoopbackHostname(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (host === "localhost" || host.endsWith(".localhost")) return true;
+  if (host === "::1") return true;
+  const parts = host.split(".");
+  return (
+    parts.length === 4 &&
+    parts[0] === "127" &&
+    parts.every((p) => /^\d+$/.test(p) && Number(p) <= 255)
+  );
+}
+
+/**
  * Provider config by env name only (AI_BASE_URL, AI_API_KEY,
  * AI_MODEL, AI_TIMEOUT_MS, AI_DAILY_LIMIT, AI_DISABLED). Values are
  * never printed; errors name the variable only. AI_BASE_URL is the
  * provider base the server POSTs chat completions to; a trailing
- * slash is dropped so the path join is stable.
+ * slash is dropped so the path join is stable. AI_TIMEOUT_MS is
+ * capped below the web client's 45s draft deadline, so a slow
+ * valid provider answer is never aborted client-side after quota
+ * has already been spent on it.
  */
 export function parseAiConfig(env: Env = {}): AIConfig {
   const baseUrlRaw = env.AI_BASE_URL?.trim();
@@ -178,6 +199,14 @@ export function parseAiConfig(env: Env = {}): AIConfig {
     ) {
       throw new Error("AI_BASE_URL must be a valid http(s) URL");
     }
+    if (
+      parsed.protocol === "http:" &&
+      !isLoopbackHostname(parsed.hostname)
+    ) {
+      throw new Error(
+        "AI_BASE_URL must use https:// (plain http:// is allowed only for loopback hosts)",
+      );
+    }
     baseUrl = baseUrlRaw.replace(/\/+$/, "");
   }
   const apiKey = env.AI_API_KEY?.trim() || undefined;
@@ -191,7 +220,7 @@ export function parseAiConfig(env: Env = {}): AIConfig {
       "AI_TIMEOUT_MS",
       DEFAULT_AI_TIMEOUT_MS,
       100,
-      120000,
+      40000,
     ),
     dailyLimit: parseAiInt(
       env.AI_DAILY_LIMIT,

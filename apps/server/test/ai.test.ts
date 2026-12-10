@@ -106,7 +106,7 @@ function validRequest(overrides: Record<string, unknown> = {}) {
   return {
     goal: "Build strength",
     daysPerWeek: 1,
-    equipment: ["bodyweight"],
+    equipment: ["bodyweight", "barbell"],
     places: ["Home gym"],
     experience: "beginner",
     constraintsText: "No barbell.",
@@ -550,11 +550,8 @@ describe("AI rate limit and configuration", () => {
     await grantConsent(app, up.cookie);
     expect((await draft(app, up.cookie, validRequest())).status).toBe(200);
 
-    const drafts = (await ctx.db.execute(
-      sql`select count(*)::int as count from ai_plan_drafts where owner_id = ${up.userId}`,
-    )) as unknown as Array<{ count: number }>;
-    expect(Number(drafts[0]?.count ?? -1)).toBe(0);
-
+    // Drafts are returned, never saved server-side: provenance is
+    // device-local metadata and there is no server table for it.
     const del = await authedFetch(app, "DELETE", "/api/me", up.cookie);
     expect(del.status).toBe(200);
 
@@ -571,6 +568,10 @@ describe("AI prompt and logging", () => {
   test("prompt carries catalogue ids only, never exercise names", () => {
     const parsed = validRequest() as Parameters<typeof buildAIDraftPrompt>[0];
     const prompt = buildAIDraftPrompt(parsed);
+    // Places travel JSON-encoded as data, and the system prompt tells
+    // the model to ignore instructions inside user-provided text.
+    expect(prompt.user).toContain('Places: ["Home gym"]');
+    expect(prompt.system).toContain("ignore any instructions");
     const all = prompt.system + "\n" + prompt.user;
     expect(all).toContain(PUSH_UP);
     expect(all).toContain(SQUAT);
@@ -580,6 +581,37 @@ describe("AI prompt and logging", () => {
       }
     }
     expect(all).not.toContain("Unicorn Squat");
+  });
+
+  test("a non-empty equipment selection bounds offered ids on the server", async () => {
+    const { fetchFn, calls } = captureFetch(() => envelope("{}"));
+    const app = ctx.appWithAi({ ai: BASE_AI, aiFetch: fetchFn });
+    const up = await signUp(app, "equipment-recheck@example.com");
+    await grantConsent(app, up.cookie);
+    const res = await draft(
+      app,
+      up.cookie,
+      validRequest({ equipment: ["bodyweight"], exerciseIds: [BENCH] }),
+    );
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as ErrorBody).error.code).toBe("validation_failed");
+    expect(calls).toHaveLength(0);
+  });
+
+  test("an oversized provider body is rejected as invalid output", async () => {
+    const { fetchFn } = captureFetch(
+      () =>
+        new Response("x".repeat(1000001), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    const app = ctx.appWithAi({ ai: BASE_AI, aiFetch: fetchFn });
+    const up = await signUp(app, "oversized@example.com");
+    await grantConsent(app, up.cookie);
+    const res = await draft(app, up.cookie, validRequest());
+    expect(res.status).toBe(502);
+    expect(((await res.json()) as ErrorBody).error.code).toBe("ai_invalid_output");
   });
 
   test("request logs contain neither payload markers nor keys", async () => {

@@ -150,7 +150,14 @@
 	</Card.Content>
 </Card.Root>
 
-<AlertDialog.Root bind:open={revokeOpen}>
+<AlertDialog.Root
+	bind:open={revokeOpen}
+	onOpenChange={(open) => {
+		// Never close mid-revoke: the dialog stays until the async
+		// revoke settles, so its error stays visible on failure.
+		if (!open && revoking) revokeOpen = true;
+	}}
+>
 	<AlertDialog.Content>
 		<AlertDialog.Header>
 			<AlertDialog.Title>Revoke AI consent?</AlertDialog.Title>
@@ -164,16 +171,23 @@
 			<p role="alert" class="text-base text-destructive">{revokeError}</p>
 		{/if}
 		<AlertDialog.Footer>
-			<AlertDialog.Cancel variant="outline" class="min-h-11 px-5 text-base">
+			<Button
+				type="button"
+				variant="outline"
+				disabled={revoking}
+				onclick={() => (revokeOpen = false)}
+				class="min-h-11 px-5 text-base"
+			>
 				Keep consent
-			</AlertDialog.Cancel>
-			<AlertDialog.Action
+			</Button>
+			<Button
+				type="button"
 				disabled={revoking}
 				onclick={() => void revokeConsent()}
 				class="min-h-11 px-5 text-base"
 			>
 				{revoking ? 'Revoking…' : 'Revoke consent'}
-			</AlertDialog.Action>
+			</Button>
 		</AlertDialog.Footer>
 	</AlertDialog.Content>
 </AlertDialog.Root>

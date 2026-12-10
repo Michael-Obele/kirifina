@@ -141,7 +141,9 @@ describe('validateAIDraft', () => {
 		draft.days[0].exercises[0] = { ...draft.days[0].exercises[0], targetSets: 99 };
 		const result = validateAIDraft(draft, { catalogueIds: CATALOGUE_IDS });
 		expect(result.ok).toBe(false);
-		if (!result.ok) expect(result.reason).toBe('target_too_large');
+		// The shared schema caps run first now (mirroring the builder
+		// caps), so an over-cap target is malformed at that boundary.
+		if (!result.ok) expect(result.reason).toBe('malformed');
 	});
 });
 
@@ -150,10 +152,8 @@ describe('mapAIDraftToRecords', () => {
 		idCounter = 0;
 		const records = mapAIDraftToRecords(validDraft(), {
 			catalogueIds: CATALOGUE_IDS,
-			expectedDaysPerWeek: 2,
 			nowIso: NOW,
-			makeId,
-			promptSummary: 'Goal strength · 2 days/week'
+			makeId
 		});
 		expect(records.routine.name).toBe('Push Pull Legs');
 		expect(records.routine.days).toHaveLength(2);
@@ -171,8 +171,11 @@ describe('mapAIDraftToRecords', () => {
 		expect(records.exercises[1]).toMatchObject({ targetReps: null, targetDurationSec: 60 });
 		expect(records.provenance.routineId).toBe(records.routine.id);
 		expect(records.provenance.providerCategory).toBe(AI_PROVIDER_CATEGORY);
-		expect(records.provenance.draft?.name).toBe('Push Pull Legs');
-		expect(records.provenance.promptSummary).toContain('Goal strength');
+		// Provenance is minimal local metadata only: no draft text and
+		// no goal-derived prompt summary is stored.
+		expect(Object.keys(records.provenance).sort()).toEqual(
+			['createdAt', 'deletedAt', 'id', 'providerCategory', 'routineId', 'updatedAt', 'version'].sort()
+		);
 		const ids = [
 			records.routine.id,
 			...records.days.map((day) => day.id),
@@ -189,16 +192,33 @@ describe('mapAIDraftToRecords', () => {
 			mapAIDraftToRecords(draft, {
 				catalogueIds: CATALOGUE_IDS,
 				nowIso: NOW,
-				makeId,
-				promptSummary: 'x'
+				makeId
 			})
 		).toThrow('not in the catalogue ids');
 	});
 });
 
 describe('editable draft conversion', () => {
+	test('maps a draft whose day was removed in preview without the original day count', () => {
+		idCounter = 0;
+		const oneDay = validDraft({ days: [validDraft().days[0]] });
+		const records = mapAIDraftToRecords(oneDay, {
+			catalogueIds: CATALOGUE_IDS,
+			nowIso: NOW,
+			makeId
+		});
+		expect(records.routine.days).toHaveLength(1);
+		expect(records.routine.weeklyTarget).toBe(1);
+	});
+
 	test('round-trips a valid draft through the editable model', () => {
 		const editable = editableDraftFromDraft(validDraft());
+		const uids = [
+			...editable.days.map((day) => day.uid),
+			...editable.days.flatMap((day) => day.exercises.map((exercise) => exercise.uid))
+		];
+		expect(uids.every((uid) => uid.length > 0)).toBe(true);
+		expect(new Set(uids).size).toBe(uids.length);
 		expect(editable.days[0].exercises[1].targetReps).toBe('');
 		expect(editable.days[0].exercises[1].targetDurationSec).toBe('60');
 		const converted = draftFromEditable(editable);
@@ -249,6 +269,23 @@ describe('buildAIDraftPlanRequest', () => {
 		expect(request.approvedSummary).toBe(summary);
 		expect(request.recentTrainingSummary).toBe(summary);
 		expect(request.equipment).toEqual(['barbell', 'bench']);
+		expect(request.userApiKey).toBeUndefined();
+	});
+
+	test('builds a BYOK request with the trimmed per-request key only', () => {
+		const summary = 'Recent training: 2 days.';
+		const request = buildAIDraftPlanRequest({
+			goal: 'Get stronger',
+			daysPerWeek: 2,
+			equipment: [],
+			places: [],
+			experience: 'beginner',
+			constraintsText: '',
+			catalogueIds: CATALOGUE_IDS,
+			recentTrainingSummary: summary,
+			userApiKey: '  user-key-123  '
+		});
+		expect(request.userApiKey).toBe('user-key-123');
 	});
 
 	test('parsePlacesInput trims, drops blanks and de-duplicates', () => {

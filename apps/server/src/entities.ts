@@ -2,7 +2,6 @@ import * as v from "valibot";
 import type { Table } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import {
-  AIPlanDraftRecordSchema,
   BodyRecordSchema,
   CustomExerciseSchema,
   JournalEntrySchema,
@@ -14,7 +13,6 @@ import {
   RoutineSchema,
   WorkoutSchema,
   WorkoutSetSchema,
-  type AIPlanDraftRecord,
   type BodyRecord,
   type CustomExercise,
   type JournalEntry,
@@ -30,7 +28,6 @@ import {
 } from "@kirifina/shared";
 import type { EntityKind } from "./db/records.ts";
 import {
-  aiPlanDrafts,
   bodyRecords,
   customExercises,
   journalEntries,
@@ -83,7 +80,6 @@ export const ENTITY_DEFS: EntityDef[] = [
   { kind: "bodyRecord", backupName: "bodyRecords", file: "body-records.json", tableName: "body_records", table: bodyRecords as never, schema: BodyRecordSchema as never },
   { kind: "photo", backupName: "photos", file: "photos.json", tableName: "photos", table: photos as never, schema: PhotoSchema as never },
   { kind: "journalEntry", backupName: "journalEntries", file: "journal-entries.json", tableName: "journal_entries", table: journalEntries as never, schema: JournalEntrySchema as never },
-  { kind: "aiPlanDraft", backupName: "aiPlanDrafts", file: "ai-plan-drafts.json", tableName: "ai_plan_drafts", table: aiPlanDrafts as never, schema: AIPlanDraftRecordSchema as never },
 ];
 
 export const ENTITY_DEF_BY_KIND: Record<EntityKind, EntityDef> = Object.fromEntries(
@@ -123,5 +119,4 @@ export type RecordByKind = {
   bodyRecord: BodyRecord;
   photo: Photo;
   journalEntry: JournalEntry;
-  aiPlanDraft: AIPlanDraftRecord;
 };

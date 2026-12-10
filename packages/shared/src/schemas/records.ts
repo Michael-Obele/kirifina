@@ -11,7 +11,6 @@ import {
   EquipmentSchema,
   LevelSchema,
 } from './catalogue.ts';
-import { AIDraftSchema } from './ai.ts';
 
 function intAtLeast(minValue: number) {
   return v.pipe(v.number(), v.integer(), v.minValue(minValue));
@@ -227,14 +226,17 @@ export const ProfileSchema = v.strictObject({
 });
 export type Profile = v.InferOutput<typeof ProfileSchema>;
 
-/** Synced metadata for an AI draft. providerCategory names a category only;
- * no model name is stored in synced data. draft is null until generated. */
+/**
+ * Device-local metadata for an AI draft: the routine it produced
+ * (createdAt is its date) and the provider category only — never the
+ * full draft, never a goal-derived prompt summary, and never a model
+ * name. This record is not a sync record (see SyncRecordSchema): it
+ * stays on the device except inside a user-requested device backup.
+ */
 export const AIPlanDraftRecordSchema = v.strictObject({
   ...RecordMetaFields,
-  promptSummary: NonEmptyStringSchema,
   providerCategory: NonEmptyStringSchema,
   routineId: v.nullable(UuidSchema),
-  draft: v.nullable(AIDraftSchema),
 });
 export type AIPlanDraftRecord = v.InferOutput<
   typeof AIPlanDraftRecordSchema

@@ -39,6 +39,11 @@ export interface ServerClientOptions {
 
 export const DEFAULT_REQUEST_TIMEOUT_MS = 15000;
 
+/** Byte cap for one draft-plan response body: a valid capped draft
+ * is far smaller than this, and anything larger is rejected whole
+ * instead of being buffered unbounded into the preview. */
+export const AI_DRAFT_MAX_RESPONSE_BYTES = 1000000;
+
 /** Loopback hosts that may use plain http (local development only):
  * localhost and subdomains, 127.0.0.0/8, and ::1. Every other host
  * must be https, because passwords and session cookies travel with
@@ -215,6 +220,63 @@ export class ServerClient {
 		}
 	}
 
+	/* Capped JSON read for the draft-plan reply: streamed with a
+	   byte ceiling (text()/json() fallbacks for test doubles without
+	   a stream), so an oversized provider/server body is rejected
+	   as invalid_response instead of freezing the preview. The
+	   request timer stays armed throughout, via #requestWith. */
+	async #readCappedJsonBody(
+		response: Response,
+		timedOut: () => boolean,
+		maxBytes: number
+	): Promise<unknown> {
+		const overflow = (): ServerClientError =>
+			new ServerClientError(
+				'The server sent a reply that is too large to check. Nothing was changed.',
+				{ status: response.status, code: 'invalid_response' }
+			);
+		try {
+			if (response.body && typeof response.body.getReader === 'function') {
+				const reader = response.body.getReader();
+				const chunks: Uint8Array[] = [];
+				let total = 0;
+				for (;;) {
+					const { done, value } = await reader.read();
+					if (done) break;
+					if (value && value.byteLength > 0) {
+						total += value.byteLength;
+						if (total > maxBytes) {
+							try {
+								await reader.cancel();
+							} catch {
+								// Already closed; the overflow error below is what matters.
+							}
+							throw overflow();
+						}
+						chunks.push(value);
+					}
+				}
+				const all = new Uint8Array(total);
+				let offset = 0;
+				for (const chunk of chunks) {
+					all.set(chunk, offset);
+					offset += chunk.byteLength;
+				}
+				return JSON.parse(new TextDecoder().decode(all)) as unknown;
+			}
+			if (typeof response.text === 'function') {
+				const text = await response.text();
+				if (new TextEncoder().encode(text).byteLength > maxBytes) throw overflow();
+				return JSON.parse(text) as unknown;
+			}
+			return await response.json();
+		} catch (cause) {
+			if (cause instanceof ServerClientError) throw cause;
+			if (timedOut()) throw this.#timeoutError();
+			return null;
+		}
+	}
+
 		async #json<T>(path: string, init: RequestInit, parse: (data: unknown) => T, fallbackMessage: string): Promise<T> {
 		return this.#requestWith(path, init, async (response, timedOut) => {
 			const body: unknown = await this.#readJsonBody(response, timedOut);
@@ -356,13 +418,32 @@ export class ServerClient {
 	   structured AI errors keep their code and plain message. */
 	async draftPlan(request: AIDraftPlanRequest): Promise<AIDraft> {
 		const checked = v.parse(AIDraftPlanRequestSchema, request);
-		const response = await this.#json(
+		return this.#requestWith(
 			'/api/ai/draft-plan',
 			{ method: 'POST', body: JSON.stringify(checked) },
-			(data) => v.parse(AIDraftPlanResponseSchema, data),
-			'AI draft failed.'
+			async (response, timedOut) => {
+				const body: unknown = await this.#readCappedJsonBody(
+					response,
+					timedOut,
+					AI_DRAFT_MAX_RESPONSE_BYTES
+				);
+				if (!response.ok) {
+					const described = describeErrorBody(body);
+					throw new ServerClientError(described.message ?? 'AI draft failed.', {
+						status: response.status,
+						code: described.code
+					});
+				}
+				try {
+					return v.parse(AIDraftPlanResponseSchema, body).draft;
+				} catch {
+					throw new ServerClientError(
+						'The server sent a reply this device could not check. Nothing was changed.',
+						{ status: response.status, code: 'invalid_response' }
+					);
+				}
+			}
 		);
-		return response.draft;
 	}
 
 	async pull(since: number): Promise<PullResponse> {

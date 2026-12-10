@@ -1,6 +1,5 @@
 import * as v from 'valibot';
 import {
-	AIPlanDraftRecordSchema,
 	BodyRecordSchema,
 	CustomExerciseSchema,
 	JournalEntrySchema,
@@ -42,8 +41,7 @@ export type SyncEntityKind =
 	| 'workoutSet'
 	| 'bodyRecord'
 	| 'photo'
-	| 'journalEntry'
-	| 'aiPlanDraft';
+	| 'journalEntry';
 
 export interface SyncEntityDef {
 	kind: SyncEntityKind;
@@ -62,9 +60,15 @@ export const SYNC_ENTITIES = [
 	{ kind: 'workoutSet', storeName: 'sets', schema: WorkoutSetSchema },
 	{ kind: 'bodyRecord', storeName: 'bodyRecords', schema: BodyRecordSchema },
 	{ kind: 'photo', storeName: 'photos', schema: PhotoSchema },
-	{ kind: 'journalEntry', storeName: 'journalEntries', schema: JournalEntrySchema },
-	{ kind: 'aiPlanDraft', storeName: 'aiPlanDrafts', schema: AIPlanDraftRecordSchema }
+	{ kind: 'journalEntry', storeName: 'journalEntries', schema: JournalEntrySchema }
 ] as const satisfies readonly SyncEntityDef[];
+
+/**
+ * AI-draft provenance (the aiPlanDrafts store) is deliberately NOT a
+ * sync entity: it is device-local minimal metadata (routine link,
+ * date, provider category) and never leaves the device except inside
+ * a user-requested device backup.
+ */
 
 export const ENTITY_BY_KIND: Readonly<Record<SyncEntityKind, SyncEntityDef>> =
 	Object.fromEntries(SYNC_ENTITIES.map((def) => [def.kind, def])) as unknown as Record<

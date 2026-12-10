@@ -14,7 +14,6 @@ import {
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import type {
-  AIPlanDraftRecord,
   BodyRecord,
   CustomExercise,
   JournalEntry,
@@ -128,7 +127,8 @@ export const photos = ownedTable<Photo>("photos");
 export const journalEntries = ownedTable<JournalEntry>("journal_entries");
 export const places = ownedTable<Place>("places");
 export const profiles = ownedTable<Profile>("profiles");
-export const aiPlanDrafts = ownedTable<AIPlanDraftRecord>("ai_plan_drafts");
+// No ai_plan_drafts table: AI-draft provenance is device-local
+// metadata since the M7 review (it was removed from sync whole).
 
 /**
  * Server-stored AI consent (D13): one row per account, checked by the
@@ -181,7 +181,6 @@ export const schema = {
   journalEntries,
   places,
   profiles,
-  aiPlanDrafts,
   aiConsents,
   aiDailyUsage,
 };

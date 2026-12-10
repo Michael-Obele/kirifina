@@ -1,7 +1,6 @@
 import * as v from 'valibot';
 import { NonEmptyStringSchema, UuidSchema } from './common.ts';
 import {
-  AIPlanDraftRecordSchema,
   BodyRecordSchema,
   CustomExerciseSchema,
   JournalEntrySchema,
@@ -16,7 +15,9 @@ import {
 } from './records.ts';
 
 /** Any client record that can travel in a sync batch. Client records never
- * carry ownerId or sequence; those live only on ServerRecordSchema. */
+ * carry ownerId or sequence; those live only on ServerRecordSchema.
+ * AIPlanDraftRecord is deliberately absent: AI-draft provenance is
+ * device-local metadata and never syncs. */
 export const SyncRecordSchema = v.union([
   WorkoutSchema,
   WorkoutSetSchema,
@@ -29,7 +30,6 @@ export const SyncRecordSchema = v.union([
   JournalEntrySchema,
   PlaceSchema,
   ProfileSchema,
-  AIPlanDraftRecordSchema,
 ]);
 export type SyncRecord = v.InferOutput<typeof SyncRecordSchema>;
 

@@ -202,6 +202,26 @@ describe("loadConfig", () => {
     expect(() => parseAiConfig({ AI_DAILY_LIMIT: "1.5" })).toThrow("AI_DAILY_LIMIT");
   });
 
+  test("AI_BASE_URL requires https except for loopback hosts", () => {
+    expect(() => parseAiConfig({ AI_BASE_URL: "http://provider.example/v1" })).toThrow(
+      "AI_BASE_URL must use https",
+    );
+    expect(parseAiConfig({ AI_BASE_URL: "http://localhost:11434/v1" }).baseUrl).toBe(
+      "http://localhost:11434/v1",
+    );
+    expect(parseAiConfig({ AI_BASE_URL: "http://127.0.0.1:11434/v1" }).baseUrl).toBe(
+      "http://127.0.0.1:11434/v1",
+    );
+    expect(parseAiConfig({ AI_BASE_URL: "http://[::1]:11434/v1" }).baseUrl).toBe(
+      "http://[::1]:11434/v1",
+    );
+  });
+
+  test("AI_TIMEOUT_MS is capped below the 45s client draft deadline", () => {
+    expect(parseAiConfig({ AI_TIMEOUT_MS: "40000" }).timeoutMs).toBe(40000);
+    expect(() => parseAiConfig({ AI_TIMEOUT_MS: "120000" })).toThrow("AI_TIMEOUT_MS");
+  });
+
   test("rejects invalid MODE and PORT", () => {
     const base = {
       DATABASE_URL: "postgres://x/y",

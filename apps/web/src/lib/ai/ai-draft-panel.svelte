@@ -14,7 +14,9 @@
 		Equipments,
 		Levels,
 		type Equipment,
-		type Level
+		type ExerciseCatalogueEntry,
+		type Level,
+		type SyncRecord
 	} from '@kirifina/shared';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import * as Card from '$lib/components/ui/card/index.js';
@@ -27,18 +29,24 @@
 	import { equipmentLabel } from '$lib/catalogue/filter';
 	import {
 		aiPlanDrafts as aiPlanDraftsRepo,
+		LOCAL_MUTATION_EVENT,
 		places as placesRepo,
 		profiles as profilesRepo,
-		routineDays as routineDaysRepo,
-		routineExercises as routineExercisesRepo,
-		routines as routinesRepo,
 		sets as setsRepo,
 		workouts as workoutsRepo
 	} from '$lib/data/repository';
+	import { getStore, idbRequest, transactStores } from '$lib/data/db';
+	import {
+		appendOutboxEntry,
+		createQueueId,
+		type OutboxEntry,
+		type StoredOutboxRow
+	} from '$lib/sync/merge';
 	import { loadSyncSettings } from '$lib/sync/store';
 	import { ServerClient } from '$lib/sync/server-client';
 	import {
 		AI_DRAFT_CLIENT_TIMEOUT_MS,
+		AI_PROBE_TIMEOUT_MS,
 		buildAIDraftPlanRequest,
 		buildRecentTrainingSummary,
 		describeAIDraftError,
@@ -46,10 +54,12 @@
 		editableDraftFromDraft,
 		invalidAIDraftOutput,
 		mapAIDraftToRecords,
+		newEditableUid,
 		parsePlacesInput,
 		validateAIDraft,
 		type AIDraftErrorDescription,
-		type EditableDraft
+		type EditableDraft,
+		type MappedAIDraftRecords
 	} from './draft.ts';
 
 	let {
@@ -73,10 +83,44 @@
 	let reloadCount = $state(0);
 	let loadGeneration = 0;
 	let aiClient: ServerClient | null = null;
+	let aiServerUrl: string | null = null;
+
+	// Device-only BYOK key storage (outside sync): the panel's only
+	// persisted secret, kept in this browser's local storage and sent
+	// per draft request. Never a sync record, never in a backup.
+	const AI_USER_API_KEY_STORAGE_KEY = 'kirifina:ai-user-api-key';
+	function loadStoredUserApiKey(): string {
+		try {
+			return typeof window === 'undefined'
+				? ''
+				: (window.localStorage.getItem(AI_USER_API_KEY_STORAGE_KEY) ?? '');
+		} catch {
+			return '';
+		}
+	}
+	function storeUserApiKey(value: string): void {
+		try {
+			if (typeof window === 'undefined') return;
+			if (value.length === 0) window.localStorage.removeItem(AI_USER_API_KEY_STORAGE_KEY);
+			else window.localStorage.setItem(AI_USER_API_KEY_STORAGE_KEY, value);
+		} catch {
+			// Storage can be unavailable (private mode); the key then
+			// applies to this visit only and is not kept.
+		}
+	}
+	let userApiKey = $state(loadStoredUserApiKey());
 
 	let catalogueNames = $state.raw(new Map<string, string>());
 	let catalogueIdList = $state.raw<string[]>([]);
-	let catalogueCount = $derived(catalogueIdList.length);
+	let catalogueEntries = $state.raw<ExerciseCatalogueEntry[]>([]);
+	// Offered ids intersect the equipment selection: a non-empty
+	// selection (e.g. bodyweight only) must never offer barbell or
+	// machine exercises. The server re-checks the same rule.
+	let catalogueOfferedIds = $derived.by<string[]>(() => {
+		if (selectedEquipment.length === 0) return catalogueIdList;
+		const allowed = new Set<Equipment>(selectedEquipment);
+		return catalogueEntries.filter((entry) => allowed.has(entry.equipment)).map((entry) => entry.id);
+	});
 
 	let consentBusy = $state(false);
 	let consentError = $state<AIDraftErrorDescription | null>(null);
@@ -89,6 +133,7 @@
 	let placesText = $state('');
 	let placesError = $state<string | null>(null);
 	let constraintsText = $state('');
+	let constraintsError = $state<string | null>(null);
 	let recentSummary = $state('');
 
 	let requesting = $state(false);
@@ -101,6 +146,12 @@
 	let saving = $state(false);
 	let savedRoutineId = $state<string | null>(null);
 	let savedRoutineName = $state('');
+
+	// Programmatic focus targets for phase changes: when the button
+	// that triggered preview/saved unmounts, focus lands on the new
+	// heading instead of dropping to the document body.
+	let previewHeading = $state<HTMLHeadingElement | null>(null);
+	let savedHeading = $state<HTMLHeadingElement | null>(null);
 
 	function todayIsoDate(): string {
 		const now = new Date();
@@ -141,6 +192,7 @@
 			}
 			catalogueNames = new Map(entries.map((entry) => [entry.id, entry.name]));
 			catalogueIdList = entries.map((entry) => entry.id);
+			catalogueEntries = entries;
 
 			const syncSettings = await loadSyncSettings();
 			if (!isCurrent()) return;
@@ -158,9 +210,13 @@
 				);
 				return;
 			}
+			// Probes run on the short probe deadline; the long draft
+			// deadline is swapped in only for the draft call itself,
+			// so an unresponsive server cannot spin the panel twice.
+			aiServerUrl = syncSettings.serverUrl;
 			const client = new ServerClient({
 				baseUrl: syncSettings.serverUrl,
-				timeoutMs: AI_DRAFT_CLIENT_TIMEOUT_MS
+				timeoutMs: AI_PROBE_TIMEOUT_MS
 			});
 			aiClient = client;
 			let signedIn = false;
@@ -228,6 +284,7 @@
 				exerciseName: (exerciseId) => catalogueNames.get(exerciseId) ?? exerciseId,
 				today: todayIsoDate()
 			});
+			if (consent.consented) swapToDraftClient();
 			phase = consent.consented ? 'form' : 'consent';
 		} catch (cause) {
 			if (!isCurrent()) return;
@@ -240,12 +297,27 @@
 		void loadPanel();
 	});
 
+	$effect(() => {
+		if (phase === 'preview') previewHeading?.focus();
+		if (phase === 'saved') savedHeading?.focus();
+	});
+
+	/** Swap the probe client for the long-deadline draft client. */
+	function swapToDraftClient(): void {
+		if (aiServerUrl === null) return;
+		aiClient = new ServerClient({
+			baseUrl: aiServerUrl,
+			timeoutMs: AI_DRAFT_CLIENT_TIMEOUT_MS
+		});
+	}
+
 	async function grantConsent(): Promise<void> {
 		if (consentBusy || aiClient === null) return;
 		consentBusy = true;
 		consentError = null;
 		try {
 			await aiClient.setAIConsent(true);
+			swapToDraftClient();
 			phase = 'form';
 			announcement = 'AI consent saved on your server. You can now build your week; review the summary before sending.';
 		} catch (cause) {
@@ -269,6 +341,7 @@
 		if (requesting || aiClient === null) return;
 		goalError = null;
 		placesError = null;
+		constraintsError = null;
 		draftError = null;
 		const trimmedGoal = goal.trim();
 		if (trimmedGoal.length === 0) {
@@ -288,6 +361,12 @@
 			placesError = 'Each place name must be at most 100 characters.';
 			return;
 		}
+		if (constraintsText.length > 2000) {
+			constraintsError = 'Keep constraints under 2000 characters.';
+			return;
+		}
+		const trimmedUserApiKey = userApiKey.trim();
+		storeUserApiKey(trimmedUserApiKey);
 		if (typeof navigator !== 'undefined' && navigator.onLine === false) {
 			draftError = {
 				kind: 'offline',
@@ -309,8 +388,9 @@
 					places,
 					experience,
 					constraintsText,
-					catalogueIds: catalogueIdList,
-					recentTrainingSummary: recentSummary
+					catalogueIds: catalogueOfferedIds,
+					recentTrainingSummary: recentSummary,
+					...(trimmedUserApiKey.length > 0 ? { userApiKey: trimmedUserApiKey } : {})
 				});
 			} catch (cause) {
 				const issues =
@@ -328,7 +408,7 @@
 			}
 			const rawDraft = await aiClient.draftPlan(request);
 			const validated = validateAIDraft(rawDraft, {
-				catalogueIds: catalogueIdList,
+				catalogueIds: catalogueOfferedIds,
 				expectedDaysPerWeek: daysPerWeek
 			});
 			if (!validated.ok) {
@@ -348,11 +428,12 @@
 			draftError = described;
 			if (described.kind === 'consent_required') {
 				phase = 'consent';
-			} else if (described.kind === 'not_configured' || described.kind === 'ai_disabled') {
-				blockPanel('ai-unavailable', described.message);
-			} else if (described.kind === 'unauthorized') {
-				blockPanel('signed-out', described.message);
 			} else {
+				// Every other failure (not configured, turned off,
+				// sign-in expired, provider error, ...) stays inline
+				// on the filled form: the user's entries remain
+				// mounted and editable, with a way back via retrying
+				// or the manual builder in the alert.
 				announcement = described.title + '. ' + described.message;
 			}
 		} finally {
@@ -373,6 +454,7 @@
 		const exerciseId = addExerciseIds[dayIndex] ?? '';
 		if (exerciseId.length === 0) return;
 		editableDraft.days[dayIndex].exercises.push({
+			uid: newEditableUid(),
 			exerciseId,
 			targetSets: '3',
 			targetReps: '8',
@@ -393,6 +475,76 @@
 		announcement = 'Draft discarded. Nothing was saved.';
 	}
 
+	/**
+	 * Write the routine, its days, its exercises, the device-local
+	 * provenance record and every outbox entry in ONE multi-store
+	 * transaction, then notify sync exactly once. A failure or crash
+	 * mid-save therefore cannot leave a partial routine behind, and
+	 * nothing partial ever fires a sync mutation.
+	 */
+	async function saveDraftRecordsAtomically(records: MappedAIDraftRecords): Promise<void> {
+		const queuedAt = new Date().toISOString();
+		const syncWrites: Array<{
+			storeName: 'routines' | 'routineDays' | 'routineExercises';
+			entity: OutboxEntry['entity'];
+			record: SyncRecord;
+		}> = [
+			{ storeName: 'routines', entity: 'routine', record: records.routine },
+			...records.days.map((day) => ({
+				storeName: 'routineDays' as const,
+				entity: 'routineDay' as const,
+				record: day as unknown as SyncRecord
+			})),
+			...records.exercises.map((exercise) => ({
+				storeName: 'routineExercises' as const,
+				entity: 'routineExercise' as const,
+				record: exercise as unknown as SyncRecord
+			}))
+		];
+		const entries: OutboxEntry[] = syncWrites.map((write) => ({
+			queueId: createQueueId(),
+			recordId: write.record.id,
+			entity: write.entity,
+			storeName: write.storeName,
+			version: write.record.version,
+			queuedAt,
+			record: write.record
+		}));
+		await transactStores(
+			['routines', 'routineDays', 'routineExercises', 'aiPlanDrafts', 'outbox'],
+			'readwrite',
+			async (tx) => {
+				const outboxStore = tx.objectStore('outbox');
+				for (let index = 0; index < syncWrites.length; index += 1) {
+					const write = syncWrites[index];
+					const row = (await idbRequest(outboxStore.get(write.record.id))) as
+						| StoredOutboxRow
+						| undefined;
+					await idbRequest(tx.objectStore(write.storeName).put(write.record));
+					await idbRequest(outboxStore.put(appendOutboxEntry(row, entries[index])));
+				}
+				await idbRequest(tx.objectStore('aiPlanDrafts').put(records.provenance));
+			},
+			async () => {
+				const outboxStore = getStore<StoredOutboxRow>('outbox');
+				for (let index = 0; index < syncWrites.length; index += 1) {
+					const write = syncWrites[index];
+					const row = await outboxStore.get(write.record.id);
+					await getStore(write.storeName).put(write.record);
+					await outboxStore.put(appendOutboxEntry(row, entries[index]));
+				}
+				await aiPlanDraftsRepo.put(records.provenance);
+			}
+		);
+		if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+			try {
+				window.dispatchEvent(new CustomEvent(LOCAL_MUTATION_EVENT));
+			} catch {
+				// A failed notification must never fail the saved write.
+			}
+		}
+	}
+
 	async function saveDraft(): Promise<void> {
 		if (saving) return;
 		saveErrors = [];
@@ -406,61 +558,19 @@
 		try {
 			records = mapAIDraftToRecords(converted.draft, {
 				catalogueIds: catalogueIdList,
-				expectedDaysPerWeek: Number(daysPerWeekText),
 				nowIso: new Date().toISOString(),
-				makeId: () => crypto.randomUUID(),
-				promptSummary:
-					'Goal: ' +
-					goal.trim().slice(0, 160) +
-					' · ' +
-					daysPerWeekText +
-					' days/week · AI draft ' +
-					todayIsoDate()
+				makeId: () => crypto.randomUUID()
 			});
 		} catch (cause) {
 			saveErrors = [describeCause(cause)];
 			return;
 		}
 		saving = true;
-		let routineSaved = false;
-		const savedDayIds: string[] = [];
-		const savedExerciseIds: string[] = [];
 		try {
-			await routinesRepo.put(records.routine);
-			routineSaved = true;
-			for (const day of records.days) {
-				await routineDaysRepo.put(day);
-				savedDayIds.push(day.id);
-			}
-			for (const exercise of records.exercises) {
-				await routineExercisesRepo.put(exercise);
-				savedExerciseIds.push(exercise.id);
-			}
-			await aiPlanDraftsRepo.put(records.provenance);
+			await saveDraftRecordsAtomically(records);
 		} catch (cause) {
-			// Roll back what this attempt wrote (tombstones) so a failed
-			// save never leaves half a draft routine behind.
-			for (const exerciseId of [...savedExerciseIds].reverse()) {
-				try {
-					await routineExercisesRepo.delete(exerciseId);
-				} catch {
-					// Best-effort rollback; the error below is what the user acts on.
-				}
-			}
-			for (const dayId of [...savedDayIds].reverse()) {
-				try {
-					await routineDaysRepo.delete(dayId);
-				} catch {
-					// Best-effort rollback.
-				}
-			}
-			if (routineSaved) {
-				try {
-					await routinesRepo.delete(records.routine.id);
-				} catch {
-					// Best-effort rollback.
-				}
-			}
+			// The transaction rolled back whole: no partial routine
+			// exists, and the draft stays on screen for another try.
 			saving = false;
 			saveErrors = [
 				'The draft routine could not be saved on this device. ' +
@@ -497,6 +607,9 @@
 			<div aria-busy="true" aria-label="Checking AI drafting availability" class="w-full">
 				<div class="h-28 animate-pulse rounded-lg bg-muted motion-reduce:animate-none" aria-hidden="true"></div>
 				<p class="mt-3 text-base text-muted-foreground">Checking your server connection and AI consent…</p>
+				<Button type="button" variant="outline" onclick={onBuildManually} class="mt-4 min-h-11 w-full px-4 text-base sm:w-auto">
+					Build it manually instead
+				</Button>
 			</div>
 		{:else if phase === 'blocked'}
 			<Button
@@ -519,11 +632,9 @@
 						<Server aria-hidden="true" /> Server connection and consent
 					</Button>
 				{/if}
-				{#if blockedKind === 'offline' || blockedKind === 'unreachable'}
-					<Button type="button" variant="outline" onclick={() => (reloadCount += 1)} class="min-h-11 w-full px-4 text-base sm:w-auto">
-						<RotateCcw aria-hidden="true" /> Check again
-					</Button>
-				{/if}
+				<Button type="button" variant="outline" onclick={() => (reloadCount += 1)} class="min-h-11 w-full px-4 text-base sm:w-auto">
+					<RotateCcw aria-hidden="true" /> Check again
+				</Button>
 			</div>
 		{:else if phase === 'consent'}
 			<div class="rounded-lg border border-border bg-background px-4 py-4">
@@ -538,8 +649,14 @@
 					<li>Your goal text, days per week, experience level, equipment picks and place names.</li>
 					<li>Your constraints text, exactly as you type it.</li>
 					<li>
-						The allowed catalogue exercise ids ({catalogueCount} ids, ids only — no free-text
-						exercise names).
+						The allowed catalogue exercise ids ({catalogueOfferedIds.length} ids for your
+						equipment picks, ids only — no free-text exercise names).
+					</li>
+					<li>
+						If you paste your own AI provider key below, it is stored only on this device
+						(outside sync), sent to your server with each draft request so your server can use
+						it for that one provider call, and your server never stores it. Leave it empty to
+						use a provider key configured on your server instead.
 					</li>
 					<li>
 						Your recent-training summary, exactly as shown in the form for you to inspect before
@@ -687,11 +804,44 @@
 							bind:value={constraintsText}
 							disabled={requesting}
 							rows={3}
+							maxlength={2000}
+							aria-invalid={constraintsError !== null}
+							aria-describedby={constraintsError !== null
+								? 'ai-constraints-error'
+								: 'ai-constraints-hint'}
 							class="mt-2 text-base"
 							placeholder="For example: bad left knee, no overhead work, 45 minutes max"
 						/>
-						<p class="mt-2 text-sm leading-snug text-muted-foreground">
+						<p id="ai-constraints-hint" class="mt-2 text-sm leading-snug text-muted-foreground">
 							This exact text is sent. Leave it empty if nothing applies.
+							{constraintsText.length}/2000 characters.
+						</p>
+						{#if constraintsError}
+							<p id="ai-constraints-error" role="alert" class="mt-2 text-base text-destructive">
+								{constraintsError}
+							</p>
+						{/if}
+					</div>
+
+					<div>
+						<Label for="ai-user-key" class="text-base font-medium">
+							Your own AI provider key (optional)
+						</Label>
+						<Input
+							id="ai-user-key"
+							type="password"
+							bind:value={userApiKey}
+							disabled={requesting}
+							autocomplete="off"
+							aria-describedby="ai-user-key-hint"
+							onchange={() => storeUserApiKey(userApiKey.trim())}
+							class="mt-2 min-h-11 text-base"
+							placeholder="Leave empty to use the key configured on your server"
+						/>
+						<p id="ai-user-key-hint" class="mt-2 text-sm leading-snug text-muted-foreground">
+							Stored only on this device, never synced and never stored by your server: it is
+							sent with each draft request for that one provider call only. Clearing the field
+							removes it from this device.
 						</p>
 					</div>
 
@@ -745,7 +895,14 @@
 			</form>
 		{:else if phase === 'preview'}
 			<div>
-				<p class="max-w-prose text-base leading-relaxed text-muted-foreground">
+				<h3
+					tabindex="-1"
+					bind:this={previewHeading}
+					class="font-heading text-xl uppercase tracking-wide focus:outline-none"
+				>
+					Review your draft
+				</h3>
+				<p class="mt-3 max-w-prose text-base leading-relaxed text-muted-foreground">
 					This draft is only a preview. Edit anything, then save it as a brand-new routine —
 					saving never overwrites an existing routine.
 				</p>
@@ -765,7 +922,7 @@
 					/>
 				</div>
 
-				{#each editableDraft.days as day, dayIndex (dayIndex)}
+				{#each editableDraft.days as day, dayIndex (day.uid)}
 					<section class="mt-5 rounded-lg border border-border px-4 py-4" aria-label={'Draft day ' + (dayIndex + 1)}>
 						<div class="flex flex-wrap items-start justify-between gap-3">
 							<div class="min-w-0 flex-1 basis-56">
@@ -801,7 +958,7 @@
 						</div>
 
 						<ul class="mt-4 list-none space-y-3 p-0">
-							{#each day.exercises as exercise, exerciseIndex (exerciseIndex)}
+							{#each day.exercises as exercise, exerciseIndex (exercise.uid)}
 								<li class="rounded-lg bg-background px-3 py-3">
 									<div class="flex flex-wrap items-start justify-between gap-2">
 										<p class="min-w-0 text-base font-semibold">
@@ -942,9 +1099,18 @@
 			</div>
 		{:else if phase === 'saved'}
 			<div role="status" class="rounded-lg bg-accent/15 px-4 py-4">
-				<p class="text-base font-medium text-accent-text">
-					Saved as a new routine: {savedRoutineName}. It carries AI-draft provenance (AI draft, {todayIsoDate()})
-					and edits, syncs and deletes like any other routine. Nothing existing was overwritten.
+				<h3
+					tabindex="-1"
+					bind:this={savedHeading}
+					class="font-heading text-xl uppercase tracking-wide focus:outline-none"
+				>
+					Routine saved
+				</h3>
+				<p class="mt-3 text-base font-medium text-accent-text">
+					Saved as a new routine: {savedRoutineName}. It edits, syncs and deletes like any other
+					routine; nothing existing was overwritten. A small provenance note (the routine link,
+					the date and the provider category only — no goal or draft text) stays on this device
+					and is not synced.
 				</p>
 				<div class="mt-4 flex flex-col gap-3 sm:flex-row">
 					{#if savedRoutineId}

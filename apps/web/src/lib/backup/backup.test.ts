@@ -133,10 +133,8 @@ function fixtureSnapshot(): BackupSnapshot {
 		aiPlanDrafts: [
 			{
 				...meta(14),
-				promptSummary: 'Three day push pull',
 				providerCategory: 'hosted-ai',
-				routineId: uuid(3),
-				draft: null
+				routineId: uuid(3)
 			}
 		]
 	};

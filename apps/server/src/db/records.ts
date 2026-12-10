@@ -4,7 +4,6 @@ import type { PgColumn } from "drizzle-orm/pg-core";
 import type { RecordMeta } from "@kirifina/shared";
 import type { Db } from "./client.ts";
 import {
-  aiPlanDrafts,
   bodyRecords,
   customExercises,
   journalEntries,
@@ -18,7 +17,6 @@ import {
   workouts,
 } from "./schema.ts";
 import type {
-  AIPlanDraftRecord,
   BodyRecord,
   CustomExercise,
   JournalEntry,
@@ -157,7 +155,6 @@ export const photosRepo = repo<Photo>(photos as never);
 export const journalEntriesRepo = repo<JournalEntry>(journalEntries as never);
 export const placesRepo = repo<Place>(places as never);
 export const profilesRepo = repo<Profile>(profiles as never);
-export const aiPlanDraftsRepo = repo<AIPlanDraftRecord>(aiPlanDrafts as never);
 
 export type EntityKind =
   | "workout"
@@ -170,8 +167,7 @@ export type EntityKind =
   | "photo"
   | "journalEntry"
   | "place"
-  | "profile"
-  | "aiPlanDraft";
+  | "profile";
 
 export const entityRepos = {
   workout: workoutsRepo,
@@ -185,5 +181,4 @@ export const entityRepos = {
   journalEntry: journalEntriesRepo,
   place: placesRepo,
   profile: profilesRepo,
-  aiPlanDraft: aiPlanDraftsRepo,
 } as const;

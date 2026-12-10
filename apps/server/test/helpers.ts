@@ -45,7 +45,7 @@ let migratedFor: Promise<void> | null = null;
 export async function truncateAll(db: Db): Promise<void> {
   await db.execute(
     sql.raw(
-      'truncate table "ai_daily_usage", "ai_consents", "ai_plan_drafts", "workout_sets", "routine_exercises", "photos", "journal_entries", "body_records", "custom_exercises", "routine_days", "workouts", "routines", "places", "profiles", "verification", "session", "account", "user" cascade',
+      'truncate table "ai_daily_usage", "ai_consents", "workout_sets", "routine_exercises", "photos", "journal_entries", "body_records", "custom_exercises", "routine_days", "workouts", "routines", "places", "profiles", "verification", "session", "account", "user" cascade',
     ),
   );
 }
