@@ -24,6 +24,8 @@ const mediaStores = {
 	}
 } as const;
 
+export const MEDIA_STORE_NAMES: readonly string[] = Object.keys(mediaStores);
+
 export type MediaKind = 'progress-photo' | 'journal-photo' | 'journal-video';
 
 export interface MediaBlobRecord {
@@ -100,3 +102,70 @@ export const localMedia: LocalMediaRepository = {
 		await openMediaDatabase().blobs.delete(id);
 	}
 };
+
+/** Resolves once the media database is open and its schema applied. */
+export function mediaDatabaseReady(): Promise<IDBDatabase> {
+	return openMediaDatabase().getRawDB();
+}
+
+function deleteMediaIndexedDatabase(name: string): Promise<void> {
+	return new Promise((resolve, reject) => {
+		let request: IDBOpenDBRequest;
+		try {
+			request = indexedDB.deleteDatabase(name);
+		} catch (cause) {
+			reject(cause instanceof Error ? cause : new Error(String(cause)));
+			return;
+		}
+		request.onsuccess = () => resolve();
+		request.onerror = () =>
+			reject(request.error ?? new Error('[kirifina-media] deleting ' + name + ' failed'));
+		request.onblocked = () =>
+			reject(
+				new Error(
+					'[kirifina-media] ' +
+						name +
+						' could not be deleted because another tab is using it. Close other Kirifina tabs, then try again.'
+				)
+			);
+	});
+}
+
+/** Close the shared media connection and forget it (quiet, time-boxed),
+ * mirroring closeDatabase() in lib/data/db.ts. */
+export async function closeMediaDatabase(): Promise<void> {
+	const current = database;
+	database = undefined;
+	if (current === undefined) return;
+	current.getRawDB().catch(() => undefined);
+	try {
+		await Promise.race([
+			current.close(),
+			new Promise<void>((resolve) => setTimeout(resolve, 1000))
+		]);
+	} catch {
+		// The connection is forgotten either way; reset deletes the database.
+	}
+}
+
+/** Delete the whole media database and reopen it empty. Recovery path
+ * only, from the explicit restore/start-fresh choices (M5-T2). */
+export async function resetMediaDatabase(): Promise<void> {
+	await closeMediaDatabase();
+	await deleteMediaIndexedDatabase(MEDIA_DB_NAME);
+	const raw = await mediaDatabaseReady();
+	if (raw.version !== MEDIA_DB_VERSION) {
+		throw new Error(
+			'[kirifina-media] recreated database is version ' +
+				String(raw.version) +
+				', expected ' +
+				String(MEDIA_DB_VERSION)
+		);
+	}
+}
+
+/** Hard-delete every local media binary (delete-everything, M5-T2). */
+export async function clearAllMedia(): Promise<void> {
+	await openMediaDatabase().blobs.clear();
+}
+

@@ -31,6 +31,8 @@
 	} from '$lib/backup/backup-store';
 	import { CSV_COLUMNS, CSV_UNITS_NOTE, createCsvZip, csvFileName, entityToCsv } from '$lib/backup/csv';
 	import { encodeWorkoutFit, finishedWorkouts, workoutDurationSec } from '$lib/backup/fit';
+	import DangerZone from '$lib/components/danger-zone.svelte';
+	import { restTimerKeyCount } from '$lib/data/purge-store';
 	import ImportPanel from '$lib/import/import-panel.svelte';
 
 	type DataStatus = 'loading' | 'ready' | 'error';
@@ -48,6 +50,7 @@
 	let snapshot = $state.raw<BackupSnapshot | null>(null);
 	let corruptCount = $state(0);
 	let mediaCount = $state(0);
+	let restKeyCount = $state(0);
 	let catalogueEntries = $state.raw<ExerciseCatalogueEntry[]>([]);
 	let errorMessage = $state<string | null>(null);
 	let reloadCount = $state(0);
@@ -126,6 +129,7 @@
 			snapshot = loaded.snapshot;
 			corruptCount = loaded.corruptCount;
 			mediaCount = loaded.mediaCount;
+			restKeyCount = restTimerKeyCount();
 			const firstFinished = finishedWorkouts(loaded.snapshot.workouts)[0];
 			if (fitWorkoutId === '' && firstFinished !== undefined) fitWorkoutId = firstFinished.id;
 			try {
@@ -154,9 +158,21 @@
 			snapshot = loaded.snapshot;
 			corruptCount = loaded.corruptCount;
 			mediaCount = loaded.mediaCount;
+			restKeyCount = restTimerKeyCount();
 		} catch {
 			// Counts refresh on the next visit; the import report stands.
 		}
+	}
+
+	// After delete-everything the page must show the empty device copy:
+	// counts refresh to zero and stale restore/FIT selections are dropped.
+	async function afterPurge(): Promise<void> {
+		pendingBackup = null;
+		preview = null;
+		report = null;
+		restoreMessage = '';
+		fitWorkoutId = '';
+		await refreshSnapshot();
 	}
 
 	function todayStamp(): string {
@@ -800,6 +816,15 @@
 				</Card.Footer>
 			{/if}
 		</Card.Root>
+
+		<DangerZone
+			recordCount={totalRecords}
+			mediaCount={mediaCount}
+			restTimerKeyCount={restKeyCount}
+			corruptCount={corruptCount}
+			disabled={busy !== null}
+			onPurged={() => void afterPurge()}
+		/>
 	{/if}
 </div>
 

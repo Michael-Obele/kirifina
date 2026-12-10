@@ -1,13 +1,33 @@
 <script lang="ts">
 	import './layout.css';
 	import favicon from '#lib/assets/favicon.svg';
+	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { ModeWatcher } from 'mode-watcher';
 	import AppNav from '$lib/components/app-nav.svelte';
+	import StoreRecovery from '$lib/components/store-recovery.svelte';
 	import ThemeToggle from '$lib/components/theme-toggle.svelte';
+	import { checkDeviceStores } from '$lib/data/purge-store';
+	import type { StoreHealth } from '$lib/data/store-health';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
+
+	// Startup store validation (M5-T2): pages mount only once both device
+	// stores open at the expected schema version. An unreadable store gets
+	// the full-screen recovery screen instead of error cards everywhere;
+	// corrupt rows inside a valid store stay warnings on their screens.
+	let storeHealth = $state<StoreHealth | null>(null);
+
+	onMount(() => {
+		let cancelled = false;
+		void checkDeviceStores().then((health) => {
+			if (!cancelled) storeHealth = health;
+		});
+		return () => {
+			cancelled = true;
+		};
+	});
 
 	const pathname = $derived(page.url.pathname);
 	const sectionLabel = $derived.by(() => {
@@ -42,6 +62,27 @@
 </svelte:head>
 
 <ModeWatcher />
+{#if storeHealth === null}
+	<div
+		class="flex min-h-dvh items-center justify-center bg-background px-4 text-foreground"
+		aria-busy="true"
+		aria-label="Opening Kirifina"
+	>
+		<div class="text-center">
+			<p class="flex items-center justify-center gap-3">
+				<span aria-hidden="true" class="block size-3.5 shrink-0 bg-primary"></span>
+				<span class="font-heading text-2xl font-semibold uppercase leading-none tracking-wide">
+					Kirifina
+				</span>
+			</p>
+			<p role="status" class="mt-4 text-base text-muted-foreground">
+				Opening your device copy…
+			</p>
+		</div>
+	</div>
+{:else if storeHealth.status === 'recovery'}
+	<StoreRecovery health={storeHealth} onRecovered={() => (storeHealth = { status: 'ok' })} />
+{:else}
 <a
 	href="#main-content"
 	class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:inline-flex focus:min-h-11 focus:items-center focus:rounded-lg focus:bg-primary focus:px-4 focus:text-primary-foreground"
@@ -76,3 +117,4 @@
 		</main>
 	</div>
 </div>
+{/if}
