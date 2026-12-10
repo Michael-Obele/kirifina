@@ -1,0 +1,6 @@
+
+# Local plan copy. Source of truth lives in AI-Plans/plans/workout-app/
+/plan/
+
+# Nonstop build ledger (scratch)
+/.nonstop/
