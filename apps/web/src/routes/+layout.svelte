@@ -1,12 +1,61 @@
 <script lang="ts">
+	import './layout.css';
 	import favicon from '#lib/assets/favicon.svg';
+	import { page } from '$app/state';
+	import { ModeWatcher } from 'mode-watcher';
+	import AppNav from '$lib/components/app-nav.svelte';
+	import ThemeToggle from '$lib/components/theme-toggle.svelte';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
+
+	const pathname = $derived(page.url.pathname);
+	const sectionLabel = $derived.by(() => {
+		if (pathname === '/') return 'Today';
+		if (pathname.startsWith('/train')) return 'Train';
+		if (pathname.startsWith('/library')) return 'Library';
+		if (pathname.startsWith('/progress')) return 'Progress';
+		if (pathname.startsWith('/more')) return 'More';
+		return 'Kirifina';
+	});
 </script>
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
 </svelte:head>
 
-{@render children()}
+<ModeWatcher />
+<a
+	href="#main-content"
+	class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:inline-flex focus:min-h-11 focus:items-center focus:rounded-lg focus:bg-primary focus:px-4 focus:text-primary-foreground"
+>
+	Skip to main content
+</a>
+<div class="flex min-h-dvh flex-col bg-background text-foreground md:flex-row">
+	<AppNav {pathname} />
+	<div class="flex min-w-0 flex-1 flex-col">
+		<header
+			class="flex min-h-16 items-center justify-between gap-4 border-b border-border px-4 sm:px-6 lg:px-8"
+		>
+			<p class="flex items-center gap-3 md:hidden">
+				<span aria-hidden="true" class="block size-3.5 shrink-0 bg-primary"></span>
+				<span class="font-heading text-2xl font-semibold uppercase leading-none tracking-wide">
+					Kirifina
+				</span>
+			</p>
+			<p
+				aria-hidden="true"
+				class="hidden font-heading text-2xl font-semibold uppercase leading-none tracking-wide text-muted-foreground md:block"
+			>
+				{sectionLabel}
+			</p>
+			<ThemeToggle />
+		</header>
+		<main
+			id="main-content"
+			class="mx-auto w-full max-w-5xl flex-1 px-4 pb-28 pt-8 sm:px-6 sm:pt-10 md:pb-10 lg:px-8"
+		>
+			{@render children()}
+		</main>
+	</div>
+</div>
