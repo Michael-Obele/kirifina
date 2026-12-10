@@ -35,7 +35,9 @@
 
 	type ProgressStatus = 'loading' | 'ready' | 'error';
 
-	const today = localDateString();
+	// Refreshed at load time below, so an app open across midnight does not
+	// keep stating yesterday's streak, week, or heatmap.
+	let today = $state(localDateString());
 
 	let status = $state<ProgressStatus>('loading');
 	let workouts = $state.raw<Workout[]>([]);
@@ -83,6 +85,7 @@
 	}
 
 	async function loadProgress(): Promise<void> {
+		today = localDateString();
 		const generation = ++loadGeneration;
 		const isCurrent = () => generation === loadGeneration;
 		status = 'loading';

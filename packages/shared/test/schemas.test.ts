@@ -79,6 +79,7 @@ const workout = {
   date: '2026-01-01',
   title: 'Push day',
   routineId,
+  routineDayId,
   placeId,
   notes: '',
   finishedAt: '2026-01-01T09:00:00.000Z',
@@ -315,6 +316,25 @@ describe('records', () => {
     }
     expect(v.safeParse(WorkoutSetSchema, workingSet).success).toBe(true);
     expect(v.safeParse(WorkoutSetSchema, timedSet).success).toBe(true);
+    if (parsedWorkout.success) {
+      expect(parsedWorkout.output.routineDayId).toBe(routineDayId);
+    }
+  });
+
+  test('workout without routineDayId parses legacy rows to null, rejects bad ids', () => {
+    const { routineDayId: _legacyDayId, ...legacyWorkout } = workout;
+    void _legacyDayId;
+    const parsedLegacy = v.safeParse(WorkoutSchema, legacyWorkout);
+    expect(parsedLegacy.success).toBe(true);
+    if (parsedLegacy.success) {
+      expect(parsedLegacy.output.routineDayId).toBeNull();
+    }
+    const parsedNull = v.safeParse(WorkoutSchema, { ...workout, routineDayId: null });
+    expect(parsedNull.success).toBe(true);
+    if (parsedNull.success) {
+      expect(parsedNull.output.routineDayId).toBeNull();
+    }
+    expect(v.safeParse(WorkoutSchema, { ...workout, routineDayId: 'not-a-uuid' }).success).toBe(false);
   });
 
   test('accepts routine, custom exercise, place, profile and journal records', () => {

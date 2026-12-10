@@ -24,7 +24,8 @@
 
 	type RecapStatus = 'loading' | 'ready' | 'error';
 
-	const today = localDateString();
+	// Refreshed at load time below, so a new month is picked up after midnight.
+	let today = $state(localDateString());
 
 	let status = $state<RecapStatus>('loading');
 	let workouts = $state.raw<Workout[]>([]);
@@ -66,6 +67,7 @@
 	}
 
 	async function loadRecap(): Promise<void> {
+		today = localDateString();
 		const generation = ++loadGeneration;
 		const isCurrent = () => generation === loadGeneration;
 		status = 'loading';

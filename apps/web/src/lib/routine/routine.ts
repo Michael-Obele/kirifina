@@ -17,8 +17,9 @@ import type { UnitsPreference } from '@kirifina/shared';
  *
  * Recorded rules (shown verbatim in the UI and pinned by routine.test.ts):
  * - Weeks count from the routine anchor date. The shared Routine schema has
- *   no anchor field, so the anchor is the date part of routine.createdAt:
- *   the creation day is week 1, and each following 7-day block is the next week.
+ *   no anchor field, so the anchor is the local calendar date of the
+ *   routine.createdAt instant: the creation day is week 1, and each
+ *   following 7-day block is the next week.
  * - Rotation picks the next day in template order after the most recently
  *   started day, wrapping from the last day back to the first.
  * - Progression: a target is beaten when every completed working set of the
@@ -30,11 +31,22 @@ import type { UnitsPreference } from '@kirifina/shared';
  * - Deload: every Nth week (week index divisible by N) plans one working set
  *   at 60% of the prefill load, keeping the target reps/duration.
  *
- * Day provenance: the shared Workout schema has routineId but no day field,
- * so a session started from a routine records the day in its notes, first
- * line "Routine day: <day name>" (plus a deload line when applicable). The
- * session and history screens read that line back; no ad-hoc shape is stored.
+ * Day provenance: a session started from a routine persists the day id in
+ * Workout.routineDayId (the shared schema field), so rotation survives day
+ * renames and duplicate day names. The notes still carry a human-readable
+ * "Routine day: <day name>" line (plus a deload line when applicable) for
+ * the session and history screens, and that line is the fallback only for
+ * legacy workouts stored before routineDayId existed (they parse to null).
  */
+
+/** UI and planning caps (finding: huge targets freeze Start). Values
+ * above these are rejected in the builder and throw in buildPlannedSets
+ * before any planned set is generated, so legacy oversized templates fail
+ * with a clear error instead of freezing or blowing up storage. */
+export const MAX_TARGET_SETS = 30;
+export const MAX_TARGET_REPS = 200;
+export const MAX_TARGET_DURATION_SEC = 3600;
+export const MAX_PLANNED_SETS = 300;
 
 export const LOAD_INCREASE_KG = 2.5;
 export const DELOAD_SETS = 1;
@@ -72,9 +84,24 @@ export function isoDatePart(value: string): string {
 	return match ? match[1] : '';
 }
 
-/** Routine anchor date: the day the routine was created (see module rules). */
+/**
+ * Local calendar date (YYYY-MM-DD) of an instant, matching how the device
+ * computes "today" (localDateString in lib/progress). A date-only string
+ * is already a calendar date and is returned unchanged; an unreadable
+ * timestamp falls back to its literal date part.
+ */
+export function localDatePartOfInstant(value: string): string {
+	if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+	const instant = new Date(value);
+	if (Number.isNaN(instant.getTime())) return isoDatePart(value);
+	const month = String(instant.getMonth() + 1).padStart(2, '0');
+	const day = String(instant.getDate()).padStart(2, '0');
+	return instant.getFullYear() + '-' + month + '-' + day;
+}
+
+/** Routine anchor date: the local day the routine was created (see rules). */
 export function anchorDateOf(routine: Pick<Routine, 'createdAt'>): string {
-	return isoDatePart(routine.createdAt);
+	return localDatePartOfInstant(routine.createdAt);
 }
 
 /**
@@ -164,12 +191,20 @@ export interface PerformanceSet {
 	completed: boolean;
 }
 
-/** Join stored sets with their workout date for progression reads. */
+/**
+ * Join stored sets with their workout date for progression reads. Only
+ * finished, non-deleted workouts contribute: an abandoned (unfinished)
+ * session must never drive progression or rotation history.
+ */
 export function performanceSetsFrom(
 	workouts: readonly Workout[],
 	allSets: readonly WorkoutSet[]
 ): PerformanceSet[] {
-	const dateByWorkoutId = new Map(workouts.map((workout) => [workout.id, workout.date]));
+	const dateByWorkoutId = new Map(
+		workouts
+			.filter((workout) => workout.finishedAt !== null && workout.deletedAt === null)
+			.map((workout) => [workout.id, workout.date])
+	);
 	const performance: PerformanceSet[] = [];
 	for (const set of allSets) {
 		const workoutDate = dateByWorkoutId.get(set.workoutId);
@@ -190,8 +225,10 @@ export function performanceSetsFrom(
 }
 
 /**
- * Completed sets from the most recent workout date that has any completed
- * set for this exercise, in set order. Empty when never performed.
+ * Completed sets from the most recent workout date that has a completed
+ * working set for this exercise, in set order. A later warmup-only (or
+ * otherwise working-set-free) session does not shadow earlier working
+ * performance. Empty when never performed.
  */
 export function mostRecentPerformance(
 	history: readonly PerformanceSet[],
@@ -200,14 +237,13 @@ export function mostRecentPerformance(
 	const completed = history.filter(
 		(set) => set.exerciseId === exerciseId && set.completed
 	);
-	if (completed.length === 0) return [];
-	const sorted = [...completed].sort((a, b) => {
-		if (a.workoutDate !== b.workoutDate) return a.workoutDate < b.workoutDate ? 1 : -1;
-		if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? 1 : -1;
-		return 0;
-	});
-	const latestDate = sorted[0].workoutDate;
-	return sorted
+	const working = completed.filter((set) => set.setType === 'working');
+	if (working.length === 0) return [];
+	let latestDate = working[0].workoutDate;
+	for (const set of working) {
+		if (set.workoutDate > latestDate) latestDate = set.workoutDate;
+	}
+	return completed
 		.filter((set) => set.workoutDate === latestDate)
 		.sort((a, b) => a.order - b.order);
 }
@@ -373,6 +409,33 @@ export interface BuildPlannedSetsInput {
  * throws before anything is written.
  */
 export function buildPlannedSets(input: BuildPlannedSetsInput): WorkoutSet[] {
+	// Guard before generating anything: an oversized legacy template must
+	// fail fast with a clear error, not freeze the device or fill storage.
+	let totalPlanned = 0;
+	for (const exercise of input.exercises) {
+		const plan = planExercise(exercise, input.history, input.deload);
+		if (!Number.isInteger(plan.sets) || plan.sets < 1 || plan.sets > MAX_TARGET_SETS) {
+			throw new Error(
+				'Target sets ' + plan.sets + ' is outside the allowed range 1-' + MAX_TARGET_SETS + '. Fix this exercise before starting.'
+			);
+		}
+		if (plan.reps !== null && (!Number.isInteger(plan.reps) || plan.reps < 1 || plan.reps > MAX_TARGET_REPS)) {
+			throw new Error(
+				'Target reps ' + plan.reps + ' is outside the allowed range 1-' + MAX_TARGET_REPS + '. Fix this exercise before starting.'
+			);
+		}
+		if (plan.durationSec !== null && (!Number.isInteger(plan.durationSec) || plan.durationSec < 1 || plan.durationSec > MAX_TARGET_DURATION_SEC)) {
+			throw new Error(
+				'Target duration ' + plan.durationSec + 's is outside the allowed range 1-' + MAX_TARGET_DURATION_SEC + 's. Fix this exercise before starting.'
+			);
+		}
+		totalPlanned += plan.sets;
+		if (totalPlanned > MAX_PLANNED_SETS) {
+			throw new Error(
+				'This day plans more than ' + MAX_PLANNED_SETS + ' sets, over the allowed maximum. Remove exercises before starting.'
+			);
+		}
+	}
 	const planned: WorkoutSet[] = [];
 	let order = 0;
 	for (const exercise of input.exercises) {
@@ -444,7 +507,8 @@ export function parseRoutineProvenance(notes: string): RoutineProvenance {
 /**
  * The most recently started day name for one routine, from its workouts
  * (newest workout date, then newest creation). Null when none started yet
- * or provenance was not recorded.
+ * or provenance was not recorded. Legacy notes read-back only: rotation
+ * uses mostRecentRoutineDayId, which prefers the persisted day id.
  */
 export function mostRecentRoutineDayName(
 	workoutsForRoutine: readonly Workout[]
@@ -457,6 +521,36 @@ export function mostRecentRoutineDayName(
 	for (const workout of sorted) {
 		const dayName = parseRoutineProvenance(workout.notes).dayName;
 		if (dayName !== null) return dayName;
+	}
+	return null;
+}
+
+/**
+ * The most recently started day id for one routine (newest workout date,
+ * then newest creation), for rotation. The persisted Workout.routineDayId
+ * always wins, so renaming a day or using duplicate day names cannot
+ * mis-target rotation. The notes day name is consulted only for legacy
+ * workouts whose routineDayId is null, and only against the days the
+ * caller supplies: an unresolvable legacy name stops the search (the
+ * newest started day is unknown, so rotation starts at the first day)
+ * rather than silently falling back to an older session. Null when no
+ * routine session has started yet.
+ */
+export function mostRecentRoutineDayId(
+	workoutsForRoutine: readonly Workout[],
+	orderedDays: readonly Pick<RoutineDay, 'id' | 'name'>[] = []
+): string | null {
+	const sorted = [...workoutsForRoutine].sort((a, b) => {
+		if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+		if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? 1 : -1;
+		return 0;
+	});
+	for (const workout of sorted) {
+		if (workout.routineDayId !== null) return workout.routineDayId;
+		const dayName = parseRoutineProvenance(workout.notes).dayName;
+		if (dayName !== null) {
+			return orderedDays.find((day) => day.name === dayName)?.id ?? null;
+		}
 	}
 	return null;
 }

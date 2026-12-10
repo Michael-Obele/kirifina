@@ -14,7 +14,7 @@
 	import {
 		anchorDateOf,
 		isDeloadWeek,
-		mostRecentRoutineDayName,
+		mostRecentRoutineDayId,
 		nextRotationDayId,
 		nextDeloadWeekIndex,
 		orderedRoutineDays,
@@ -77,11 +77,10 @@
 					});
 				let nextDayName: string | null = null;
 				if (routine.isRotation && templates.length > 0) {
-					const lastName = mostRecentRoutineDayName(routineWorkouts);
-					const lastDay = templates.find((day) => day.name === lastName);
+					const lastDayId = mostRecentRoutineDayId(routineWorkouts, templates);
 					const nextId = nextRotationDayId(
 						templates.map((day) => day.id),
-						lastDay?.id ?? null
+						lastDayId
 					);
 					nextDayName = templates.find((day) => day.id === nextId)?.name ?? null;
 				}

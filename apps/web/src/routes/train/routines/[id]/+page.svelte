@@ -56,11 +56,14 @@
 	import { formatLoadKg } from '$lib/body/units';
 	import {
 		DELOAD_RULE_TEXT,
+		MAX_TARGET_DURATION_SEC,
+		MAX_TARGET_REPS,
+		MAX_TARGET_SETS,
 		anchorDateOf,
 		buildPlannedSets,
 		exercisesForDay,
 		isDeloadWeek,
-		mostRecentRoutineDayName,
+		mostRecentRoutineDayId,
 		nextDeloadWeekIndex,
 		nextRotationDayId,
 		orderedRoutineDays,
@@ -92,12 +95,15 @@
 		dayName: string;
 		deload: boolean;
 		weekIndex: number;
+		today: string;
 		exercises: RoutineExercise[];
 		lines: PreviewLine[];
 	}
 
 	const routineId = $derived(page.params.id ?? '');
-	const todayIso = todayIsoDate();
+	// Refreshed at load and again at preview/start time, so an app left open
+	// across midnight cannot backdate a session or misstate the week.
+	let todayIso = $state(todayIsoDate());
 
 	let status = $state<BuilderStatus>('loading');
 	let unitsPreference = $state<UnitsPreference>('metric');
@@ -111,7 +117,7 @@
 	let saveError = $state<string | null>(null);
 	let fieldErrors = $state<Record<string, string>>({});
 	let corruptCount = $state(0);
-	let lastDayName = $state<string | null>(null);
+	let lastStartedDayId = $state<string | null>(null);
 	let performanceHistory = $state<PerformanceSet[]>([]);
 	let announcement = $state('');
 	let reloadCount = $state(0);
@@ -142,10 +148,9 @@
 	const anchorDate = $derived(routine === null ? '' : anchorDateOf(routine));
 	const nextUpDayId = $derived.by(() => {
 		if (routine === null || !routine.isRotation || days.length === 0) return null;
-		const lastDay = days.find((day) => day.name === lastDayName);
 		return nextRotationDayId(
 			days.map((day) => day.id),
-			lastDay?.id ?? null
+			lastStartedDayId
 		);
 	});
 	const nextUpDayName = $derived(
@@ -199,16 +204,18 @@
 		return fieldErrors[key];
 	}
 
-	function parsePositiveInt(raw: string, label: string): number | null {
+	function parsePositiveInt(raw: string, label: string, max?: number): number | null {
 		const text = raw.trim();
-		if (!/^d+$/.test(text)) return null;
+		if (!/^\d+$/.test(text)) return null;
 		const value = Number(text);
-		if (value < 1) return null;
+		if (!Number.isSafeInteger(value) || value < 1) return null;
+		if (max !== undefined && value > max) return null;
 		void label;
 		return value;
 	}
 
 	async function loadBuilder(id: string): Promise<void> {
+		todayIso = todayIsoDate();
 		const generation = ++loadGeneration;
 		const isCurrent = () => generation === loadGeneration;
 		status = 'loading';
@@ -263,7 +270,7 @@
 			const ownWorkouts = workoutResult.records.filter(
 				(workout) => workout.routineId === id
 			);
-			lastDayName = mostRecentRoutineDayName(ownWorkouts);
+			lastStartedDayId = mostRecentRoutineDayId(ownWorkouts, ordered);
 			performanceHistory = performanceSetsFrom(workoutResult.records, setResult.records);
 			status = 'ready';
 		} catch (cause) {
@@ -411,9 +418,9 @@
 
 	async function onDeloadWeeksChange(event: Event): Promise<void> {
 		const input = currentInputValue(event);
-		const value = parsePositiveInt(input.value, 'Deload cadence');
+		const value = parsePositiveInt(input.value, 'Deload cadence', 52);
 		if (value === null) {
-			setFieldError('deload-weeks', 'Deload cadence must be a whole number of weeks, at least 1.');
+			setFieldError('deload-weeks', 'Deload cadence must be a whole number of weeks, between 1 and 52.');
 			input.value = routine?.deloadEveryWeeks === null || routine === null ? '' : String(routine.deloadEveryWeeks);
 			return;
 		}
@@ -462,9 +469,9 @@
 	async function onTargetSetsChange(event: Event, exercise: RoutineExercise): Promise<void> {
 		const input = currentInputValue(event);
 		const key = 'ex-sets-' + exercise.id;
-		const value = parsePositiveInt(input.value, 'Target sets');
+		const value = parsePositiveInt(input.value, 'Target sets', MAX_TARGET_SETS);
 		if (value === null) {
-			setFieldError(key, 'Target sets must be a whole number, at least 1.');
+			setFieldError(key, 'Target sets must be a whole number between 1 and ' + MAX_TARGET_SETS + '.');
 			input.value = String(exercise.targetSets);
 			return;
 		}
@@ -479,9 +486,10 @@
 		const key = 'ex-target-' + exercise.id;
 		const mode = exerciseMode(exercise);
 		const current = mode === 'reps' ? exercise.targetReps : exercise.targetDurationSec;
-		const value = parsePositiveInt(input.value, mode === 'reps' ? 'Target reps' : 'Target duration');
+		const maxValue = mode === 'reps' ? MAX_TARGET_REPS : MAX_TARGET_DURATION_SEC;
+		const value = parsePositiveInt(input.value, mode === 'reps' ? 'Target reps' : 'Target duration', maxValue);
 		if (value === null) {
-			setFieldError(key, mode === 'reps' ? 'Target reps must be a whole number, at least 1.' : 'Target duration must be whole seconds, at least 1.');
+			setFieldError(key, mode === 'reps' ? 'Target reps must be a whole number between 1 and ' + MAX_TARGET_REPS + '.' : 'Target duration must be whole seconds between 1 and ' + MAX_TARGET_DURATION_SEC + '.');
 			input.value = current === null ? '' : String(current);
 			return;
 		}
@@ -544,10 +552,37 @@
 			...exercises.filter((entry) => entry.routineDayId !== day.id),
 			...renumbered
 		];
+		const changed = renumbered.filter(
+			(entry) => entry.order !== list.find((original) => original.id === entry.id)?.order
+		);
+		const savedOriginals: RoutineExercise[] = [];
 		try {
-			for (const entry of renumbered) {
-				if (entry.order !== list.find((original) => original.id === entry.id)?.order) {
-					await saveExercise(entry);
+			for (const entry of changed) {
+				const saved = await saveExercise(entry);
+				if (!saved) {
+					const failureMessage =
+						catalogueName(exercise.exerciseId) +
+						' could not be moved in ' +
+						day.name +
+						'. ' +
+						(saveError ?? 'That reorder could not be saved on this device.');
+					// Roll back rows already saved with their new order, then
+					// restore the on-screen order and announce the failure
+					// instead of claiming the exercise moved.
+					for (const original of savedOriginals) {
+						await saveExercise(original);
+					}
+					exercises = previousExercises;
+					saveError = failureMessage;
+					announcement = failureMessage;
+					return;
+				}
+				const original = list.find((candidate) => candidate.id === entry.id);
+				if (original !== undefined) {
+					const savedNow = exercises.find((candidate) => candidate.id === entry.id);
+					savedOriginals.push(
+						savedNow !== undefined ? { ...original, version: savedNow.version } : original
+					);
 				}
 			}
 			announcement =
@@ -558,8 +593,18 @@
 				day.name +
 				'.';
 		} catch (cause) {
+			const failureMessage =
+				catalogueName(exercise.exerciseId) +
+				' could not be moved in ' +
+				day.name +
+				'. That reorder could not be saved on this device. ' +
+				describeCause(cause);
+			for (const original of savedOriginals) {
+				await saveExercise(original);
+			}
 			exercises = previousExercises;
-			saveError = 'That reorder could not be saved on this device. ' + describeCause(cause);
+			saveError = failureMessage;
+			announcement = failureMessage;
 		}
 	}
 
@@ -722,23 +767,102 @@
 		const dayExercises = exercisesForDay(day.id, exercises);
 		days = days.filter((entry) => entry.id !== day.id);
 		exercises = exercises.filter((entry) => entry.routineDayId !== day.id);
+		// The stores have no cross-store transaction, so a mid-delete failure
+		// is compensated: every row tombstoned so far (and the routine day
+		// list, if it was saved) is written back non-deleted in reverse order
+		// before state is restored, instead of reloading into a half-deleted
+		// routine whose day list still points at tombstoned rows.
+		const tombstonedExercises: RoutineExercise[] = [];
+		let tombstonedDay: RoutineDay | null = null;
+		let routineSavedVersion: number | null = null;
 		try {
 			for (const exercise of dayExercises) {
-				await routineExercisesRepo.delete(exercise.id);
+				const tombstoned = await routineExercisesRepo.delete(exercise.id);
+				if (tombstoned === null) throw new Error('an exercise row could not be found to delete');
+				tombstonedExercises.push(tombstoned);
 			}
-			await routineDaysRepo.delete(day.id);
+			tombstonedDay = await routineDaysRepo.delete(day.id);
+			if (tombstonedDay === null) throw new Error('the day row could not be found to delete');
 			const savedRoutine = await saveRoutine({ days: days.map((entry) => entry.id) });
 			if (!savedRoutine) throw new Error('the routine day list could not be saved');
+			routineSavedVersion = routine?.version ?? null;
 			saveError = null;
 			announcement = 'Day ' + day.name + ' deleted, with its exercises.';
 			await tick();
 			document.getElementById('routines-builder-heading')?.focus();
 		} catch (cause) {
-			days = previousDays;
-			exercises = previousExercises;
-			routine = previousRoutine;
-			saveError = 'That day could not be deleted on this device. ' + describeCause(cause);
-			await loadBuilder(routineId);
+			const restoredAt = nowIso();
+			const restoreFailures: string[] = [];
+			let restoredRoutine: Routine | null = null;
+			let restoredDay: RoutineDay | null = null;
+			const restoredExercises: RoutineExercise[] = [];
+			if (routineSavedVersion !== null) {
+				try {
+					const candidate = {
+						...previousRoutine,
+						version: routineSavedVersion + 1,
+						updatedAt: restoredAt
+					};
+					await routinesRepo.put(candidate);
+					restoredRoutine = candidate;
+				} catch (restoreCause) {
+					restoreFailures.push(describeCause(restoreCause));
+				}
+			}
+			if (tombstonedDay !== null) {
+				try {
+					const candidate: RoutineDay = {
+						...day,
+						version: tombstonedDay.version + 1,
+						deletedAt: null,
+						updatedAt: restoredAt
+					};
+					await routineDaysRepo.put(candidate);
+					restoredDay = candidate;
+				} catch (restoreCause) {
+					restoreFailures.push(describeCause(restoreCause));
+				}
+			}
+			for (const tombstoned of tombstonedExercises) {
+				const original = dayExercises.find((entry) => entry.id === tombstoned.id);
+				if (original === undefined) continue;
+				try {
+					const candidate: RoutineExercise = {
+						...original,
+						version: tombstoned.version + 1,
+						deletedAt: null,
+						updatedAt: restoredAt
+					};
+					await routineExercisesRepo.put(candidate);
+					restoredExercises.push(candidate);
+				} catch (restoreCause) {
+					restoreFailures.push(describeCause(restoreCause));
+				}
+			}
+			// Local state matches what compensation wrote (versions included);
+			// rows that were never tombstoned keep their previous records.
+			const restoredDayRecord = restoredDay;
+			days =
+				restoredDayRecord === null
+					? previousDays
+					: previousDays.map((entry) => (entry.id === restoredDayRecord.id ? restoredDayRecord : entry));
+			exercises = previousExercises.map(
+				(entry) => restoredExercises.find((candidate) => candidate.id === entry.id) ?? entry
+			);
+			routine = restoredRoutine ?? previousRoutine;
+			const failureMessage =
+				'That day could not be deleted on this device. ' +
+				describeCause(cause) +
+				(restoreFailures.length > 0
+					? ' Some rows could not be restored (' + restoreFailures.join('; ') + '). Reloading to show what is actually saved on this device.'
+					: ' The day and its exercises were restored, nothing was deleted.');
+			saveError = failureMessage;
+			announcement = failureMessage;
+			if (restoreFailures.length > 0) {
+				await loadBuilder(routineId);
+				// loadBuilder clears saveError; the failure must stay visible.
+				saveError = failureMessage;
+			}
 		}
 	}
 
@@ -758,8 +882,9 @@
 				setsRepo.list()
 			]);
 			performanceHistory = performanceSetsFrom(workoutResult.records, setResult.records);
-			lastDayName = mostRecentRoutineDayName(
-				workoutResult.records.filter((workout) => workout.routineId === routine?.id)
+			lastStartedDayId = mostRecentRoutineDayId(
+				workoutResult.records.filter((workout) => workout.routineId === routine?.id),
+				days
 			);
 		} catch (cause) {
 			saveError =
@@ -767,16 +892,23 @@
 				describeCause(cause);
 			return;
 		}
+		const previewToday = todayIsoDate();
+		todayIso = previewToday;
+		const previewWeekIndex =
+			routine === null ? 1 : weekIndexFromAnchor(anchorDateOf(routine), previewToday);
+		const previewDeload =
+			routine === null ? false : isDeloadWeek(previewWeekIndex, routine.deloadEveryWeeks);
 		preview = {
 			dayId: day.id,
 			dayName: day.name,
-			deload: deloadNow,
-			weekIndex,
+			deload: previewDeload,
+			weekIndex: previewWeekIndex,
+			today: previewToday,
 			exercises: dayExercises,
 			lines: dayExercises.map((exercise) => ({
 				exerciseId: exercise.exerciseId,
 				name: catalogueName(exercise.exerciseId),
-				plan: planExercise(exercise, performanceHistory, deloadNow, unitsPreference)
+				plan: planExercise(exercise, performanceHistory, previewDeload, unitsPreference)
 			}))
 		};
 		await tick();
@@ -790,11 +922,20 @@
 
 	async function confirmStart(): Promise<void> {
 		if (preview === null || routine === null || starting) return;
+		const freshToday = todayIsoDate();
+		todayIso = freshToday;
+		if (freshToday !== preview.today) {
+			startError =
+				'The date has changed since this preview was opened, so the week and deload plan may be stale. Close this preview and open it again to start with today\'s date.';
+			return;
+		}
 		starting = true;
 		startError = null;
 		const currentPreview = preview;
 		const signature =
 			currentPreview.dayId +
+			'|' +
+			currentPreview.today +
 			'|' +
 			currentPreview.weekIndex +
 			'|' +
@@ -828,9 +969,10 @@
 				createdAt: now,
 				updatedAt: now,
 				deletedAt: null,
-				date: todayIso,
+				date: currentPreview.today,
 				title: routine.name + ' — ' + currentPreview.dayName,
 				routineId: routine.id,
+				routineDayId: currentPreview.dayId,
 				placeId: null,
 				notes: routineProvenanceNotes(
 					currentPreview.dayName,
@@ -1390,6 +1532,7 @@
 																type="number"
 																inputmode="numeric"
 																min="1"
+																max={MAX_TARGET_SETS}
 																value={String(exercise.targetSets)}
 																aria-invalid={fieldError('ex-sets-' + exercise.id) !== undefined}
 																aria-describedby={fieldError('ex-sets-' + exercise.id)
@@ -1447,6 +1590,7 @@
 																type="number"
 																inputmode="numeric"
                                                                 min="1"
+																max={mode === 'reps' ? MAX_TARGET_REPS : MAX_TARGET_DURATION_SEC}
 																value={String(
 																	mode === 'reps'
 																		? (exercise.targetReps ?? '')

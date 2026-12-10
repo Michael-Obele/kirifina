@@ -1,16 +1,23 @@
 import { describe, expect, test } from 'bun:test';
-import type { RoutineExercise, Workout } from '@kirifina/shared';
+import type { RoutineExercise, Workout, WorkoutSet } from '@kirifina/shared';
 import {
+	MAX_TARGET_DURATION_SEC,
+	MAX_TARGET_REPS,
+	MAX_TARGET_SETS,
+	anchorDateOf,
 	assessTarget,
 	buildPlannedSets,
 	exercisesForDay,
 	isDeloadWeek,
+	localDatePartOfInstant,
 	mostRecentPerformance,
+	mostRecentRoutineDayId,
 	mostRecentRoutineDayName,
 	nextDeloadWeekIndex,
 	nextRotationDayId,
 	orderedRoutineDays,
 	parseRoutineProvenance,
+	performanceSetsFrom,
 	planExercise,
 	routineProvenanceNotes,
 	weekIndexFromAnchor,
@@ -66,12 +73,53 @@ function workout(overrides: Partial<Workout> = {}): Workout {
 		date: '2026-01-05',
 		title: 'Push',
 		routineId: '44444444-4444-4444-8444-444444444444',
+		routineDayId: null,
 		placeId: null,
 		notes: '',
 		finishedAt: null,
 		...overrides
 	};
 }
+
+function workoutSet(workoutId: string, overrides: Partial<WorkoutSet> = {}): WorkoutSet {
+	counter += 1;
+	return {
+		id: '12121212-1212-4121-8121-' + String(counter).padStart(12, '0'),
+		version: 1,
+		createdAt: '2026-01-12T18:00:00.000Z',
+		updatedAt: '2026-01-12T18:00:00.000Z',
+		deletedAt: null,
+		workoutId,
+		exerciseId: 'exercise-bench-press',
+		order: 0,
+		setType: 'working',
+		reps: 8,
+		loadKg: 60,
+		durationSec: null,
+		rpe: null,
+		rir: null,
+		restSec: null,
+		completed: true,
+		...overrides
+	};
+}
+
+describe('anchorDateOf', () => {
+	test('derives the local calendar date of the creation instant, not the UTC slice', () => {
+		const instant = '2026-01-05T00:30:00.000Z';
+		const parsed = new Date(instant);
+		const month = String(parsed.getMonth() + 1).padStart(2, '0');
+		const day = String(parsed.getDate()).padStart(2, '0');
+		const expectedLocal = parsed.getFullYear() + '-' + month + '-' + day;
+		expect(anchorDateOf({ createdAt: instant })).toBe(expectedLocal);
+		expect(localDatePartOfInstant(instant)).toBe(expectedLocal);
+	});
+
+	test('keeps date-only values and falls back to the literal date when unreadable', () => {
+		expect(anchorDateOf({ createdAt: '2026-01-05' })).toBe('2026-01-05');
+		expect(anchorDateOf({ createdAt: 'garbage' })).toBe('');
+	});
+});
 
 describe('weekIndexFromAnchor', () => {
 	test('anchor day and the rest of its 7-day block are week 1', () => {
@@ -170,6 +218,34 @@ describe('orderedRoutineDays and exercisesForDay', () => {
 	});
 });
 
+describe('performanceSetsFrom', () => {
+	test('includes only finished, non-deleted workouts (unfinished history excluded)', () => {
+		const finished = workout({ finishedAt: '2026-01-12T19:00:00.000Z' });
+		const unfinished = workout({
+			id: '99999999-9999-4999-8999-999999999999',
+			date: '2026-01-19',
+			finishedAt: null
+		});
+		const deleted = workout({
+			id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+			date: '2026-01-26',
+			finishedAt: '2026-01-26T19:00:00.000Z',
+			deletedAt: '2026-01-27T09:00:00.000Z'
+		});
+		const sets = [
+			workoutSet(finished.id, { reps: 8 }),
+			workoutSet(unfinished.id, { reps: 12, loadKg: 100 }),
+			workoutSet(deleted.id, { reps: 12, loadKg: 100 })
+		];
+		const performance = performanceSetsFrom([finished, unfinished, deleted], sets);
+		expect(performance).toHaveLength(1);
+		expect(performance[0].workoutDate).toBe('2026-01-05');
+		expect(performance[0].reps).toBe(8);
+		// And the abandoned session cannot shadow the finished performance.
+		expect(mostRecentPerformance(performance, 'exercise-bench-press')).toHaveLength(1);
+	});
+});
+
 describe('mostRecentPerformance', () => {
 	test('returns only the latest completed workout date for the exercise', () => {
 		const history = [
@@ -182,6 +258,22 @@ describe('mostRecentPerformance', () => {
 		expect(latest).toHaveLength(2);
 		expect(latest.every((set) => set.workoutDate === '2026-01-12')).toBe(true);
 		expect(mostRecentPerformance(history, 'exercise-squat')).toEqual([]);
+	});
+
+	test('a warmup-only latest session does not shadow earlier working performance', () => {
+		const history = [
+			perfSet({ workoutDate: '2026-01-12', order: 0, reps: 8 }),
+			perfSet({ workoutDate: '2026-01-19', order: 0, setType: 'warmup', reps: 5, loadKg: 20 }),
+			perfSet({ workoutDate: '2026-01-19', order: 1, setType: 'warmup', reps: 5, loadKg: 30 })
+		];
+		const latest = mostRecentPerformance(history, 'exercise-bench-press');
+		expect(latest).toHaveLength(1);
+		expect(latest[0].workoutDate).toBe('2026-01-12');
+	});
+
+	test('warmup-only history everywhere returns empty', () => {
+		const history = [perfSet({ setType: 'warmup' })];
+		expect(mostRecentPerformance(history, 'exercise-bench-press')).toEqual([]);
 	});
 });
 
@@ -303,6 +395,36 @@ describe('buildPlannedSets', () => {
 		expect(sets.map((set) => set.order)).toEqual([0, 1, 2, 3, 4]);
 		expect(sets[0].loadKg).toBe(62.5); // beaten at target reps, so load goes up 2.5 kg
 	});
+
+	test('rejects oversized targets before generating planned sets', () => {
+		const base = {
+			workoutId: '55555555-5555-4555-8555-555555555555',
+			history: [] as PerformanceSet[],
+			deload: false,
+			nowIso: '2026-01-19T09:00:00.000Z',
+			makeId: () => '66666666-6666-4666-8666-666666666666'
+		};
+		expect(() => buildPlannedSets({ ...base, exercises: [routineExercise({ targetSets: MAX_TARGET_SETS + 1 })] })).toThrow('Target sets');
+		expect(() => buildPlannedSets({ ...base, exercises: [routineExercise({ targetReps: MAX_TARGET_REPS + 1 })] })).toThrow('Target reps');
+		expect(() => buildPlannedSets({ ...base, exercises: [routineExercise({ targetReps: null, targetDurationSec: MAX_TARGET_DURATION_SEC + 1 })] })).toThrow('Target duration');
+	});
+
+	test('rejects a day whose total planned sets exceed the cap', () => {
+		let idCounter = 0;
+		const exercises = Array.from({ length: 11 }, (_, index) =>
+			routineExercise({ order: index, targetSets: MAX_TARGET_SETS })
+		);
+		expect(() =>
+			buildPlannedSets({
+				workoutId: '55555555-5555-4555-8555-555555555555',
+				exercises,
+				history: [],
+				deload: false,
+				nowIso: '2026-01-19T09:00:00.000Z',
+				makeId: () => '66666666-6666-4666-8666-' + String(++idCounter).padStart(12, '0')
+			})
+		).toThrow('more than');
+	});
 });
 
 describe('provenance', () => {
@@ -333,5 +455,61 @@ describe('provenance', () => {
 		});
 		expect(mostRecentRoutineDayName([older, newer])).toBe('Pull');
 		expect(mostRecentRoutineDayName([])).toBeNull();
+	});
+
+	test('mostRecentRoutineDayId prefers the persisted day id over the notes name', () => {
+		const pushId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+		const pullId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+		const days = [
+			{ id: pushId, name: 'Push' },
+			{ id: pullId, name: 'Pull' }
+		];
+		// Day was renamed after the session started: notes say the old name,
+		// but the persisted id still targets the same day.
+		const renamed = workout({
+			id: '77777777-7777-4777-8777-777777777777',
+			date: '2026-01-12',
+			routineDayId: pullId,
+			notes: routineProvenanceNotes('Old pull name', false, 2)
+		});
+		expect(mostRecentRoutineDayId([renamed], days)).toBe(pullId);
+		// Duplicate day names: the id disambiguates where the name cannot.
+		const duplicateDays = [
+			{ id: pushId, name: 'Day A' },
+			{ id: pullId, name: 'Day A' }
+		];
+		const second = workout({
+			id: '88888888-8888-4888-8888-888888888888',
+			date: '2026-01-19',
+			routineDayId: pullId,
+			notes: routineProvenanceNotes('Day A', false, 3)
+		});
+		expect(mostRecentRoutineDayId([second], duplicateDays)).toBe(pullId);
+	});
+
+	test('mostRecentRoutineDayId falls back to the notes name only for legacy rows', () => {
+		const pushId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+		const days = [{ id: pushId, name: 'Push' }];
+		const legacy = workout({
+			date: '2026-01-12',
+			routineDayId: null,
+			notes: routineProvenanceNotes('Push', false, 2)
+		});
+		expect(mostRecentRoutineDayId([legacy], days)).toBe(pushId);
+		// Legacy name no longer matches any day (renamed): unknown, not an
+		// older session quietly taking its place.
+		const legacyRenamed = workout({
+			date: '2026-01-12',
+			routineDayId: null,
+			notes: routineProvenanceNotes('Renamed away', false, 2)
+		});
+		const olderWithId = workout({
+			id: '88888888-8888-4888-8888-888888888888',
+			date: '2026-01-05',
+			routineDayId: pushId,
+			notes: ''
+		});
+		expect(mostRecentRoutineDayId([legacyRenamed, olderWithId], days)).toBeNull();
+		expect(mostRecentRoutineDayId([], days)).toBeNull();
 	});
 });

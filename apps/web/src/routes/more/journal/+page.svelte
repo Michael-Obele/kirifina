@@ -19,7 +19,17 @@
 		type JournalFieldErrors
 	} from '$lib/body/body';
 	import { localMedia, type MediaBlobRecord } from '$lib/body/media-store';
-	import { makeMediaRecord, processProgressPhoto } from '$lib/body/media';
+	import {
+		MAX_JOURNAL_VIDEO_BYTES,
+		MAX_JOURNAL_VIDEO_DURATION_SEC,
+		journalVideoDurationError,
+		journalVideoFileError,
+		makeMediaRecord,
+		photoFileError,
+		probeVideoFile,
+		processProgressPhoto,
+		type VideoMetadata
+	} from '$lib/body/media';
 
 	type JournalStatus = 'loading' | 'ready' | 'error';
 
@@ -36,6 +46,7 @@
 	let formText = $state('');
 	let newPhotoFile = $state<File | null>(null);
 	let newVideoFile = $state<File | null>(null);
+	let newVideoMeta = $state<VideoMetadata | null>(null);
 	let removePhoto = $state(false);
 	let removeVideo = $state(false);
 	let fieldErrors = $state<JournalFieldErrors>({});
@@ -123,6 +134,7 @@
 		formText = '';
 		newPhotoFile = null;
 		newVideoFile = null;
+		newVideoMeta = null;
 		removePhoto = false;
 		removeVideo = false;
 		fieldErrors = {};
@@ -136,6 +148,7 @@
 		formText = entry.text;
 		newPhotoFile = null;
 		newVideoFile = null;
+		newVideoMeta = null;
 		removePhoto = false;
 		removeVideo = false;
 		fieldErrors = {};
@@ -146,27 +159,80 @@
 
 	function onPhotoFile(event: Event): void {
 		const input = event.currentTarget as HTMLInputElement;
-		newPhotoFile = input.files?.[0] ?? null;
+		const file = input.files?.[0] ?? null;
+		const fileError = file === null ? null : photoFileError(file);
+		if (fileError !== null) {
+			newPhotoFile = null;
+			input.value = '';
+			fieldErrors = { ...fieldErrors, photo: fileError };
+			return;
+		}
+		newPhotoFile = file;
 		fieldErrors = { ...fieldErrors, photo: undefined };
 	}
 
-	function onVideoFile(event: Event): void {
+	async function onVideoFile(event: Event): Promise<void> {
 		const input = event.currentTarget as HTMLInputElement;
 		const file = input.files?.[0] ?? null;
-		newVideoFile = file;
-		if (file !== null && !file.type.startsWith('video/')) {
-			fieldErrors = { ...fieldErrors, video: 'Choose a video file, or leave this empty.' };
-		} else {
+		newVideoMeta = null;
+		if (file === null) {
+			newVideoFile = null;
 			fieldErrors = { ...fieldErrors, video: undefined };
+			return;
+		}
+		const fileError = journalVideoFileError(file);
+		if (fileError !== null) {
+			newVideoFile = null;
+			input.value = '';
+			fieldErrors = { ...fieldErrors, video: fileError };
+			return;
+		}
+		try {
+			const meta = await probeVideoFile(file);
+			const durationError = journalVideoDurationError(meta.durationSec);
+			if (durationError !== null) {
+				newVideoFile = null;
+				input.value = '';
+				fieldErrors = { ...fieldErrors, video: durationError };
+				return;
+			}
+			newVideoFile = file;
+			newVideoMeta = meta;
+			fieldErrors = { ...fieldErrors, video: undefined };
+		} catch (cause) {
+			newVideoFile = null;
+			input.value = '';
+			fieldErrors = {
+				...fieldErrors,
+				video: 'That video could not be read. ' + (cause instanceof Error ? cause.message : String(cause))
+			};
 		}
 	}
 
 	async function onSubmit(event: Event): Promise<void> {
 		event.preventDefault();
 		if (saving) return;
-		if (newVideoFile !== null && !newVideoFile.type.startsWith('video/')) {
-			fieldErrors = { ...fieldErrors, video: 'Choose a video file, or leave this empty.' };
-			return;
+		let probedVideoMeta: VideoMetadata | null = newVideoMeta;
+		if (newVideoFile !== null) {
+			const fileError = journalVideoFileError(newVideoFile);
+			if (fileError !== null) {
+				fieldErrors = { ...fieldErrors, video: fileError };
+				return;
+			}
+			try {
+				probedVideoMeta = await probeVideoFile(newVideoFile);
+			} catch (cause) {
+				fieldErrors = {
+					...fieldErrors,
+					video: 'That video could not be read. ' + (cause instanceof Error ? cause.message : String(cause))
+				};
+				return;
+			}
+			const durationError = journalVideoDurationError(probedVideoMeta.durationSec);
+			if (durationError !== null) {
+				fieldErrors = { ...fieldErrors, video: durationError };
+				return;
+			}
 		}
 		// Photo and video refs are local media ids until new files are stored.
 		const keptPhotoId =
@@ -202,10 +268,13 @@
 			let videoRef = checked.data.videoRef;
 			if (newVideoFile !== null) {
 				videoRef = crypto.randomUUID();
+				// Stored as the original file: browsers cannot strip embedded
+				// video metadata without re-encoding, so the form warns that
+				// camera metadata (location, recording date) is retained.
 				await localMedia.put(
 					makeMediaRecord(videoRef, 'journal-video', newVideoFile, nowIso, {
-						width: null,
-						height: null
+						width: probedVideoMeta?.width ?? null,
+						height: probedVideoMeta?.height ?? null
 					})
 				);
 				createdMediaIds.push(videoRef);
@@ -499,7 +568,7 @@
 								type="file"
 								accept="video/*"
 								disabled={saving}
-								onchange={onVideoFile}
+								onchange={(event: Event) => void onVideoFile(event)}
 								aria-invalid={fieldErrors.video !== undefined}
 								aria-describedby={fieldErrors.video ? 'journal-video-error' : 'journal-video-hint'}
 								class="mt-2 min-h-11 text-base md:text-base"
@@ -509,9 +578,9 @@
 							{:else}
 								<p id="journal-video-hint" class="mt-2 text-sm leading-snug text-muted-foreground">
 									{#if newVideoFile !== null}
-										Chosen: {newVideoFile.name}. Kept on this device only.
+										Chosen: {newVideoFile.name}. Kept as the original file on this device only — any metadata embedded by the camera (such as location or recording date) is retained in the file. Max {Math.round(MAX_JOURNAL_VIDEO_BYTES / (1024 * 1024))} MB and {MAX_JOURNAL_VIDEO_DURATION_SEC} seconds. Never uploaded.
 									{:else}
-										Stored on this device only when you save. Never uploaded.
+										Stored as the original file on this device only when you save, with any embedded camera metadata retained. Max {Math.round(MAX_JOURNAL_VIDEO_BYTES / (1024 * 1024))} MB and {MAX_JOURNAL_VIDEO_DURATION_SEC} seconds. Never uploaded.
 									{/if}
 								</p>
 							{/if}

@@ -179,6 +179,7 @@
 				date: todayIsoDate(),
 				title: workoutTitle(),
 				routineId: null,
+				routineDayId: null,
 				placeId: null,
 				notes:
 					'Started from the body map. Muscles: ' +

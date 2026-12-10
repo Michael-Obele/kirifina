@@ -45,6 +45,7 @@ function workoutRecord(overrides: Partial<Workout> = {}): Workout {
 		date: TODAY,
 		title: 'Workout',
 		routineId: null,
+		routineDayId: null,
 		placeId: null,
 		notes: '',
 		finishedAt: NOW,

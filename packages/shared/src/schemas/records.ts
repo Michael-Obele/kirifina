@@ -35,6 +35,11 @@ export const WorkoutSchema = v.strictObject({
   date: IsoDateSchema,
   title: v.string(),
   routineId: v.nullable(UuidSchema),
+  // Day provenance for routine-started sessions. Optional on input (with a
+  // null fallback) so rows stored before this field existed still parse;
+  // new writes always set it explicitly (a day uuid, or null when the
+  // workout did not start from a routine day).
+  routineDayId: v.optional(v.nullable(UuidSchema), null),
   placeId: v.nullable(UuidSchema),
   notes: v.string(),
   finishedAt: v.nullable(IsoDateTimeSchema),

@@ -78,7 +78,9 @@ function rawKey(raw: unknown): unknown {
  * bad write throws: that is a caller bug, unlike a corrupt stored row. */
 export function createRepository<T>(
 	storeName: StoreName,
-	schema: v.GenericSchema<T>,
+	// Schemas may widen input for legacy rows (e.g. Workout.routineDayId is
+	// optional on input, null-filled on output); the output type is T.
+	schema: v.GenericSchema<any, T>,
 	options: RepositoryOptions = {},
 	isActive: (record: T) => boolean = () => true
 ): Repository<T> {
@@ -143,7 +145,7 @@ export function createRepository<T>(
 
 export function createSyncRepository<T extends RecordMeta>(
 	storeName: StoreName,
-	schema: v.GenericSchema<T>,
+	schema: v.GenericSchema<any, T>,
 	options: RepositoryOptions = {}
 ): SyncRepository<T> {
 	const base = createRepository<T>(storeName, schema, options, (record) => record.deletedAt === null);
