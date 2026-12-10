@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { ArrowRight, CalendarDays, Plus, RotateCcw, Sparkles } from '@lucide/svelte';
+	import { ArrowRight, CalendarDays, Plus, RotateCcw } from '@lucide/svelte';
 	import type { Routine, RoutineDay, Workout } from '@kirifina/shared';
 	import { Badge } from '$lib/components/ui/badge/index.js';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import * as Card from '$lib/components/ui/card/index.js';
+	import AiDraftPanel from '$lib/ai/ai-draft-panel.svelte';
 	import {
 		routineDays as routineDaysRepo,
 		routines as routinesRepo,
@@ -348,29 +349,5 @@
 		</ul>
 	{/if}
 
-	<Card.Root class="mt-8 w-full">
-		<Card.Header>
-			<Card.Title class="flex items-center gap-2 font-heading text-2xl uppercase tracking-wide">
-				<Sparkles aria-hidden="true" class="size-6 shrink-0" /> Draft with AI
-			</Card.Title>
-			<Card.Description class="text-base">
-				Describe your week and get an editable draft built from the exercise catalogue.
-			</Card.Description>
-		</Card.Header>
-		<Card.Content>
-			<Button
-				type="button"
-				disabled
-				aria-describedby="ai-draft-reason"
-				class="min-h-11 w-full px-4 text-base sm:w-auto"
-			>
-				<Sparkles aria-hidden="true" /> Draft routine with AI
-			</Button>
-			<p id="ai-draft-reason" class="mt-3 max-w-prose text-base text-muted-foreground">
-				Not available yet: AI drafting arrives in a later release (M7), once consent and
-				provider checks are in place. Build your routine by hand for now — everything works
-				offline.
-			</p>
-		</Card.Content>
-	</Card.Root>
+	<AiDraftPanel onBuildManually={createRoutine} onSaved={() => (reloadCount += 1)} />
 </div>

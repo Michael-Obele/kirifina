@@ -2047,16 +2047,15 @@
 			</Card.Header>
 			<Card.Content>
 				<Button
-					type="button"
-					disabled
-					aria-describedby="builder-ai-draft-reason"
+					href="/train/routines"
 					class="min-h-11 w-full px-4 text-base sm:w-auto"
 				>
-					<Sparkles aria-hidden="true" /> Draft with AI
+					<Sparkles aria-hidden="true" /> Build my week from the Routines list
 				</Button>
-				<p id="builder-ai-draft-reason" class="mt-3 max-w-prose text-base text-muted-foreground">
-					Not available yet: AI drafting arrives in a later release (M7), once consent and
-					provider checks are in place. Keep building by hand — nothing here needs a
+				<p class="mt-3 max-w-prose text-base text-muted-foreground">
+					AI drafts start on the Routines list screen, behind a consent screen that lists
+					exactly what would be sent. A draft arrives there editable and saves only as a new
+					routine, never over this one. Keep building by hand here, nothing here needs a
 					connection.
 				</p>
 			</Card.Content>

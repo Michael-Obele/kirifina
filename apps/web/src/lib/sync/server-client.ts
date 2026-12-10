@@ -1,8 +1,14 @@
 import * as v from 'valibot';
 import {
+	AIDraftConsentStateSchema,
+	AIDraftPlanRequestSchema,
+	AIDraftPlanResponseSchema,
 	NonEmptyStringSchema,
 	PullResponseSchema,
 	PushResponseSchema,
+	type AIDraft,
+	type AIDraftConsentState,
+	type AIDraftPlanRequest,
 	type PullResponse,
 	type PushResponse,
 	type SyncRecord
@@ -320,6 +326,43 @@ export class ServerClient {
 			(data) => v.parse(PushResponseSchema, data),
 			'Sync upload failed.'
 		);
+	}
+
+	/** Stored AI consent for the signed-in account (D13). Session
+	   required: with no session the server answers 401 like /api/me. */
+	async getAIConsent(): Promise<AIDraftConsentState> {
+		return this.#json(
+			'/api/ai/consent',
+			{ method: 'GET' },
+			(data) => v.parse(AIDraftConsentStateSchema, data),
+			'AI consent check failed.'
+		);
+	}
+
+	/** Grant or revoke AI consent for the signed-in account. The
+	   server stores the choice; revoking stops future drafts. */
+	async setAIConsent(consented: boolean): Promise<AIDraftConsentState> {
+		return this.#json(
+			'/api/ai/consent',
+			{ method: 'POST', body: JSON.stringify({ consented }) },
+			(data) => v.parse(AIDraftConsentStateSchema, data),
+			'AI consent could not be saved.'
+		);
+	}
+
+	/** Ask the server for an AI draft plan. The request is re-checked
+	   against the shared schema before it is sent, and the response
+	   draft is validated with the shared schema before it returns;
+	   structured AI errors keep their code and plain message. */
+	async draftPlan(request: AIDraftPlanRequest): Promise<AIDraft> {
+		const checked = v.parse(AIDraftPlanRequestSchema, request);
+		const response = await this.#json(
+			'/api/ai/draft-plan',
+			{ method: 'POST', body: JSON.stringify(checked) },
+			(data) => v.parse(AIDraftPlanResponseSchema, data),
+			'AI draft failed.'
+		);
+		return response.draft;
 	}
 
 	async pull(since: number): Promise<PullResponse> {
