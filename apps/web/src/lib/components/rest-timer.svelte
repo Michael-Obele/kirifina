@@ -100,13 +100,22 @@
 		};
 	});
 
-	function playFinishBeep(): void {
+	async function playFinishBeep(): Promise<void> {
+		let context: AudioContext | null = null;
 		try {
 			const AudioCtor =
 				window.AudioContext ??
 				(window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
 			if (!AudioCtor) return;
-			const context = new AudioCtor();
+			context = new AudioCtor();
+			// A context created without a user gesture starts suspended and
+			// silently swallows scheduling, so resume first and only play
+			// once it is actually running.
+			if (context.state === 'suspended') await context.resume();
+			if (context.state !== 'running') {
+				await context.close().catch(() => undefined);
+				return;
+			}
 			const oscillator = context.createOscillator();
 			const gain = context.createGain();
 			oscillator.type = 'sine';
@@ -117,9 +126,11 @@
 			gain.connect(context.destination);
 			oscillator.start();
 			oscillator.stop(context.currentTime + 0.5);
-			window.setTimeout(() => void context.close(), 700);
+			const activeContext = context;
+			window.setTimeout(() => void activeContext.close(), 700);
 		} catch {
 			// Sound is a nicety; a blocked AudioContext never breaks logging.
+			if (context) void context.close().catch(() => undefined);
 		}
 	}
 
@@ -130,18 +141,24 @@
 		if (finishedOvershootSec === null) finishedOvershootSec = snapshot.overshootSec;
 	});
 
-	// Fire sound/vibration exactly once when this target finishes.
+	// Fire sound/vibration exactly once when this target finishes. A rest
+	// that expired while the app was away or killed (large overshoot on
+	// reopen) is only marked notified: beeping about a rest that ended
+	// long ago would be a startle, not a cue.
 	$effect(() => {
 		if (snapshot.status !== 'finished' || endsAt === null) return;
 		if (notifiedEndsAt === endsAt) return;
-		if (snapshot.overshootSec >= 3) awayEndsAt = endsAt;
+		const finishedWhileAway = snapshot.overshootSec >= 3;
+		if (finishedWhileAway) awayEndsAt = endsAt;
 		notifiedEndsAt = endsAt;
-		if (soundEnabled) playFinishBeep();
-		if (vibrationEnabled && 'vibrate' in navigator) {
-			try {
-				navigator.vibrate(200);
-			} catch {
-				// Vibration support varies; ignore failures.
+		if (!finishedWhileAway) {
+			if (soundEnabled) void playFinishBeep();
+			if (vibrationEnabled && 'vibrate' in navigator) {
+				try {
+					navigator.vibrate(200);
+				} catch {
+					// Vibration support varies; ignore failures.
+				}
 			}
 		}
 		onFinish?.();

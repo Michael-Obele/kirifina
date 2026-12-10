@@ -348,6 +348,7 @@
 								>
 									<Checkbox
 										id={'equipment-' + equipment}
+										aria-label={equipmentLabel(equipment)}
 										checked={equipmentFilter.includes(equipment)}
 										onCheckedChange={() => {
 											equipmentFilter = toggleEquipment(equipmentFilter, equipment);
@@ -460,7 +461,7 @@
 							<div class="min-w-0 flex-1 basis-44">
 								<h2
 									title={exercise.name}
-									class="truncate text-base font-semibold leading-snug"
+									class="line-clamp-2 text-base font-semibold leading-snug"
 								>
 									{exercise.name}
 								</h2>
@@ -507,7 +508,7 @@
 						{#each selectedExercises as exercise (exercise.id)}
 							<li class="flex min-h-11 items-center gap-2 rounded-lg border border-border bg-card px-3 py-1">
 								<Check aria-hidden="true" class="size-5 shrink-0 text-primary-text" />
-								<span title={exercise.name} class="min-w-0 flex-1 truncate text-base">
+								<span title={exercise.name} class="min-w-0 flex-1 line-clamp-2 text-base">
 									{exercise.name}
 								</span>
 								<Button
@@ -566,6 +567,6 @@
 		<p class="mt-2 max-w-prose text-base leading-relaxed text-muted-foreground">
 			Finished workouts newest first. Open a past workout to read it, or resume one in progress.
 		</p>
-		<WorkoutHistory />
+		<WorkoutHistory sectionHeadingLevel={3} />
 	</section>
 </div>

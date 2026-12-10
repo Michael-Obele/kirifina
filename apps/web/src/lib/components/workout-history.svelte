@@ -14,6 +14,19 @@
 
 	type HistoryStatus = 'loading' | 'ready' | 'error';
 
+	/** Heading level for the In progress / Finished sections. Host pages
+	 * pass 2 when they only have an h1 above this component (/history)
+	 * and 3 when an h2 already introduced the history section (/train),
+	 * so headings never skip a level. Workout titles sit one level deeper. */
+	type WorkoutHistoryProps = {
+		sectionHeadingLevel?: 2 | 3;
+	};
+
+	let { sectionHeadingLevel = 3 }: WorkoutHistoryProps = $props();
+
+	const sectionHeadingTag = $derived(sectionHeadingLevel === 2 ? 'h2' : 'h3');
+	const workoutHeadingTag = $derived(sectionHeadingLevel === 2 ? 'h3' : 'h4');
+
 	let status = $state<HistoryStatus>('loading');
 	let summaries = $state<WorkoutSummary[]>([]);
 	let errorMessage = $state<string | null>(null);
@@ -74,9 +87,13 @@
 	{@const isFinished = summary.workout.finishedAt !== null}
 	<li class="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card p-3">
 		<div class="min-w-0 flex-1 basis-52">
-			<h3 title={summary.workout.title} class="truncate text-base font-semibold leading-snug">
+			<svelte:element
+				this={workoutHeadingTag}
+				title={summary.workout.title}
+				class="line-clamp-2 text-base font-semibold leading-snug"
+			>
 				{summary.workout.title || 'Workout'}
-			</h3>
+			</svelte:element>
 			<p class="mt-1 text-sm leading-snug text-muted-foreground">
 				{formattedDate(summary.workout.date)} · {summaryLine(summary)}
 			</p>
@@ -157,7 +174,12 @@
 	</Card.Root>
 {:else}
 	{#if inProgress.length > 0}
-		<h3 class="mt-6 font-heading text-xl font-semibold uppercase tracking-wide">In progress</h3>
+		<svelte:element
+			this={sectionHeadingTag}
+			class="mt-6 font-heading text-xl font-semibold uppercase tracking-wide"
+		>
+			In progress
+		</svelte:element>
 		<ul class="mt-3 list-none space-y-3 p-0" aria-label="Workouts in progress">
 			{#each inProgress as summary (summary.workout.id)}
 				{@render workoutRow(summary)}
@@ -165,7 +187,12 @@
 		</ul>
 	{/if}
 
-	<h3 class="mt-6 font-heading text-xl font-semibold uppercase tracking-wide">Finished workouts</h3>
+	<svelte:element
+		this={sectionHeadingTag}
+		class="mt-6 font-heading text-xl font-semibold uppercase tracking-wide"
+	>
+		Finished workouts
+	</svelte:element>
 	{#if finished.length === 0}
 		<p class="mt-2 text-base text-muted-foreground">
 			No finished workout yet. Finish an in-progress workout and it will appear here.

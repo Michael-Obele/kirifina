@@ -19,9 +19,16 @@
 		if (pathname.startsWith('/history')) return 'History';
 		return 'Kirifina';
 	});
+	const pageTitle = $derived.by(() => {
+		if (pathname === '/') return 'Today · Kirifina';
+		if (pathname.startsWith('/train/session/')) return 'Train session · Kirifina';
+		if (pathname.startsWith('/storage-proof')) return 'Storage proof · Kirifina';
+		return sectionLabel === 'Kirifina' ? 'Kirifina' : sectionLabel + ' · Kirifina';
+	});
 </script>
 
 <svelte:head>
+	<title>{pageTitle}</title>
 	<link rel="icon" href={favicon} />
 </svelte:head>
 

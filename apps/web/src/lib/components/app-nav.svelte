@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ChartColumn, Dumbbell, Ellipsis, House, Library } from '@lucide/svelte';
+	import { ChartColumn, Dumbbell, Ellipsis, History, House, Library } from '@lucide/svelte';
 
 	type NavItem = {
 		href: string;
@@ -12,6 +12,7 @@
 	const items: NavItem[] = [
 		{ href: '/', label: 'Today', icon: House },
 		{ href: '/train', label: 'Train', icon: Dumbbell },
+		{ href: '/history', label: 'History', icon: History },
 		{ href: '/library', label: 'Library', icon: Library },
 		{ href: '/progress', label: 'Progress', icon: ChartColumn },
 		{ href: '/more', label: 'More', icon: Ellipsis }
@@ -43,7 +44,7 @@
 				<a
 					href={item.href}
 					aria-current={current ? 'page' : undefined}
-					class="flex min-h-11 min-w-11 flex-col items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-sm font-medium transition-colors duration-200 md:flex-row md:justify-start md:gap-3 md:px-3 md:text-base {current
+					class="flex min-h-11 min-w-11 flex-col items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors duration-200 sm:text-sm md:flex-row md:justify-start md:gap-3 md:px-3 md:text-base {current
 						? 'bg-primary font-semibold text-primary-foreground'
 						: 'text-muted-foreground hover:bg-muted hover:text-foreground md:hover:bg-sidebar-accent md:hover:text-sidebar-accent-foreground'}"
 				>

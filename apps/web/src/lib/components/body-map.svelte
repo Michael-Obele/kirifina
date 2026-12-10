@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { Check, X } from '@lucide/svelte';
 	import { BodyRegions, type BodyRegion } from '@kirifina/shared';
 	import { Button } from '$lib/components/ui/button/index.js';
@@ -30,15 +31,32 @@
 		return isSelected(region) ? label + ', selected' : label + ', not selected';
 	}
 
+	// Native buttons activate with Enter on keydown and with Space on
+	// keyup; holding a key down fires auto-repeat keydowns, which must
+	// never toggle a region more than once.
 	function handleKeydown(event: KeyboardEvent, region: BodyRegion): void {
-		if (event.key === 'Enter' || event.key === ' ') {
+		if (event.repeat) return;
+		if (event.key === 'Enter') {
+			event.preventDefault();
+			onToggle(region);
+		} else if (event.key === ' ') {
+			event.preventDefault();
+		}
+	}
+
+	function handleKeyup(event: KeyboardEvent, region: BodyRegion): void {
+		if (event.repeat) return;
+		if (event.key === ' ') {
 			event.preventDefault();
 			onToggle(region);
 		}
 	}
 
-	function removeRegion(region: BodyRegion): void {
-		if (isSelected(region)) onToggle(region);
+	async function removeRegion(region: BodyRegion): Promise<void> {
+		if (!isSelected(region)) return;
+		onToggle(region);
+		await tick();
+		document.getElementById('region-toggle-' + region)?.focus();
 	}
 </script>
 
@@ -98,6 +116,7 @@
 			aria-label={regionAriaLabel('full-body')}
 			onclick={() => onToggle('full-body')}
 			onkeydown={(event) => handleKeydown(event, 'full-body')}
+			onkeyup={(event) => handleKeyup(event, 'full-body')}
 		>
 			<rect x="30" y="8" width="380" height="424" rx="28" class="full-body-hit" data-hit-region="full-body" />
 			<rect x="30" y="8" width="380" height="424" rx="28" class={fullBodyClass()} />
@@ -112,6 +131,7 @@
 			aria-label={regionAriaLabel('chest')}
 			onclick={() => onToggle('chest')}
 			onkeydown={(event) => handleKeydown(event, 'chest')}
+			onkeyup={(event) => handleKeyup(event, 'chest')}
 		>
 			<rect x="62" y="70" width="96" height="68" class="region-hit" data-hit-region="chest" />
 			<rect x="68" y="76" width="84" height="56" rx="10" class={shapeClass('chest')} />
@@ -125,6 +145,7 @@
 			aria-label={regionAriaLabel('core')}
 			onclick={() => onToggle('core')}
 			onkeydown={(event) => handleKeydown(event, 'core')}
+			onkeyup={(event) => handleKeyup(event, 'core')}
 		>
 			<rect x="66" y="134" width="88" height="74" class="region-hit" data-hit-region="core" />
 			<rect x="74" y="140" width="72" height="62" rx="10" class={shapeClass('core')} />
@@ -138,6 +159,7 @@
 			aria-label={regionAriaLabel('back')}
 			onclick={() => onToggle('back')}
 			onkeydown={(event) => handleKeydown(event, 'back')}
+			onkeyup={(event) => handleKeyup(event, 'back')}
 		>
 			<rect x="282" y="70" width="96" height="84" class="region-hit" data-hit-region="back" />
 			<rect x="288" y="76" width="84" height="72" rx="10" class={shapeClass('back')} />
@@ -151,6 +173,7 @@
 			aria-label={regionAriaLabel('glutes')}
 			onclick={() => onToggle('glutes')}
 			onkeydown={(event) => handleKeydown(event, 'glutes')}
+			onkeyup={(event) => handleKeyup(event, 'glutes')}
 		>
 			<rect x="284" y="148" width="92" height="74" class="region-hit" data-hit-region="glutes" />
 			<rect x="290" y="154" width="80" height="62" rx="10" class={shapeClass('glutes')} />
@@ -165,6 +188,7 @@
 			aria-label={regionAriaLabel('quadriceps')}
 			onclick={() => onToggle('quadriceps')}
 			onkeydown={(event) => handleKeydown(event, 'quadriceps')}
+			onkeyup={(event) => handleKeyup(event, 'quadriceps')}
 		>
 			<rect x="62" y="214" width="100" height="100" class="region-hit" data-hit-region="quadriceps" />
 			<rect x="72" y="222" width="34" height="84" rx="14" class={shapeClass('quadriceps')} />
@@ -179,6 +203,7 @@
 			aria-label={regionAriaLabel('hamstrings')}
 			onclick={() => onToggle('hamstrings')}
 			onkeydown={(event) => handleKeydown(event, 'hamstrings')}
+			onkeyup={(event) => handleKeyup(event, 'hamstrings')}
 		>
 			<rect x="282" y="208" width="100" height="102" class="region-hit" data-hit-region="hamstrings" />
 			<rect x="292" y="216" width="34" height="84" rx="14" class={shapeClass('hamstrings')} />
@@ -193,6 +218,7 @@
 			aria-label={regionAriaLabel('calves')}
 			onclick={() => onToggle('calves')}
 			onkeydown={(event) => handleKeydown(event, 'calves')}
+			onkeyup={(event) => handleKeyup(event, 'calves')}
 		>
 			<rect x="284" y="298" width="100" height="96" class="region-hit" data-hit-region="calves" />
 			<rect x="294" y="304" width="30" height="82" rx="12" class={shapeClass('calves')} />
@@ -207,6 +233,7 @@
 			aria-label={regionAriaLabel('biceps')}
 			onclick={() => onToggle('biceps')}
 			onkeydown={(event) => handleKeydown(event, 'biceps')}
+			onkeyup={(event) => handleKeyup(event, 'biceps')}
 		>
 			<rect x="22" y="80" width="66" height="72" class="region-hit" data-hit-region="biceps" transform="rotate(6 55 116)" />
 			<rect x="132" y="80" width="66" height="72" class="region-hit" data-hit-region="biceps" transform="rotate(-6 165 116)" />
@@ -222,6 +249,7 @@
 			aria-label={regionAriaLabel('triceps')}
 			onclick={() => onToggle('triceps')}
 			onkeydown={(event) => handleKeydown(event, 'triceps')}
+			onkeyup={(event) => handleKeyup(event, 'triceps')}
 		>
 			<rect x="240" y="80" width="70" height="72" class="region-hit" data-hit-region="triceps" transform="rotate(6 275 116)" />
 			<rect x="328" y="80" width="70" height="72" class="region-hit" data-hit-region="triceps" transform="rotate(-6 363 116)" />
@@ -237,6 +265,7 @@
 			aria-label={regionAriaLabel('forearms')}
 			onclick={() => onToggle('forearms')}
 			onkeydown={(event) => handleKeydown(event, 'forearms')}
+			onkeyup={(event) => handleKeyup(event, 'forearms')}
 		>
 			<rect x="20" y="136" width="68" height="68" class="region-hit" data-hit-region="forearms" transform="rotate(4 54 170)" />
 			<rect x="132" y="136" width="68" height="68" class="region-hit" data-hit-region="forearms" transform="rotate(-4 166 170)" />
@@ -256,6 +285,7 @@
 			aria-label={regionAriaLabel('shoulders')}
 			onclick={() => onToggle('shoulders')}
 			onkeydown={(event) => handleKeydown(event, 'shoulders')}
+			onkeyup={(event) => handleKeyup(event, 'shoulders')}
 		>
 			<ellipse cx="60" cy="68" rx="33" ry="32" class="region-hit" data-hit-region="shoulders" />
 			<ellipse cx="160" cy="68" rx="33" ry="32" class="region-hit" data-hit-region="shoulders" />
@@ -294,6 +324,7 @@
 			{@const active = isSelected(region)}
 			<li class="flex items-stretch gap-2">
 				<Button
+					id={'region-toggle-' + region}
 					type="button"
 					variant={active ? 'default' : 'outline'}
 					aria-pressed={active}
@@ -308,16 +339,17 @@
 						<span class="text-sm font-semibold">(selected)</span>
 					{/if}
 				</Button>
-				<Button
-					type="button"
-					variant="ghost"
-					aria-label={'Remove ' + regionLabel(region) + ' from selection'}
-					disabled={!active}
-					onclick={() => removeRegion(region)}
-					class="min-h-11 min-w-11 shrink-0"
-				>
-					<X aria-hidden="true" class="size-5" />
-				</Button>
+				{#if active}
+					<Button
+						type="button"
+						variant="ghost"
+						aria-label={'Remove ' + regionLabel(region) + ' from selection'}
+						onclick={() => void removeRegion(region)}
+						class="min-h-11 min-w-11 shrink-0"
+					>
+						<X aria-hidden="true" class="size-5" />
+					</Button>
+				{/if}
 			</li>
 		{/each}
 	</ul>

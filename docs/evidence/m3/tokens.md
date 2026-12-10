@@ -151,3 +151,25 @@ capture was verified in-page (`innerWidth`, `dark` class on `<html>`, the
 | `docs/evidence/m3/shell-390-dark.png` | 390 x 844 | dark, bottom nav, `aria-current` Today |
 | `docs/evidence/m3/shell-1280-light.png` | 1280 x 800 | light, side nav, `aria-current` Today |
 | `docs/evidence/m3/shell-1280-dark.png` | 1280 x 800 | dark, side nav, `aria-current` Today |
+
+## M3 fix round 2 re-measure: dark destructive (2026-12-10)
+
+The dark destructive token was lightened in fix round 1 to #FECACA
+(see the comment above --destructive in apps/web/src/routes/layout.css);
+round 2 changed no token values. Ratios re-measured with WCAG relative
+luminance (opacity blends composited in sRGB over the card), computed
+2026-12-10. These supersede the #F87171 dark destructive rows above:
+
+| Pair | Ratio |
+| --- | --- |
+| #FECACA on dark card #313742 | 8.27 |
+| #FECACA on dark background #1F2937 | 10.15 |
+| #FECACA on card + destructive/10 (#464650) | 6.44 |
+| #FECACA on card + destructive/20 (#5A545D, alert-dialog destructive action) | 5.07 |
+| #0F172A foreground on solid #FECACA | 12.34 |
+
+Known limit, unchanged: the transient dark hover blend
+(card + destructive/30, #6E636B) measures 3.97 for #FECACA text,
+under the 4.5:1 text guide. No resting surface uses /30; destructive
+text at rest is on the card, background, or the /10 and /20 blends
+above, all at or over 5.07:1.

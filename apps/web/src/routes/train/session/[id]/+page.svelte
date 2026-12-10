@@ -70,6 +70,7 @@
 	let pendingDeleteExerciseId = $state('');
 	let deleteSetIndex = $state(0);
 	let deleteAnnouncement = $state('');
+	let setAnnouncement = $state('');
 
 	// Write coordination (not reactive): one chain per set so writes land in
 	// order, the pending set so Finish can flush, and deleted ids so a late
@@ -430,6 +431,16 @@
 		});
 	}
 
+	/** Announce an inserted set politely and move focus to its heading, so
+	 * keyboard and screen-reader users land on the row that just appeared
+	 * instead of hunting for it (the delete flow already does both). */
+	async function announceAndFocusNewSet(setId: string, announcement: string): Promise<void> {
+		setAnnouncement = announcement;
+		deleteAnnouncement = '';
+		await tick();
+		document.getElementById('set-' + setId + '-heading')?.focus();
+	}
+
 	async function addSetForExercise(exerciseId: string, groupSets: WorkoutSet[]): Promise<void> {
 		if (readOnly || workout === null) return;
 		const source = groupSets[groupSets.length - 1];
@@ -462,6 +473,11 @@
 		try {
 			await enqueueSetWrite(checked.data.id, () => setsRepo.put(checked.data));
 			saveError = null;
+			const exerciseName = catalogueById.get(exerciseId)?.name ?? exerciseId;
+			await announceAndFocusNewSet(
+				checked.data.id,
+				'Set ' + (groupSets.length + 1) + ' added for ' + exerciseName + '.'
+			);
 		} catch (cause) {
 			const message = 'New set could not be saved on this device. ' + describeSaveError(cause);
 			await loadSession(workout.id);
@@ -491,8 +507,22 @@
 		});
 		allSets = prepared;
 		effortModes = { ...effortModes, [fresh.id]: effortModeFor(source) };
-		await persistRows(
+		const saved = await persistRows(
 			prepared.filter((row) => row.id === fresh.id || byId.get(row.id)?.order !== row.order)
+		);
+		if (!saved) return;
+		const exerciseName = catalogueById.get(current.exerciseId)?.name ?? current.exerciseId;
+		const orderedGroup = prepared
+			.filter((row) => row.exerciseId === current.exerciseId)
+			.sort((a, b) => a.order - b.order);
+		const newSetIndex = orderedGroup.findIndex((row) => row.id === fresh.id);
+		await announceAndFocusNewSet(
+			fresh.id,
+			'Set ' +
+				(newSetIndex >= 0 ? newSetIndex + 1 : '') +
+				' added for ' +
+				exerciseName +
+				' (duplicated from the previous set).'
 		);
 	}
 
@@ -667,11 +697,11 @@
 			<div class="min-w-0 flex-1 basis-64">
 				<h1
 					title={workout.title}
-					class="mt-2 truncate font-heading text-4xl font-semibold uppercase leading-none tracking-wide sm:text-5xl"
+					class="mt-2 line-clamp-2 font-heading text-4xl font-semibold uppercase leading-tight tracking-wide sm:text-5xl"
 				>
 					{workout.title || 'Workout'}
 				</h1>
-				<p class="mt-3 text-base text-muted-foreground" aria-label="Workout date {formattedDate}">
+				<p class="mt-3 text-base text-muted-foreground">
 					{formattedDate} · {exerciseCount}
 					{exerciseCount === 1 ? 'exercise' : 'exercises'} ·
 					<span class="tabular-nums">{formatDurationSec(elapsedSec)}</span>
@@ -732,6 +762,7 @@
 		{/if}
 
 		<p class="sr-only" role="status" aria-live="polite">{deleteAnnouncement}</p>
+		<p class="sr-only" role="status" aria-live="polite">{setAnnouncement}</p>
 
 		{#if corruptSets.length > 0}
 			<Card.Root class="mt-4 w-full" role="alert">
@@ -775,8 +806,8 @@
 
 		{#if readOnly}
 			<p class="mt-4 rounded-lg border border-border bg-muted px-4 py-3 text-base" role="note">
-				This workout is finished, so its sets are read-only. Repeating a workout starts a new
-				session from History or Train.
+				This workout is finished, so its sets are read-only. To train the same muscles again,
+				start a new workout in Train and pick your exercises there.
 			</p>
 		{:else}
 			<p class="mt-4 rounded-lg border border-border bg-muted px-4 py-3 text-base" role="note">
@@ -834,7 +865,7 @@
 									id={'exercise-' + group.exerciseId + '-heading'}
 									title={exercise.name}
 								tabindex="-1"
-									class="truncate font-heading text-2xl font-semibold uppercase leading-tight tracking-wide"
+									class="line-clamp-2 font-heading text-2xl font-semibold uppercase leading-tight tracking-wide"
 								>
 									{exercise.name}
 								</h2>
@@ -851,7 +882,7 @@
 									id={'exercise-' + group.exerciseId + '-heading'}
 									title={group.exerciseId}
 								tabindex="-1"
-									class="truncate font-heading text-2xl font-semibold uppercase leading-tight tracking-wide"
+									class="line-clamp-2 font-heading text-2xl font-semibold uppercase leading-tight tracking-wide"
 								>
 									{group.exerciseId}
 								</h2>

@@ -1,14 +1,22 @@
 <script lang="ts">
 	import { Moon, Sun } from '@lucide/svelte';
-	import { toggleMode } from 'mode-watcher';
+	import { mode, toggleMode } from 'mode-watcher';
 	import { Button } from '$lib/components/ui/button/index.js';
+
+	const currentMode = $derived(mode.current);
+	const themeLabel = $derived(
+		currentMode === undefined
+			? 'Toggle theme'
+			: 'Theme is ' + currentMode + '. Switch to ' + (currentMode === 'dark' ? 'light' : 'dark') + ' theme'
+	);
 </script>
 
 <Button
 	variant="outline"
 	size="icon"
 	onclick={toggleMode}
-	aria-label="Toggle theme"
+	aria-label={themeLabel}
+	title={themeLabel}
 	class="relative size-11 min-h-11 min-w-11 shrink-0 overflow-hidden"
 >
 	<Sun

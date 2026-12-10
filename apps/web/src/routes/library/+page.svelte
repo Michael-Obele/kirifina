@@ -4,9 +4,9 @@
 
 <EmptyState
 	eyebrow="Library"
-	title="No exercises on this device yet"
-	description="Your exercise library will appear here. Search by muscle, equipment or level becomes available once the exercises are saved on this device."
-	meta="Until then, Today stays your starting point for the day."
-	actionLabel="Go to Today"
-	actionHref="/"
+	title="Browse exercises in Train for now"
+	description="The exercise catalogue is bundled on this device and powers Train, so the exercises are already here. Browsing that catalogue on this page is not ready yet, so search by muscle, equipment or name in Train until it arrives."
+	meta="Until then, Train is where you pick your exercises."
+	actionLabel="Go to Train"
+	actionHref="/train"
 />

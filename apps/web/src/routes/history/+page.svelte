@@ -11,5 +11,5 @@
 		Finished workouts stay here newest first. Open one to read it back, or resume a workout you
 		left in progress.
 	</p>
-	<WorkoutHistory />
+	<WorkoutHistory sectionHeadingLevel={2} />
 </div>
