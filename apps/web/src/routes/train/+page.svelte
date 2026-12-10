@@ -562,6 +562,7 @@
 			<h2 id="train-history-heading" class="font-heading text-2xl font-semibold uppercase tracking-wide">
 				History
 			</h2>
+			<Button href="/train/routines" variant="outline" class="min-h-11 px-4 text-base">Routines</Button>
 			<Button href="/history" variant="outline" class="min-h-11 px-4 text-base">View all history</Button>
 		</div>
 		<p class="mt-2 max-w-prose text-base leading-relaxed text-muted-foreground">

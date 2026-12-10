@@ -1,0 +1,438 @@
+import type {
+	Routine,
+	RoutineDay,
+	RoutineExercise,
+	Workout,
+	WorkoutSet
+} from '@kirifina/shared';
+import { validateWorkoutSet } from '../session/session.ts';
+
+/**
+ * Pure routine planning logic (rotation, progression, deload).
+ *
+ * Recorded rules (shown verbatim in the UI and pinned by routine.test.ts):
+ * - Weeks count from the routine anchor date. The shared Routine schema has
+ *   no anchor field, so the anchor is the date part of routine.createdAt:
+ *   the creation day is week 1, and each following 7-day block is the next week.
+ * - Rotation picks the next day in template order after the most recently
+ *   started day, wrapping from the last day back to the first.
+ * - Progression: a target is beaten when every completed working set of the
+ *   most recent performance met or beat the target (reps or duration).
+ *   Beaten with a load logged: next prefill adds 2.5 kg at the target reps.
+ *   Beaten without a load: next prefill adds 1 rep above the best set.
+ *   Not beaten: repeat the best load from the most recent performance at the
+ *   target reps/duration. No performance yet: planned reps/duration, no load.
+ * - Deload: every Nth week (week index divisible by N) plans one working set
+ *   at 60% of the prefill load, keeping the target reps/duration.
+ *
+ * Day provenance: the shared Workout schema has routineId but no day field,
+ * so a session started from a routine records the day in its notes, first
+ * line "Routine day: <day name>" (plus a deload line when applicable). The
+ * session and history screens read that line back; no ad-hoc shape is stored.
+ */
+
+export const LOAD_INCREASE_KG = 2.5;
+export const DELOAD_SETS = 1;
+export const DELOAD_LOAD_FACTOR = 0.6;
+
+export const PROGRESSION_RULE_TEXT =
+	'Progression rule: when you beat the target last time, the next session adds 2.5 kg (or 1 rep with no load logged). Otherwise it repeats your last best load.';
+export const DELOAD_RULE_TEXT =
+	'Deload rule: every Nth week plans one set at 60% of the planned load, keeping target reps.';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function parseIsoDateUtcMs(value: string): number | null {
+	const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+	if (!match) return null;
+	const ms = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+	return Number.isFinite(ms) ? ms : null;
+}
+
+/** The calendar date part of an ISO timestamp or date, or '' when unreadable. */
+export function isoDatePart(value: string): string {
+	const match = /^(\d{4}-\d{2}-\d{2})/.exec(value);
+	return match ? match[1] : '';
+}
+
+/** Routine anchor date: the day the routine was created (see module rules). */
+export function anchorDateOf(routine: Pick<Routine, 'createdAt'>): string {
+	return isoDatePart(routine.createdAt);
+}
+
+/**
+ * 1-based week index of onDate counted from the anchor date. Dates before
+ * the anchor, and unreadable dates, clamp to week 1.
+ */
+export function weekIndexFromAnchor(anchorDate: string, onDate: string): number {
+	const anchorMs = parseIsoDateUtcMs(anchorDate);
+	const onMs = parseIsoDateUtcMs(onDate);
+	if (anchorMs === null || onMs === null) return 1;
+	const diffDays = Math.floor((onMs - anchorMs) / DAY_MS);
+	if (diffDays <= 0) return 1;
+	return Math.floor(diffDays / 7) + 1;
+}
+
+/** Deload weeks are the Nth, 2Nth, ... week; null means no deload weeks. */
+export function isDeloadWeek(weekIndex: number, deloadEveryWeeks: number | null): boolean {
+	if (deloadEveryWeeks === null || deloadEveryWeeks < 1) return false;
+	if (!Number.isInteger(weekIndex) || weekIndex < 1) return false;
+	return weekIndex % deloadEveryWeeks === 0;
+}
+
+/** The current week when it is a deload week, otherwise the next one. */
+export function nextDeloadWeekIndex(weekIndex: number, deloadEveryWeeks: number | null): number {
+	if (deloadEveryWeeks === null || deloadEveryWeeks < 1) return weekIndex;
+	const remainder = weekIndex % deloadEveryWeeks;
+	return remainder === 0 ? weekIndex : weekIndex + (deloadEveryWeeks - remainder);
+}
+
+/** Day templates in running order (Routine.days order); missing or deleted
+ * templates are skipped so a stale id never breaks the list. */
+export function orderedRoutineDays(
+	routine: Pick<Routine, 'days'>,
+	days: readonly RoutineDay[]
+): RoutineDay[] {
+	const byId = new Map(days.map((day) => [day.id, day]));
+	const ordered: RoutineDay[] = [];
+	for (const dayId of routine.days) {
+		const day = byId.get(dayId);
+		if (day && day.deletedAt === null && !ordered.some((entry) => entry.id === day.id)) {
+			ordered.push(day);
+		}
+	}
+	return ordered;
+}
+
+/** A day's exercises in their stored order. */
+export function exercisesForDay(
+	dayId: string,
+	exercises: readonly RoutineExercise[]
+): RoutineExercise[] {
+	return exercises
+		.filter((exercise) => exercise.routineDayId === dayId && exercise.deletedAt === null)
+		.sort((a, b) => a.order - b.order);
+}
+
+/**
+ * Rotation: the next day after the most recently started one, wrapping
+ * around. No (or unknown) last day starts at the first template.
+ */
+export function nextRotationDayId(
+	orderedDayIds: readonly string[],
+	lastStartedDayId: string | null
+): string | null {
+	if (orderedDayIds.length === 0) return null;
+	if (lastStartedDayId === null) return orderedDayIds[0];
+	const index = orderedDayIds.indexOf(lastStartedDayId);
+	if (index === -1) return orderedDayIds[0];
+	return orderedDayIds[(index + 1) % orderedDayIds.length];
+}
+
+/** Smallest 0.5 kg step at or above the value (loads stay tidy). */
+export function roundUpToHalfKg(value: number): number {
+	return Math.round(value * 2) / 2;
+}
+
+export interface PerformanceSet {
+	exerciseId: string;
+	/** Workout date (YYYY-MM-DD) the set was logged under. */
+	workoutDate: string;
+	createdAt: string;
+	order: number;
+	setType: WorkoutSet['setType'];
+	reps: number | null;
+	loadKg: number | null;
+	durationSec: number | null;
+	completed: boolean;
+}
+
+/** Join stored sets with their workout date for progression reads. */
+export function performanceSetsFrom(
+	workouts: readonly Workout[],
+	allSets: readonly WorkoutSet[]
+): PerformanceSet[] {
+	const dateByWorkoutId = new Map(workouts.map((workout) => [workout.id, workout.date]));
+	const performance: PerformanceSet[] = [];
+	for (const set of allSets) {
+		const workoutDate = dateByWorkoutId.get(set.workoutId);
+		if (workoutDate === undefined) continue;
+		performance.push({
+			exerciseId: set.exerciseId,
+			workoutDate,
+			createdAt: set.createdAt,
+			order: set.order,
+			setType: set.setType,
+			reps: set.reps,
+			loadKg: set.loadKg,
+			durationSec: set.durationSec,
+			completed: set.completed
+		});
+	}
+	return performance;
+}
+
+/**
+ * Completed sets from the most recent workout date that has any completed
+ * set for this exercise, in set order. Empty when never performed.
+ */
+export function mostRecentPerformance(
+	history: readonly PerformanceSet[],
+	exerciseId: string
+): PerformanceSet[] {
+	const completed = history.filter(
+		(set) => set.exerciseId === exerciseId && set.completed
+	);
+	if (completed.length === 0) return [];
+	const sorted = [...completed].sort((a, b) => {
+		if (a.workoutDate !== b.workoutDate) return a.workoutDate < b.workoutDate ? 1 : -1;
+		if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? 1 : -1;
+		return 0;
+	});
+	const latestDate = sorted[0].workoutDate;
+	return sorted
+		.filter((set) => set.workoutDate === latestDate)
+		.sort((a, b) => a.order - b.order);
+}
+
+export interface TargetAssessment {
+	/** Every completed working set met or beat the target. */
+	beaten: boolean;
+	workingSetCount: number;
+	topLoadKg: number | null;
+	topReps: number | null;
+	topDurationSec: number | null;
+}
+
+export function assessTarget(
+	target: Pick<RoutineExercise, 'targetReps' | 'targetDurationSec'>,
+	performance: readonly PerformanceSet[]
+): TargetAssessment {
+	const working = performance.filter((set) => set.setType === 'working');
+	const loads = working
+		.map((set) => set.loadKg)
+		.filter((value): value is number => value !== null);
+	const repsValues = working
+		.map((set) => set.reps)
+		.filter((value): value is number => value !== null);
+	const durationValues = working
+		.map((set) => set.durationSec)
+		.filter((value): value is number => value !== null);
+	let beaten = false;
+	const targetReps = target.targetReps;
+	const targetDurationSec = target.targetDurationSec;
+	if (working.length > 0 && targetReps !== null) {
+		beaten = working.every((set) => set.reps !== null && set.reps >= targetReps);
+	} else if (working.length > 0 && targetDurationSec !== null) {
+		beaten = working.every(
+			(set) => set.durationSec !== null && set.durationSec >= targetDurationSec
+		);
+	}
+	return {
+		beaten,
+		workingSetCount: working.length,
+		topLoadKg: loads.length > 0 ? Math.max(...loads) : null,
+		topReps: repsValues.length > 0 ? Math.max(...repsValues) : null,
+		topDurationSec: durationValues.length > 0 ? Math.max(...durationValues) : null
+	};
+}
+
+export interface PrefillPlan {
+	sets: number;
+	reps: number | null;
+	loadKg: number | null;
+	durationSec: number | null;
+	beaten: boolean;
+	note: string;
+}
+
+function formatKgShort(value: number): string {
+	return Number.isInteger(value) ? String(value) : String(Math.round(value * 100) / 100);
+}
+
+/**
+ * Planned values for one routine exercise from its most recent performance,
+ * under the recorded progression (and deload) rules.
+ */
+export function planExercise(
+	exercise: RoutineExercise,
+	history: readonly PerformanceSet[],
+	deload: boolean
+): PrefillPlan {
+	const performance = mostRecentPerformance(history, exercise.exerciseId);
+	const assessment = assessTarget(exercise, performance);
+	let loadKg: number | null = null;
+	let reps: number | null = exercise.targetReps;
+	let note: string;
+
+	if (performance.length === 0 || assessment.workingSetCount === 0) {
+		note = 'No recent performance logged, so only the target is prefilled.';
+	} else if (assessment.beaten && assessment.topLoadKg !== null) {
+		loadKg = roundUpToHalfKg(assessment.topLoadKg + LOAD_INCREASE_KG);
+		note =
+			'Up ' +
+			formatKgShort(LOAD_INCREASE_KG) +
+			' kg to ' +
+			formatKgShort(loadKg) +
+			' kg: you beat the target at ' +
+			formatKgShort(assessment.topLoadKg) +
+			' kg last time.';
+	} else if (assessment.beaten && exercise.targetReps !== null && assessment.topReps !== null) {
+		reps = Math.max(exercise.targetReps, assessment.topReps + 1);
+		note =
+			'Up 1 rep to ' +
+			reps +
+			': you beat the target bodyweight last time (no load logged).';
+	} else if (assessment.beaten) {
+		loadKg = assessment.topLoadKg;
+		note = 'Target beaten last time, so the planned load repeats.';
+	} else {
+		loadKg = assessment.topLoadKg;
+		const best =
+			exercise.targetReps !== null
+				? assessment.topReps !== null
+					? 'best ' + assessment.topReps + ' reps'
+					: 'no reps logged'
+				: assessment.topDurationSec !== null
+					? 'best ' + assessment.topDurationSec + ' seconds'
+					: 'no duration logged';
+		note =
+			assessment.topLoadKg !== null
+				? 'Repeating ' +
+					formatKgShort(assessment.topLoadKg) +
+					' kg: target not beaten last time (' +
+					best +
+					').'
+				: 'Target not beaten last time (' + best + '); no load prefilled.';
+	}
+
+	if (deload) {
+		const deloadLoad = loadKg !== null ? roundUpToHalfKg(loadKg * DELOAD_LOAD_FACTOR) : null;
+		return {
+			sets: DELOAD_SETS,
+			reps,
+			loadKg: deloadLoad,
+			durationSec: exercise.targetDurationSec,
+			beaten: assessment.beaten,
+			note:
+				'Deload week: 1 set at 60% of the planned load' +
+				(deloadLoad !== null ? ' (' + formatKgShort(deloadLoad) + ' kg)' : '') +
+				'. ' +
+				note
+		};
+	}
+
+	return {
+		sets: exercise.targetSets,
+		reps,
+		loadKg,
+		durationSec: exercise.targetDurationSec,
+		beaten: assessment.beaten,
+		note
+	};
+}
+
+export interface BuildPlannedSetsInput {
+	workoutId: string;
+	/** Day exercises in running order. */
+	exercises: readonly RoutineExercise[];
+	history: readonly PerformanceSet[];
+	deload: boolean;
+	nowIso: string;
+	makeId: () => string;
+}
+
+/**
+ * Planned session sets for a routine day: one group per template exercise in
+ * order, progression (or deload) values prefilled, every row uncompleted.
+ * Each row is boundary-checked with the shared set schema; an invalid plan
+ * throws before anything is written.
+ */
+export function buildPlannedSets(input: BuildPlannedSetsInput): WorkoutSet[] {
+	const planned: WorkoutSet[] = [];
+	let order = 0;
+	for (const exercise of input.exercises) {
+		const plan = planExercise(exercise, input.history, input.deload);
+		for (let index = 0; index < plan.sets; index += 1) {
+			const record: WorkoutSet = {
+				id: input.makeId(),
+				version: 1,
+				createdAt: input.nowIso,
+				updatedAt: input.nowIso,
+				deletedAt: null,
+				workoutId: input.workoutId,
+				exerciseId: exercise.exerciseId,
+				order,
+				setType: 'working',
+				reps: plan.reps,
+				loadKg: plan.loadKg,
+				durationSec: plan.durationSec,
+				rpe: null,
+				rir: null,
+				restSec: null,
+				completed: false
+			};
+			const checked = validateWorkoutSet(record);
+			if (!checked.success) {
+				throw new Error(
+					'Planned set failed validation: ' + checked.issues.join('; ')
+				);
+			}
+			planned.push(checked.data);
+			order += 1;
+		}
+	}
+	return planned;
+}
+
+export interface RoutineProvenance {
+	dayName: string | null;
+	deload: boolean;
+}
+
+const PROVENANCE_LINE_PREFIX = 'Routine day: ';
+const DELOAD_MARKER = 'deload week';
+
+/** Notes lines recorded when a session starts from a routine day. */
+export function routineProvenanceNotes(dayName: string, deload: boolean, weekIndex: number): string {
+	const lines = [PROVENANCE_LINE_PREFIX + dayName];
+	if (deload) lines.push('Week ' + weekIndex + ' · Deload week (1 set at 60% load)');
+	return lines.join('\n');
+}
+
+/** Read the routine-day provenance back out of a workout's notes. */
+export function parseRoutineProvenance(notes: string): RoutineProvenance {
+	const lines = notes.split('\n');
+	let dayName: string | null = null;
+	for (const line of lines) {
+		if (line.startsWith(PROVENANCE_LINE_PREFIX)) {
+			const name = line.slice(PROVENANCE_LINE_PREFIX.length).trim();
+			dayName = name.length > 0 ? name : null;
+			break;
+		}
+	}
+	return {
+		dayName,
+		deload: lines.some((line) => line.toLowerCase().includes(DELOAD_MARKER))
+	};
+}
+
+/**
+ * The most recently started day name for one routine, from its workouts
+ * (newest workout date, then newest creation). Null when none started yet
+ * or provenance was not recorded.
+ */
+export function mostRecentRoutineDayName(
+	workoutsForRoutine: readonly Workout[]
+): string | null {
+	const sorted = [...workoutsForRoutine].sort((a, b) => {
+		if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+		if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? 1 : -1;
+		return 0;
+	});
+	for (const workout of sorted) {
+		const dayName = parseRoutineProvenance(workout.notes).dayName;
+		if (dayName !== null) return dayName;
+	}
+	return null;
+}

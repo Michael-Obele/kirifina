@@ -3,7 +3,8 @@
 	import { Badge } from '$lib/components/ui/badge/index.js';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import * as Card from '$lib/components/ui/card/index.js';
-	import { sets as setsRepo, workouts as workoutsRepo } from '#lib/data/repository.ts';
+	import { sets as setsRepo, workouts as workoutsRepo, routines as routinesRepo } from '#lib/data/repository.ts';
+	import { parseRoutineProvenance } from '$lib/routine/routine';
 	import {
 		formatDurationSec,
 		formatKg,
@@ -29,6 +30,7 @@
 
 	let status = $state<HistoryStatus>('loading');
 	let summaries = $state<WorkoutSummary[]>([]);
+	let routineNames = $state.raw(new Map<string, string>());
 	let errorMessage = $state<string | null>(null);
 	let reloadCount = $state(0);
 	let corruptRowCount = $state(0);
@@ -44,9 +46,14 @@
 		errorMessage = null;
 		corruptRowCount = 0;
 		try {
-			const [workoutResult, setResult] = await Promise.all([workoutsRepo.list(), setsRepo.list()]);
+			const [workoutResult, setResult, routineResult] = await Promise.all([
+				workoutsRepo.list(),
+				setsRepo.list(),
+				routinesRepo.list()
+			]);
 			if (!isCurrent()) return;
 			corruptRowCount = workoutResult.corrupt.length + setResult.corrupt.length;
+			routineNames = new Map(routineResult.records.map((r) => [r.id, r.name]));
 			const setsByWorkout = new Map<string, typeof setResult.records>();
 			for (const set of setResult.records) {
 				const existing = setsByWorkout.get(set.workoutId) ?? [];
@@ -90,6 +97,7 @@
 
 {#snippet workoutRow(summary: WorkoutSummary)}
 	{@const isFinished = summary.workout.finishedAt !== null}
+	{@const provenance = parseRoutineProvenance(summary.workout.notes)}
 	<li class="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card p-3">
 		<div class="min-w-0 flex-1 basis-52">
 			<svelte:element
@@ -102,11 +110,22 @@
 			<p class="mt-1 text-sm leading-snug text-muted-foreground">
 				{formattedDate(summary.workout.date)} · {summaryLine(summary)}
 			</p>
-			<div class="mt-2">
+			<div class="mt-2 flex flex-wrap gap-2">
 				{#if isFinished}
 					<Badge variant="secondary">Finished</Badge>
 				{:else}
 					<Badge variant="outline">In progress</Badge>
+				{/if}
+				{#if summary.workout.routineId !== null}
+					<Badge variant="outline">
+						Routine: {routineNames.get(summary.workout.routineId) ?? 'saved routine'}
+					</Badge>
+				{/if}
+				{#if provenance.dayName !== null}
+					<Badge variant="secondary">Day: {provenance.dayName}</Badge>
+				{/if}
+				{#if provenance.deload}
+					<Badge variant="secondary">Deload week</Badge>
 				{/if}
 			</div>
 		</div>

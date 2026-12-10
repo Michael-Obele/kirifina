@@ -22,7 +22,8 @@
 	import * as NativeSelect from '$lib/components/ui/native-select/index.js';
 	import { loadCatalogue } from '$lib/catalogue/data';
 	import { equipmentLabel, regionLabel } from '$lib/catalogue/filter';
-	import { sets as setsRepo, workouts as workoutsRepo, type CorruptRow } from '$lib/data/repository';
+	import { sets as setsRepo, workouts as workoutsRepo, routines as routinesRepo, type CorruptRow } from '$lib/data/repository';
+	import { parseRoutineProvenance } from '$lib/routine/routine';
 	import {
 		applyEffort,
 		bumpSetVersion,
@@ -65,6 +66,7 @@
 	let nowMs = $state(Date.now());
 	let effortModes = $state<Record<string, EffortMode>>({});
 	let corruptSets = $state<CorruptRow[]>([]);
+	let routineName = $state<string | null>(null);
 	let pendingWriteCount = $state(0);
 	let showDeleteConfirm = $state(false);
 	let pendingDeleteSet = $state<WorkoutSet | null>(null);
@@ -108,6 +110,12 @@
 	const canFinishCleanly = $derived(canFinishWorkout(allSets));
 	const isSaving = $derived(pendingWriteCount > 0);
 	const hasCorruptSets = $derived(corruptSets.length > 0);
+	const routineProvenance = $derived.by(() => {
+		if (workout === null) return null;
+		const parsed = parseRoutineProvenance(workout.notes);
+		if (workout.routineId === null && parsed.dayName === null) return null;
+		return { dayName: parsed.dayName, deload: parsed.deload };
+	});
 	const elapsedSec = $derived.by(() => {
 		if (workout === null) return 0;
 		if (workout.finishedAt !== null) {
@@ -235,6 +243,7 @@
 		saveError = null;
 		rowErrors = {};
 		workout = null;
+		routineName = null;
 		allSets = [];
 		corruptSets = [];
 		restEndsAt = null;
@@ -252,6 +261,16 @@
 			const setResult = await setsRepo.list();
 			if (!isCurrent()) return;
 			workout = record;
+			if (record.routineId !== null) {
+				try {
+					const routineRecord = await routinesRepo.get(record.routineId);
+					if (!isCurrent()) return;
+					routineName =
+						routineRecord !== null && routineRecord.deletedAt === null ? routineRecord.name : null;
+				} catch {
+					routineName = null;
+				}
+			}
 			allSets = setResult.records
 				.filter((set) => set.workoutId === id)
 				.sort((a, b) => a.order - b.order);
@@ -809,6 +828,17 @@
 				</p>
 				{#if workout.notes}
 					<p class="mt-2 max-w-prose text-base leading-relaxed text-muted-foreground">{workout.notes}</p>
+				{/if}
+				{#if routineProvenance}
+					<p class="mt-2 text-base text-muted-foreground">
+						From routine <span class="font-medium text-foreground">{routineName ?? 'a saved routine'}</span>
+						{#if routineProvenance.dayName}
+							· day <span class="font-medium text-foreground">{routineProvenance.dayName}</span>
+						{/if}
+						{#if routineProvenance.deload}
+							· <span class="font-medium text-foreground">deload week</span>
+						{/if}
+					</p>
 				{/if}
 			</div>
 			<div class="flex shrink-0 flex-col gap-2">

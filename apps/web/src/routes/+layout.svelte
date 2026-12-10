@@ -12,6 +12,7 @@
 	const pathname = $derived(page.url.pathname);
 	const sectionLabel = $derived.by(() => {
 		if (pathname === '/') return 'Today';
+		if (pathname.startsWith('/train/routines')) return 'Routines';
 		if (pathname.startsWith('/train')) return 'Train';
 		if (pathname.startsWith('/library')) return 'Library';
 		if (pathname.startsWith('/progress')) return 'Progress';
@@ -21,6 +22,7 @@
 	});
 	const pageTitle = $derived.by(() => {
 		if (pathname === '/') return 'Today · Kirifina';
+		if (pathname.startsWith('/train/routines')) return 'Routines · Kirifina';
 		if (pathname.startsWith('/train/session/')) return 'Train session · Kirifina';
 		if (pathname.startsWith('/storage-proof')) return 'Storage proof · Kirifina';
 		return sectionLabel === 'Kirifina' ? 'Kirifina' : sectionLabel + ' · Kirifina';
