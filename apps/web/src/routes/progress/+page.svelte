@@ -108,7 +108,10 @@
 			]);
 			if (!isCurrent()) return;
 			corruptRowCount =
-				workoutResult.corrupt.length + setResult.corrupt.length + profileResult.corrupt.length;
+				workoutResult.corrupt.length +
+				setResult.corrupt.length +
+				profileResult.corrupt.length +
+				customResult.corrupt.length;
 			workouts = workoutResult.records;
 			sets = setResult.records;
 			customNamesById = new Map(customResult.records.map((exercise) => [exercise.id, exercise.name]));
@@ -357,6 +360,9 @@
 								No volume logged yet. Sets with reps and a load count here; bodyweight and
 								duration sets still count toward your streak and heatmap.
 							</p>
+							<Button href="/train" class="mt-3 min-h-11 w-full px-4 text-base sm:w-auto">
+								Plan a workout in Train
+							</Button>
 						{/if}
 						<details class="mt-4">
 							<summary
@@ -418,6 +424,9 @@
 								No loads logged yet. Log a set with reps and a load, finish the workout, and its
 								estimated one-rep max will be charted here.
 							</p>
+							<Button href="/train" variant="outline" class="mt-3 min-h-11 w-full px-4 text-base sm:w-auto">
+								Plan a workout in Train
+							</Button>
 						{:else}
 							<div class="max-w-md">
 								<Label for="one-rep-exercise" class="text-base font-medium">Exercise</Label>
@@ -590,7 +599,8 @@
 								<table class="w-full border-collapse text-left text-sm leading-snug">
 									<caption class="sr-only"
 										>Training days, workouts, completed sets and volume by month for the last 12
-										months</caption
+										months. Months marked partial cover only part of the month in this window, so
+										their totals are not full-month totals.</caption
 									>
 									<thead>
 										<tr>
@@ -608,6 +618,9 @@
 											<tr class="border-t border-border">
 												<th scope="row" class="py-2 pr-3 font-medium">
 													{formatMonth(month.month)}
+													{#if month.partial}
+														<span class="block text-sm font-normal text-muted-foreground">(partial month)</span>
+													{/if}
 												</th>
 												<td class="px-3 py-2 tabular-nums">{count(month.trainingDays)}</td>
 												<td class="px-3 py-2 tabular-nums">{count(month.workoutCount)}</td>

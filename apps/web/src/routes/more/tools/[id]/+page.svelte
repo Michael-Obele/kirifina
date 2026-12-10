@@ -164,7 +164,7 @@
 						label: 'Plates you have, per side (' + wu + ')',
 						kind: 'text',
 						placeholder: '25, 10, 5, 2.5',
-						help: 'Comma-separated plate sizes available on each side.'
+						help: 'Plate sizes separated by a comma and a space, a semicolon, or spaces, for example 25, 20, 2.5. A decimal comma inside one size also works, for example 2,5.'
 					}
 				];
 			case 'session-volume':
@@ -362,15 +362,29 @@
 			}
 			case 'plates-per-side': {
 				const platesText = (values['platesKg'] ?? '').trim();
-				const platesKg =
-					platesText.length === 0
-						? []
-						: platesText
-								.split(',')
-								.map((part) => {
-									const n = Number(part.trim().replace(',', '.'));
-									return Number.isFinite(n) ? convertDisplayToKg(n, units) : Number.NaN;
-								});
+				// Parse list separators first (semicolon, whitespace, or a
+				// comma followed by whitespace) and only then treat a
+				// remaining comma inside a token as a decimal comma, so
+				// "2,5" is one 2.5 plate instead of plates of 2 and 5. A
+				// bare comma list with no spaces ("25,15,10") keeps working
+				// as list separators when it holds more than one comma.
+				let plateTokens: string[] = [];
+				if (platesText.length > 0) {
+					if (platesText.includes(';')) {
+						plateTokens = platesText.split(';');
+					} else {
+						const spacedTokens = platesText.split(/,\s+|\s+/);
+						const commaCount = (platesText.match(/,/g) ?? []).length;
+						plateTokens =
+							spacedTokens.length === 1 && commaCount > 1
+								? platesText.split(',')
+								: spacedTokens;
+					}
+				}
+				const platesKg = plateTokens.map((part) => {
+					const n = Number(part.trim().replace(',', '.'));
+					return Number.isFinite(n) ? convertDisplayToKg(n, units) : Number.NaN;
+				});
 				const r = calculatePlatesPerSide({
 					targetLoadKg: kg('targetLoadKg'),
 					barLoadKg: kg('barLoadKg'),
@@ -390,7 +404,11 @@
 						'Target: ' + fmtWeightPrecise(v.targetLoadKg),
 						'Achieved: ' +
 							fmtWeightPrecise(v.achievedLoadKg) +
-							(v.exact ? ' (exact)' : ' - ' + fmtWeightPrecise(v.remainderKg) + ' short'),
+							(v.exact
+								? ' (exact)'
+								: v.remainderKg < 0
+									? ' - ' + fmtWeightPrecise(Math.abs(v.remainderKg)) + ' over target'
+									: ' - ' + fmtWeightPrecise(v.remainderKg) + ' short'),
 						'Bar: ' + fmtWeightPrecise(v.barLoadKg),
 						'Per side: ' + perSide
 					],
@@ -570,7 +588,14 @@
 				if (!r.ok) return { lines: null, errors: r.errors };
 				return {
 					lines: r.value.zones.map(
-						(z) => z.name + ': ' + z.lowBpm + '-' + z.highBpm + ' bpm (' + z.percentLow + '-' + z.percentHigh + '% of max)'
+						(z) =>
+							z.name +
+							': ' +
+							z.bpmLabel +
+							' (' +
+							z.percentLabel +
+							'). ' +
+							z.boundaryNote
 					),
 					errors: {}
 				};

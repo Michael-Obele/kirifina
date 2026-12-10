@@ -522,6 +522,7 @@
 							<div>
 								<p class="text-base font-medium">Video on this entry</p>
 								{#if mediaUrls[editingEntry.videoRef]}
+									<!-- svelte-ignore a11y_media_has_caption -->
 									<video
 										src={mediaUrls[editingEntry.videoRef]}
 										controls
@@ -529,7 +530,6 @@
 										class="mt-2 max-h-56 w-full max-w-xs rounded-lg border border-border bg-card"
 										aria-label={'Video attached to the entry from ' + formattedDate(editingEntry.date)}
 									>
-										<track kind="captions" label="Personal video, no captions" />
 									Your browser cannot play this video.
 									</video>
 								{/if}
@@ -649,6 +649,7 @@
 								{/if}
 								{#if entry.videoRef !== null}
 									{#if mediaUrls[entry.videoRef]}
+										<!-- svelte-ignore a11y_media_has_caption -->
 										<video
 											src={mediaUrls[entry.videoRef]}
 											controls
@@ -656,8 +657,7 @@
 											class="mt-3 max-h-80 w-full rounded-lg border border-border bg-card"
 											aria-label={'Video in the journal entry from ' + formattedDate(entry.date)}
 										>
-											<track kind="captions" label="Personal video, no captions" />
-									Your browser cannot play this video.
+											Your browser cannot play this video.
 										</video>
 									{:else if entry.videoRef in mediaById}
 										<p class="mt-3 text-base text-muted-foreground">Video could not be shown.</p>

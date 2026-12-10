@@ -560,6 +560,12 @@ export interface HeatmapMonthSummary {
 	workoutCount: number;
 	completedSetCount: number;
 	volumeKg: number;
+	/** True when the window holds fewer days than this calendar month
+	 * (the first/current month of a trailing window usually is partial),
+	 * so its totals must not be read as full-month totals. */
+	partial: boolean;
+	/** Days of this month present in the window. */
+	daysInWindow: number;
 }
 
 export function heatmapMonthSummaries(
@@ -573,15 +579,25 @@ export function heatmapMonthSummaries(
 			trainingDays: 0,
 			workoutCount: 0,
 			completedSetCount: 0,
-			volumeKg: 0
+			volumeKg: 0,
+			partial: false,
+			daysInWindow: 0
 		};
+		summary.daysInWindow += 1;
 		if (day.completedSetCount > 0) summary.trainingDays += 1;
 		summary.workoutCount += day.workoutCount;
 		summary.completedSetCount += day.completedSetCount;
 		summary.volumeKg += day.volumeKg;
 		byMonth.set(month, summary);
 	}
-	return [...byMonth.values()].sort((a, b) =>
+	const summaries = [...byMonth.values()];
+	for (const summary of summaries) {
+		const year = Number(summary.month.slice(0, 4));
+		const monthNumber = Number(summary.month.slice(5, 7));
+		const calendarDays = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
+		summary.partial = summary.daysInWindow < calendarDays;
+	}
+	return summaries.sort((a, b) =>
 		a.month < b.month ? -1 : a.month > b.month ? 1 : 0
 	);
 }

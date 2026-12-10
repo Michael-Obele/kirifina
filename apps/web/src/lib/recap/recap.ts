@@ -26,9 +26,11 @@ import { displayUnitLabel, formatDisplayWeight } from '$lib/body/units';
  * - Records broken: for each exercise with load sets in the month, its
  *   month-best heaviest load and best Epley estimated 1RM are compared
  *   with the best countable values before the month. A break is recorded
- *   when the month best is strictly greater, or when there is no prior
- *   value (first recorded). Each exercise can break at most two records
- *   (load and estimated 1RM) in one month.
+ *   only when a prior value exists and the month best is strictly
+ *   greater. A first recorded value (no prior) is reported separately
+ *   in firstRecorded, never counted as a broken record, so a first
+ *   month cannot inflate the break count. Each exercise can break at
+ *   most two records (load and estimated 1RM) in one month.
  * - Every number the share image shows is also real text on the recap
  *   screen and in the copyable summary (spike S1 criterion).
  */
@@ -59,6 +61,9 @@ export interface RecapBestExercise {
 }
 
 export interface MonthlyRecap {
+	/** Month bests with no prior value: first recorded, not record breaks. */
+	firstRecorded: RecapRecordBreak[];
+	firstRecordedCount: number;
 	/** YYYY-MM, echoed even when invalid (then every count is zero). */
 	month: string;
 	workoutCount: number;
@@ -122,6 +127,8 @@ export function availableRecapMonths(
 
 function emptyRecap(month: string): MonthlyRecap {
 	return {
+		firstRecorded: [],
+		firstRecordedCount: 0,
 		month,
 		workoutCount: 0,
 		completedSetCount: 0,
@@ -260,6 +267,7 @@ export function summarizeMonth(
 
 	const priors = priorBests(all.filter((entry) => entry.date < range.start));
 	const recordsBroken: RecapRecordBreak[] = [];
+	const firstRecorded: RecapRecordBreak[] = [];
 	for (const exerciseStats of [...stats.values()].sort((a, b) =>
 		a.exerciseId < b.exerciseId ? -1 : a.exerciseId > b.exerciseId ? 1 : 0
 	)) {
@@ -269,7 +277,17 @@ export function summarizeMonth(
 		if (exerciseStats.topEntry !== null) {
 			const top = exerciseStats.topEntry;
 			const loadKg = top.set.loadKg as number;
-			if (priorMaxLoad === null || loadKg > priorMaxLoad) {
+			if (priorMaxLoad === null) {
+				firstRecorded.push({
+					exerciseId: exerciseStats.exerciseId,
+					kind: 'load',
+					previousKg: null,
+					newKg: loadKg,
+					date: top.date,
+					loadKg,
+					reps: top.set.reps as number
+				});
+			} else if (loadKg > priorMaxLoad) {
 				recordsBroken.push({
 					exerciseId: exerciseStats.exerciseId,
 					kind: 'load',
@@ -283,7 +301,17 @@ export function summarizeMonth(
 		}
 		if (exerciseStats.bestEpleyEntry !== null && exerciseStats.bestEpleyKg !== null) {
 			const top = exerciseStats.bestEpleyEntry;
-			if (priorBestEpley === null || exerciseStats.bestEpleyKg > priorBestEpley) {
+			if (priorBestEpley === null) {
+				firstRecorded.push({
+					exerciseId: exerciseStats.exerciseId,
+					kind: 'estimated-one-rep-max',
+					previousKg: null,
+					newKg: exerciseStats.bestEpleyKg,
+					date: top.date,
+					loadKg: top.set.loadKg as number,
+					reps: top.set.reps as number
+				});
+			} else if (exerciseStats.bestEpleyKg > priorBestEpley) {
 				recordsBroken.push({
 					exerciseId: exerciseStats.exerciseId,
 					kind: 'estimated-one-rep-max',
@@ -304,6 +332,8 @@ export function summarizeMonth(
 		volumeKg: inMonth.reduce((sum, entry) => sum + setVolumeKg(entry), 0),
 		trainingDayCount: dates.length,
 		longestStreakDays: longestStreak(dates),
+		firstRecorded,
+		firstRecordedCount: firstRecorded.length,
 		bestExercise: {
 			exerciseId: best.exerciseId,
 			volumeKg: best.volumeKg,
@@ -339,6 +369,8 @@ export interface FormattedMonthlyRecap {
 	topSetText: string | null;
 	recordBreakCountText: string;
 	recordLines: string[];
+	firstRecordedCountText: string;
+	firstRecordedLines: string[];
 	summaryText: string;
 }
 
@@ -368,7 +400,7 @@ export function formatMonthlyRecap(recap: MonthlyRecap, options: RecapFormatOpti
 			? null
 			: weight(best.topLoadKg) + ' x ' + best.topReps;
 
-	const recordLines = recap.recordsBroken.map((record) => {
+	const recordLineFor = (record: RecapRecordBreak): string => {
 		const name = exerciseName(record.exerciseId);
 		const kindLabel =
 			record.kind === 'load' ? 'heaviest load' : 'estimated 1RM (Epley)';
@@ -377,7 +409,9 @@ export function formatMonthlyRecap(recap: MonthlyRecap, options: RecapFormatOpti
 				? weight(record.newKg) + ' (first recorded)'
 				: weight(record.newKg) + ' (was ' + weight(record.previousKg) + ')';
 		return name + ' ' + kindLabel + ': ' + change;
-	});
+	};
+	const recordLines = recap.recordsBroken.map(recordLineFor);
+	const firstRecordedLines = recap.firstRecorded.map(recordLineFor);
 
 	const summaryLines = [
 		'Kirifina monthly recap — ' + monthLabel(recap.month),
@@ -394,9 +428,11 @@ export function formatMonthlyRecap(recap: MonthlyRecap, options: RecapFormatOpti
 				(bestExerciseVolumeText ?? weight(0)) +
 				' volume' +
 				(topSetText === null ? '' : ', top set ' + topSetText),
-		'Records broken: ' + countText(recap.recordBreakCount)
+		'Records broken: ' + countText(recap.recordBreakCount),
+		'First recorded: ' + countText(recap.firstRecordedCount)
 	];
 	for (const line of recordLines) summaryLines.push('- ' + line);
+	for (const line of firstRecordedLines) summaryLines.push('- ' + line);
 
 	return {
 		monthLabel: monthLabel(recap.month),
@@ -411,6 +447,8 @@ export function formatMonthlyRecap(recap: MonthlyRecap, options: RecapFormatOpti
 		topSetText,
 		recordBreakCountText: countText(recap.recordBreakCount),
 		recordLines,
+		firstRecordedCountText: countText(recap.firstRecordedCount),
+		firstRecordedLines,
 		summaryText: summaryLines.join('\n')
 	};
 }

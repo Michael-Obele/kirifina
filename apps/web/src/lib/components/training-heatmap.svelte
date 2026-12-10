@@ -47,7 +47,7 @@
 			' and ' +
 			workoutCount +
 			(workoutCount === 1 ? ' workout' : ' workouts') +
-			'. Monthly totals are in the table below the chart.'
+			'. Daily values for training days are in the daily table below the chart, and monthly totals are in the table below that.'
 	);
 
 	function formatDateLong(isoDate: string): string {
@@ -147,3 +147,39 @@
 		13 or more sets, hatched and outlined
 	</li>
 </ul>
+
+<details class="mt-4">
+	<summary class="flex min-h-11 cursor-pointer items-center rounded-lg text-base font-medium">
+		Daily training values table
+	</summary>
+	<div class="overflow-x-auto">
+		<table class="w-full border-collapse text-left text-sm leading-snug">
+			<caption class="sr-only"
+				>Completed sets, workouts and volume for each training day in the last 12 months, in
+				{units === 'imperial' ? 'pounds' : 'kilograms'}.</caption
+			>
+			<thead>
+				<tr>
+					<th scope="col" class="py-2 pr-3 font-semibold">Date</th>
+					<th scope="col" class="px-3 py-2 font-semibold">Completed sets</th>
+					<th scope="col" class="px-3 py-2 font-semibold">Workouts</th>
+					<th scope="col" class="py-2 pl-3 text-right font-semibold">
+						Volume ({units === 'imperial' ? 'lb' : 'kg'})
+					</th>
+				</tr>
+			</thead>
+			<tbody>
+				{#each days.filter((day) => day.completedSetCount > 0) as day (day.date)}
+					<tr class="border-t border-border">
+						<th scope="row" class="py-2 pr-3 font-medium">{formatDateLong(day.date)}</th>
+						<td class="px-3 py-2 tabular-nums">{day.completedSetCount}</td>
+						<td class="px-3 py-2 tabular-nums">{day.workoutCount}</td>
+						<td class="py-2 pl-3 text-right tabular-nums"
+							>{formatDisplayWeight(day.volumeKg, units)}</td
+						>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+	</div>
+</details>

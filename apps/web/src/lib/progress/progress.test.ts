@@ -396,7 +396,13 @@ describe('heatmap buckets', () => {
 		expect(summaries.map((summary) => summary.month)).toEqual(['2026-11', '2026-12']);
 		const november = summaries.find((summary) => summary.month === '2026-11');
 		expect(november?.trainingDays).toBe(0);
+		// Window starts 2026-11-01, so November is a full month; December
+		// holds only Dec 1-10 of the window ending today, hence partial.
+		expect(november?.partial).toBe(false);
+		expect(november?.daysInWindow).toBe(30);
 		const december = summaries.find((summary) => summary.month === '2026-12');
+		expect(december?.partial).toBe(true);
+		expect(december?.daysInWindow).toBe(10);
 		// Dec 2 (previous week) plus Dec 7-10.
 		expect(december?.trainingDays).toBe(5);
 		expect(december?.completedSetCount).toBe(7);

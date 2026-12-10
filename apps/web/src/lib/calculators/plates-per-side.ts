@@ -11,7 +11,7 @@ import { checkNumber, fail, hasErrors, ok, roundTo, type Outcome } from './share
 export const PLATES_PER_SIDE_FORMULA_NAME =
 	'Greedy largest-first split of (target - bar) / 2 over the available plates';
 export const PLATES_PER_SIDE_EXPLANATION =
-	'Plates per side is what you put on each end of the bar. Achieved load is the bar plus both sides as loaded; when the plates on offer cannot make the target exactly, achieved load falls short and the remainder is shown so you can bump the target or change plates.';
+	'Plates per side is what you put on each end of the bar. Achieved load is the bar plus both sides as loaded; when the plates on offer cannot make the target exactly, the signed remainder (target minus achieved) is shown so you can bump the target or change plates. Exact means within 0.005 kg either way.';
 
 export interface PlatesPerSideInput {
 	targetLoadKg: number;
@@ -27,7 +27,8 @@ export interface PlatesPerSideValue {
 	perSidePlatesKg: number[];
 	perSideKg: number;
 	achievedLoadKg: number;
-	/** Target minus achieved; zero when exact. */
+	/** Target minus achieved (signed): negative only when epsilon-tolerant
+	 * loading overshot the target by less than EPSILON_KG. */
 	remainderKg: number;
 	exact: boolean;
 }
@@ -72,7 +73,10 @@ export function calculatePlatesPerSide(
 	}
 	const perSideKg = roundTo(perSidePlatesKg.reduce((sum, p) => sum + p, 0), 2);
 	const achievedLoadKg = roundTo(input.barLoadKg + 2 * perSideKg, 2);
-	const remainderKg = roundTo(Math.max(0, input.targetLoadKg - achievedLoadKg), 2);
+	// Signed remainder: never clamp an overshoot to zero, or a load that
+	// went past the target would falsely report as exact.
+	const signedRemainderKg = input.targetLoadKg - achievedLoadKg;
+	const remainderKg = roundTo(signedRemainderKg, 2);
 	return ok({
 		targetLoadKg: input.targetLoadKg,
 		barLoadKg: input.barLoadKg,
@@ -80,6 +84,6 @@ export function calculatePlatesPerSide(
 		perSideKg,
 		achievedLoadKg,
 		remainderKg,
-		exact: remainderKg <= EPSILON_KG
+		exact: Math.abs(signedRemainderKg) <= EPSILON_KG
 	});
 }

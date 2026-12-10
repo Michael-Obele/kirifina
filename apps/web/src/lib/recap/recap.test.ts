@@ -151,12 +151,12 @@ describe('December 2026 fixture recap', () => {
 	test('records broken compare month bests with pre-month bests', () => {
 		const { workouts, sets } = decemberFixture();
 		const recap = summarizeMonth(workouts, sets, '2026-12');
-		expect(recap.recordBreakCount).toBe(4);
+		// Squat had no prior month value, so its December bests are first
+		// recorded, not broken records: only the two bench breaks count.
+		expect(recap.recordBreakCount).toBe(2);
 		expect(recap.recordsBroken.map((r) => r.exerciseId + ':' + r.kind)).toEqual([
 			'exercise-bench-press:load',
-			'exercise-bench-press:estimated-one-rep-max',
-			'exercise-squat:load',
-			'exercise-squat:estimated-one-rep-max'
+			'exercise-bench-press:estimated-one-rep-max'
 		]);
 		const benchLoad = recap.recordsBroken[0];
 		expect(benchLoad.previousKg).toBe(50);
@@ -165,7 +165,8 @@ describe('December 2026 fixture recap', () => {
 		const benchEpley = recap.recordsBroken[1];
 		expect(benchEpley.previousKg).toBeCloseTo(66.6667, 3);
 		expect(benchEpley.newKg).toBeCloseTo(99);
-		const squatLoad = recap.recordsBroken[2];
+		expect(recap.firstRecordedCount).toBe(2);
+		const squatLoad = recap.firstRecorded[0];
 		expect(squatLoad.previousKg).toBeNull();
 		expect(squatLoad.newKg).toBe(100);
 		expect(squatLoad.date).toBe('2026-12-08');
@@ -178,9 +179,10 @@ describe('December 2026 fixture recap', () => {
 		expect(recap.completedSetCount).toBe(1);
 		expect(recap.volumeKg).toBe(500);
 		expect(recap.longestStreakDays).toBe(1);
-		// First recorded bench sets break the load and Epley records.
-		expect(recap.recordBreakCount).toBe(2);
-		expect(recap.recordsBroken.every((r) => r.previousKg === null)).toBe(true);
+		// First recorded bench sets are not broken records in a first month.
+		expect(recap.recordBreakCount).toBe(0);
+		expect(recap.firstRecordedCount).toBe(2);
+		expect(recap.firstRecorded.every((r) => r.previousKg === null)).toBe(true);
 	});
 
 	test('matching the prior best exactly is not a break', () => {
@@ -200,6 +202,8 @@ describe('empty and invalid months', () => {
 		const { workouts, sets } = decemberFixture();
 		const recap = summarizeMonth(workouts, sets, '2026-10');
 		expect(recap).toEqual({
+			firstRecorded: [],
+			firstRecordedCount: 0,
 			month: '2026-10',
 			workoutCount: 0,
 			completedSetCount: 0,
@@ -253,16 +257,20 @@ describe('formatted recap and summary text', () => {
 		expect(formatted.bestExerciseName).toBe('Bench Press');
 		expect(formatted.bestExerciseVolumeText).toBe('2,250 kg');
 		expect(formatted.topSetText).toBe('90 kg x 3');
-		expect(formatted.recordBreakCountText).toBe('4');
+		expect(formatted.recordBreakCountText).toBe('2');
+		expect(formatted.firstRecordedCountText).toBe('2');
 		expect(formatted.recordLines).toEqual([
 			'Bench Press heaviest load: 90 kg (was 50 kg)',
-			'Bench Press estimated 1RM (Epley): 99 kg (was 66.7 kg)',
+			'Bench Press estimated 1RM (Epley): 99 kg (was 66.7 kg)'
+		]);
+		expect(formatted.firstRecordedLines).toEqual([
 			'Squat heaviest load: 100 kg (first recorded)',
 			'Squat estimated 1RM (Epley): 117 kg (first recorded)'
 		]);
 		expect(formatted.summaryText).toContain('Workouts: 5');
 		expect(formatted.summaryText).toContain('Volume: 3,250 kg');
-		expect(formatted.summaryText).toContain('Records broken: 4');
+		expect(formatted.summaryText).toContain('Records broken: 2');
+		expect(formatted.summaryText).toContain('First recorded: 2');
 	});
 
 	test('imperial output converts at render; stored kg never changes', () => {

@@ -49,11 +49,12 @@ export const MAX_TARGET_DURATION_SEC = 3600;
 export const MAX_PLANNED_SETS = 300;
 
 export const LOAD_INCREASE_KG = 2.5;
+export const DURATION_INCREASE_SEC = 5;
 export const DELOAD_SETS = 1;
 export const DELOAD_LOAD_FACTOR = 0.6;
 
 export const PROGRESSION_RULE_TEXT =
-	'Progression rule: when you beat the target last time, the next session adds 2.5 kg (or 1 rep with no load logged). Otherwise it repeats your last best load.';
+	'Progression rule: when you beat the target last time, the next session adds 2.5 kg (or 1 rep / 5 seconds with no load logged). Otherwise it repeats your last best load.';
 
 /** The progression rule in the reader units; metric keeps the canonical text. */
 export function progressionRuleText(units: UnitsPreference): string {
@@ -63,7 +64,7 @@ export function progressionRuleText(units: UnitsPreference): string {
 		formatDisplayWeight(LOAD_INCREASE_KG, units) +
 		' ' +
 		displayWeightUnitLabel(units) +
-		' (or 1 rep with no load logged). Otherwise it repeats your last best load.'
+		' (or 1 rep / 5 seconds with no load logged). Otherwise it repeats your last best load.'
 	);
 }
 export const DELOAD_RULE_TEXT =
@@ -74,8 +75,23 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 function parseIsoDateUtcMs(value: string): number | null {
 	const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
 	if (!match) return null;
-	const ms = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-	return Number.isFinite(ms) ? ms : null;
+	const year = Number(match[1]);
+	const month = Number(match[2]);
+	const day = Number(match[3]);
+	const ms = Date.UTC(year, month - 1, day);
+	if (!Number.isFinite(ms)) return null;
+	// Round-trip validation (same rule as parseDateString in
+	// lib/progress): reject overflow dates like 2026-02-31, which
+	// Date.UTC would otherwise roll into March.
+	const check = new Date(ms);
+	if (
+		check.getUTCFullYear() !== year ||
+		check.getUTCMonth() !== month - 1 ||
+		check.getUTCDate() !== day
+	) {
+		return null;
+	}
+	return ms;
 }
 
 /** The calendar date part of an ISO timestamp or date, or '' when unreadable. */
@@ -175,7 +191,7 @@ export function nextRotationDayId(
 
 /** Smallest 0.5 kg step at or above the value (loads stay tidy). */
 export function roundUpToHalfKg(value: number): number {
-	return Math.round(value * 2) / 2;
+	return Math.ceil(value * 2) / 2;
 }
 
 export interface PerformanceSet {
@@ -323,6 +339,7 @@ export function planExercise(
 	const assessment = assessTarget(exercise, performance);
 	let loadKg: number | null = null;
 	let reps: number | null = exercise.targetReps;
+	let durationSec: number | null = exercise.targetDurationSec;
 	let note: string;
 
 	if (performance.length === 0 || assessment.workingSetCount === 0) {
@@ -343,6 +360,21 @@ export function planExercise(
 			'Up 1 rep to ' +
 			reps +
 			': you beat the target bodyweight last time (no load logged).';
+	} else if (
+		assessment.beaten &&
+		exercise.targetDurationSec !== null &&
+		assessment.topDurationSec !== null
+	) {
+		durationSec = Math.min(
+			MAX_TARGET_DURATION_SEC,
+			Math.max(exercise.targetDurationSec, assessment.topDurationSec + DURATION_INCREASE_SEC)
+		);
+		note =
+			'Up ' +
+			DURATION_INCREASE_SEC +
+			' seconds to ' +
+			durationSec +
+			': you beat the target duration last time (no load logged).';
 	} else if (assessment.beaten) {
 		loadKg = assessment.topLoadKg;
 		note = 'Target beaten last time, so the planned load repeats.';
@@ -372,7 +404,7 @@ export function planExercise(
 			sets: DELOAD_SETS,
 			reps,
 			loadKg: deloadLoad,
-			durationSec: exercise.targetDurationSec,
+			durationSec,
 			beaten: assessment.beaten,
 			note:
 				'Deload week: 1 set at 60% of the planned load' +
@@ -386,7 +418,7 @@ export function planExercise(
 		sets: exercise.targetSets,
 		reps,
 		loadKg,
-		durationSec: exercise.targetDurationSec,
+		durationSec,
 		beaten: assessment.beaten,
 		note
 	};

@@ -9,7 +9,10 @@ describe('bmi calculator', () => {
 		expect(result.value.bmi).toBe(23.67);
 		expect(result.value.category).toBe('healthy');
 		expect(result.value.categoryLabel).toContain('Healthy');
-		expect(result.value.healthyWeightKg).toEqual({ min: 58.62, max: 78.89 });
+		// Healthy band is BMI below 25: at 178 cm the 25-boundary weight is
+		// 79.21 kg, so the highest healthy 0.01 kg weight is 79.20 kg.
+		expect(result.value.healthyWeightKg).toEqual({ min: 58.62, max: 79.2 });
+		expect(result.value.categoryLabel).toContain('below 25');
 	});
 
 	test('underweight, overweight and obese bands land on their labels', () => {

@@ -90,7 +90,10 @@
 			]);
 			if (!isCurrent()) return;
 			corruptRowCount =
-				workoutResult.corrupt.length + setResult.corrupt.length + profileResult.corrupt.length;
+				workoutResult.corrupt.length +
+				setResult.corrupt.length +
+				profileResult.corrupt.length +
+				customResult.corrupt.length;
 			workouts = workoutResult.records;
 			sets = setResult.records;
 			customNamesById = new Map(
@@ -366,6 +369,17 @@
 							No record beaten this month. A heavier load or a better estimated 1RM than any
 							set before this month will show up here.
 						</p>
+					{/if}
+					{#if formatted.firstRecordedLines.length > 0}
+						<p class="mt-4 text-base leading-relaxed">
+							First recorded (new bests with no earlier value, not broken records):
+							<span class="font-semibold tabular-nums">{formatted.firstRecordedCountText}</span>
+						</p>
+						<ul class="mt-2 list-disc space-y-2 pl-6 text-base leading-relaxed" aria-label="First recorded this month">
+							{#each formatted.firstRecordedLines as line (line)}
+								<li>{line}</li>
+							{/each}
+						</ul>
 					{/if}
 				</Card.Content>
 			</Card.Root>

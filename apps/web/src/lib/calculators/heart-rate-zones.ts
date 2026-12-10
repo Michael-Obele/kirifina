@@ -2,8 +2,11 @@ import { checkNumber, fail, hasErrors, ok, type Outcome } from './shared.ts';
 
 /**
  * Heart-rate zones from maximum heart rate (M4-T3): five zones as
- * percentages of max HR. Zone boundaries are inclusive at the low
- * end of each band as labelled.
+ * percentages of max HR. Boundaries are low-inclusive and
+ * high-exclusive (a bpm at a boundary belongs to the higher zone),
+ * except the top zone, whose high end is the maximum itself and is
+ * included. Adjacent zones therefore share a boundary value without
+ * sharing any bpm: each label states both ends explicitly.
  */
 export const HEART_RATE_ZONES_FORMULA_NAME = 'Zone bpm = percentage x maximum heart rate';
 export const HEART_RATE_ZONES_EXPLANATION =
@@ -18,7 +21,13 @@ export interface HeartRateZone {
 	percentLow: number;
 	percentHigh: number;
 	lowBpm: number;
+	/** Boundary bpm: exclusive for zones 1-4, the inclusive maximum in zone 5. */
 	highBpm: number;
+	/** e.g. '95 to below 114 bpm' (zone 5: '171 to 190 bpm, top included'). */
+	bpmLabel: string;
+	/** e.g. '50 to below 60% of max' (zone 5: '90 to 100% of max'). */
+	percentLabel: string;
+	boundaryNote: string;
 }
 
 export interface HeartRateZonesValue {
@@ -48,12 +57,26 @@ export function calculateHeartRateZones(
 	const max = input.maxHeartRateBpm;
 	return ok({
 		maxHeartRateBpm: max,
-		zones: ZONE_DEFS.map((zone) => ({
-			name: zone.name,
-			percentLow: zone.low,
-			percentHigh: zone.high,
-			lowBpm: Math.round((max * zone.low) / 100),
-			highBpm: Math.round((max * zone.high) / 100)
-		}))
+		zones: ZONE_DEFS.map((zone) => {
+			const lowBpm = Math.round((max * zone.low) / 100);
+			const highBpm = Math.round((max * zone.high) / 100);
+			const isTop = zone.high >= 100;
+			return {
+				name: zone.name,
+				percentLow: zone.low,
+				percentHigh: zone.high,
+				lowBpm,
+				highBpm,
+				bpmLabel: isTop
+					? lowBpm + ' to ' + highBpm + ' bpm, top included'
+					: lowBpm + ' to below ' + highBpm + ' bpm',
+				percentLabel: isTop
+					? zone.low + ' to ' + zone.high + '% of max'
+					: zone.low + ' to below ' + zone.high + '% of max',
+				boundaryNote: isTop
+					? 'Low end included, high end included (maximum).'
+					: 'Low end included, high end excluded: a bpm at the top boundary belongs to the next zone.'
+			};
+		})
 	});
 }

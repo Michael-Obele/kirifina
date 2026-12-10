@@ -88,11 +88,15 @@
 		exerciseId: string;
 		name: string;
 		plan: PrefillPlan;
+		/** Display-only guidance echoed in the preview; never planned from. */
+		loadGuidance: string;
 	}
 
 	interface StartPreview {
 		dayId: string;
 		dayName: string;
+		/** Display-only light-day label; planning ignores it. */
+		lightDay: boolean;
 		deload: boolean;
 		weekIndex: number;
 		today: string;
@@ -901,6 +905,7 @@
 		preview = {
 			dayId: day.id,
 			dayName: day.name,
+			lightDay: day.lightDay,
 			deload: previewDeload,
 			weekIndex: previewWeekIndex,
 			today: previewToday,
@@ -908,7 +913,8 @@
 			lines: dayExercises.map((exercise) => ({
 				exerciseId: exercise.exerciseId,
 				name: catalogueName(exercise.exerciseId),
-				plan: planExercise(exercise, performanceHistory, previewDeload, unitsPreference)
+				plan: planExercise(exercise, performanceHistory, previewDeload, unitsPreference),
+				loadGuidance: exercise.loadGuidance ?? ''
 			}))
 		};
 		await tick();
@@ -1206,7 +1212,9 @@
 							value={String(routine.weeklyTarget)}
 							onchange={onWeeklyTargetChange}
 							aria-invalid={fieldError('weekly-target') !== undefined}
-							aria-describedby={fieldError('weekly-target') ? 'weekly-target-error' : undefined}
+							aria-describedby={fieldError('weekly-target')
+								? 'weekly-target-error'
+								: 'weekly-target-help'}
 							class="mt-2 min-h-11 w-full [&_select]:h-11 [&_select]:min-h-11"
 						>
 							{#each WEEK_TARGET_OPTIONS as option (option)}
@@ -1215,6 +1223,11 @@
 								</NativeSelect.Option>
 							{/each}
 						</NativeSelect.Root>
+						<p id="weekly-target-help" class="mt-2 text-sm leading-snug text-muted-foreground">
+							Informational for this routine: Progress measures its weekly goal from your
+							profile goal (or the default of 3 when none is set), so changing this target
+							does not change the Progress goal.
+						</p>
 						{#if fieldError('weekly-target')}
 							<p id="weekly-target-error" role="alert" class="mt-2 text-sm leading-snug text-destructive">
 								{fieldError('weekly-target')}
@@ -1330,7 +1343,7 @@
 				</Card.Root>
 			{:else}
 				<div class="mt-4 space-y-5">
-					{#each days as day (day.id)}
+					{#each days as day, dayIndex (day.id)}
 						{@const dayExercises = exercisesForDay(day.id, exercises)}
 						<Card.Root class="w-full">
 							<Card.Header class="space-y-3">
@@ -1359,6 +1372,7 @@
 											type="button"
 											variant="outline"
 											aria-label={'Move day ' + day.name + ' up'}
+											disabled={dayIndex === 0}
 											onclick={() => void moveDay(day, -1)}
 											class="min-h-11 min-w-11"
 										>
@@ -1368,6 +1382,7 @@
 											type="button"
 											variant="outline"
 											aria-label={'Move day ' + day.name + ' down'}
+											disabled={dayIndex === days.length - 1}
 											onclick={() => void moveDay(day, 1)}
 											class="min-h-11 min-w-11"
 										>
@@ -1416,7 +1431,7 @@
 									</div>
 									<div class="flex min-h-11 items-center justify-between gap-3 self-start pt-0 sm:pt-8">
 										<Label for={'day-light-' + day.id} class="text-base font-medium">
-											Light day
+											Light day (display only)
 										</Label>
 										<Switch
 											id={'day-light-' + day.id}
@@ -1489,6 +1504,7 @@
 																	catalogueName(exercise.exerciseId) +
 																	' up in ' +
 																	day.name}
+																disabled={exerciseIndex === 0}
 																onclick={() => void moveExercise(day, exercise, -1)}
 																class="min-h-11 min-w-11"
 															>
@@ -1501,6 +1517,7 @@
 																	catalogueName(exercise.exerciseId) +
 																	' down in ' +
 																	day.name}
+																disabled={exerciseIndex === dayExercises.length - 1}
 																onclick={() => void moveExercise(day, exercise, 1)}
 																class="min-h-11 min-w-11"
 															>
@@ -1615,7 +1632,7 @@
 														</div>
 														<div>
 															<Label for={'ex-load-' + exercise.id} class="text-base font-medium">
-																Load guidance (optional)
+																Load guidance (optional, display only)
 															</Label>
 															<Input
 																id={'ex-load-' + exercise.id}
@@ -1623,9 +1640,13 @@
 																value={exercise.loadGuidance ?? ''}
 																placeholder={unitsPreference === 'imperial' ? 'For example: start near 132 lb' : 'For example: start near 60 kg'}
 																autocomplete="off"
+																aria-describedby={'ex-load-' + exercise.id + '-help'}
 																onchange={(event: Event) => void onLoadGuidanceChange(event, exercise)}
 																class="mt-2 min-h-11 text-base md:text-base"
 															/>
+															<p id={'ex-load-' + exercise.id + '-help'} class="mt-2 text-sm leading-snug text-muted-foreground">
+																Shown in the start preview only; it does not change the planned load.
+															</p>
 														</div>
 														<div>
 															<Label for={'ex-notes-' + exercise.id} class="text-base font-medium">
@@ -1690,6 +1711,7 @@
 										<p class="mt-2 text-base leading-relaxed text-muted-foreground">
 											From routine {routine.name} · week {preview.weekIndex}
 											{preview.deload ? ' · deload week' : ''}
+											{preview.lightDay ? ' · light day (display only)' : ''}
 										</p>
 										{#if preview.deload}
 											<p class="mt-2 text-base font-medium text-foreground">
@@ -1709,6 +1731,11 @@
 													<p class="mt-1 text-sm leading-snug text-muted-foreground">
 														{line.plan.note}
 													</p>
+													{#if line.loadGuidance}
+														<p class="mt-1 text-sm leading-snug text-muted-foreground">
+															Guidance (display only): {line.loadGuidance}
+														</p>
+													{/if}
 												</li>
 											{/each}
 										</ul>
@@ -1825,9 +1852,40 @@
 
 											{#if pickerResults.length === 0}
 												<p class="mt-2 text-base text-muted-foreground">
-													No exercises match that search. Try a different name or clear the
-													equipment filter.
+													No exercises match that search. Try a different name, or clear the
+													search or equipment filter:
 												</p>
+												<div class="mt-3 flex flex-col gap-3 sm:flex-row">
+													<Button
+														type="button"
+														variant="outline"
+														disabled={pickerQuery === ''}
+														onclick={() => (pickerQuery = '')}
+														class="min-h-11 px-4 text-base"
+													>
+														Clear search
+													</Button>
+													<Button
+														type="button"
+														variant="outline"
+														disabled={pickerEquipment === ''}
+														onclick={() => (pickerEquipment = '')}
+														class="min-h-11 px-4 text-base"
+													>
+														Clear equipment filter
+													</Button>
+													<Button
+														type="button"
+														disabled={pickerQuery === '' && pickerEquipment === ''}
+														onclick={() => {
+															pickerQuery = '';
+															pickerEquipment = '';
+														}}
+														class="min-h-11 px-4 text-base"
+													>
+														Clear search and filter
+													</Button>
+												</div>
 											{:else}
 												<ul
 													class="mt-3 list-none space-y-2 p-0"

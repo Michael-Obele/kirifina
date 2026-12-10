@@ -23,10 +23,13 @@ export interface BmiValue {
 	healthyWeightKg: { min: number; max: number };
 }
 
+// Boundaries are low-inclusive / high-exclusive, matching the category
+// test below (raw < 18.5, raw < 25, raw < 30), so the labels and the
+// healthy-weight range describe the same bands the test uses.
 const CATEGORY_LABELS: Record<BmiCategory, string> = {
 	underweight: 'Underweight (below 18.5)',
-	healthy: 'Healthy range (18.5 to 24.9)',
-	overweight: 'Overweight (25 to 29.9)',
+	healthy: 'Healthy range (18.5 to below 25)',
+	overweight: 'Overweight (25 to below 30)',
 	obese: 'Obese (30 and above)'
 };
 
@@ -49,7 +52,10 @@ export function calculateBmi(input: BmiInput): Outcome<BmiValue> {
 		categoryLabel: CATEGORY_LABELS[category],
 		healthyWeightKg: {
 			min: roundTo(18.5 * heightM * heightM, 2),
-			max: roundTo(24.9 * heightM * heightM, 2)
+			// Highest 0.01 kg weight still below BMI 25 at this height:
+			// the healthy band is BMI < 25, so the weight at exactly 25
+			// already falls in the overweight band.
+			max: roundTo(Math.floor(25 * heightM * heightM * 100 - 1e-9) / 100, 2)
 		}
 	});
 }

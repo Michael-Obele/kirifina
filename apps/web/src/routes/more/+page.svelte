@@ -52,7 +52,10 @@
 	});
 
 	async function chooseUnits(next: UnitsPreference): Promise<void> {
-		if (saving || next === units) return;
+		// With no saved profile the metric button only shows the default,
+		// so choosing it must still save an explicit profile instead of
+		// early-returning on the default value.
+		if (saving || (next === units && profile !== null)) return;
 		saving = true;
 		saveError = null;
 		announcement = '';

@@ -12,6 +12,16 @@ describe('heart-rate-zones calculator from max HR', () => {
 		expect(result.value.zones[4]).toMatchObject({ percentLow: 90, percentHigh: 100, lowBpm: 171, highBpm: 190 });
 	});
 
+	test('zone boundaries are labelled low-inclusive, high-exclusive', () => {
+		const result = calculateHeartRateZones({ maxHeartRateBpm: 190 });
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.value.zones[0].bpmLabel).toBe('95 to below 114 bpm');
+		expect(result.value.zones[0].percentLabel).toBe('50 to below 60% of max');
+		expect(result.value.zones[0].boundaryNote).toContain('high end excluded');
+		expect(result.value.zones[4].bpmLabel).toBe('171 to 190 bpm, top included');
+	});
+
 	test('every zone name is text, never colour alone', () => {
 		const result = calculateHeartRateZones({ maxHeartRateBpm: 180 });
 		expect(result.ok).toBe(true);

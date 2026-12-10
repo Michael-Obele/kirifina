@@ -41,6 +41,19 @@ describe('plates-per-side calculator', () => {
 		expect(result.value.exact).toBe(false);
 	});
 
+	test('an overshoot past the target reports a negative remainder, never exact', () => {
+		const result = calculatePlatesPerSide({
+			targetLoadKg: 100,
+			barLoadKg: 20.01,
+			platesKg: [39.996]
+		});
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.value.achievedLoadKg).toBe(100.01);
+		expect(result.value.remainderKg).toBe(-0.01);
+		expect(result.value.exact).toBe(false);
+	});
+
 	test('a target below the bar is rejected under the target field', () => {
 		const result = calculatePlatesPerSide({ targetLoadKg: 10, barLoadKg: 20, platesKg: PLATES });
 		expect(result.ok).toBe(false);

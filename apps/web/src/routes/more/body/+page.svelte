@@ -114,6 +114,14 @@
 		return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(parsed);
 	}
 
+	// Photo timestamps are instants: show the device-local calendar date
+	// of that instant, never the UTC date slice of the ISO string.
+	function photoDateLabel(photo: MediaBlobRecord): string {
+		const parsed = new Date(photo.capturedAt);
+		if (Number.isNaN(parsed.getTime())) return formattedDate(photo.capturedAt.slice(0, 10));
+		return formattedDate(localDateString(parsed));
+	}
+
 	function describeCause(cause: unknown): string {
 		return cause instanceof Error ? cause.message : String(cause);
 	}
@@ -224,11 +232,15 @@
 		photoError = null;
 		try {
 			const processed = await processProgressPhoto(file);
+			// Prefer the file's own modification time; fall back to now
+			// only when the browser reports no usable lastModified.
+			const capturedAtIso =
+				file.lastModified > 0 ? new Date(file.lastModified).toISOString() : new Date().toISOString();
 			const mediaRecord = makeMediaRecord(
 				crypto.randomUUID(),
 				'progress-photo',
 				processed.blob,
-				new Date().toISOString(),
+				capturedAtIso,
 				processed
 			);
 			await localMedia.put(mediaRecord);
@@ -259,13 +271,18 @@
 		}
 	}
 
-	function trendText(trend: KindTrend): string {
+	// Concise chart label: latest value and latest change only. The full
+	// history already lives in the Records list below, so the sparkline
+	// never enumerates every historical point.
+	function trendSummary(trend: KindTrend): string {
 		const label = bodyKindLabel(trend.kind);
-		const points = trend.series
-			.map((record) => formatBodyValue(trend.kind, record.value, units) + ' on ' + formattedDate(record.date))
-			.join(', ');
+		const latest =
+			'latest ' +
+			formatBodyValue(trend.kind, trend.latest.value, units) +
+			' on ' +
+			formattedDate(trend.latest.date);
 		if (trend.delta === null) {
-			return label + ' trend: ' + points + '. Add another entry to see the change.';
+			return label + ' trend: ' + latest + '. Only one entry so far.';
 		}
 		const change =
 			trend.delta.direction === 'flat'
@@ -275,7 +292,7 @@
 					' since ' +
 					formattedDate(trend.delta.previous.date) +
 					'.';
-		return label + ' trend: ' + points + '. Latest change: ' + change;
+		return label + ' trend: ' + latest + '. ' + change;
 	}
 </script>
 
@@ -432,8 +449,8 @@
 			<section aria-labelledby="body-trends-heading" class="mt-10">
 				<h2 id="body-trends-heading" class="font-heading text-3xl font-semibold uppercase tracking-wide">Trends</h2>
 				<p class="mt-2 max-w-prose text-base leading-relaxed text-muted-foreground">
-					Latest value and change for each measurement you track. Every line also has the same
-					words underneath it.
+					Latest value and change for each measurement you track. Full history is in Records
+					below.
 				</p>
 				<ul class="mt-4 grid gap-4 sm:grid-cols-2">
 					{#each trends as trend (trend.kind)}
@@ -448,7 +465,7 @@
 								viewBox="0 0 100 36"
 								class="mt-3 h-16 w-full"
 								role="img"
-								aria-label={trendText(trend)}
+								aria-label={trendSummary(trend)}
 								preserveAspectRatio="none"
 							>
 								<polyline
@@ -474,7 +491,6 @@
 									{formattedDate(trend.delta.previous.date)}.
 								{/if}
 							</p>
-							<p class="mt-1 text-sm leading-relaxed text-muted-foreground">{trendText(trend)}</p>
 						</li>
 					{/each}
 				</ul>
@@ -554,7 +570,7 @@
 					<p id="progress-photo-error" role="alert" class="mt-2 text-sm leading-snug text-destructive">{photoError}</p>
 				{:else}
 					<p id="progress-photo-hint" class="mt-2 text-sm leading-snug text-muted-foreground">
-						{photoBusy ? 'Preparing photo on this device…' : 'JPEG, PNG or HEIC photos are downsized to a maximum of 1280 pixels.'}
+						{photoBusy ? 'Preparing photo on this device…' : 'JPEG and PNG photos are downsized to a maximum of 1280 pixels on this device. HEIC photos cannot be read by this browser, so convert HEIC to JPEG first.'}
 					</p>
 				{/if}
 			</div>
@@ -570,7 +586,7 @@
 							{#if photoUrls[photo.id]}
 								<img
 									src={photoUrls[photo.id]}
-									alt={'Progress photo from ' + formattedDate(photo.capturedAt.slice(0, 10))}
+									alt={'Progress photo from ' + photoDateLabel(photo)}
 									class="aspect-[4/3] w-full object-cover"
 								/>
 							{:else}
@@ -580,7 +596,7 @@
 							{/if}
 							<div class="flex flex-wrap items-center justify-between gap-2 p-3">
 								<p class="text-sm leading-snug text-muted-foreground">
-									{formattedDate(photo.capturedAt.slice(0, 10))}
+									{photoDateLabel(photo)}
 									{#if photo.width !== null && photo.height !== null}
 										· {photo.width} × {photo.height}
 									{/if}
@@ -590,7 +606,7 @@
 									variant="destructive"
 									onclick={() => askDeletePhoto(photo)}
 									class="min-h-11 min-w-11 px-3 text-base"
-									aria-label={'Delete progress photo from ' + formattedDate(photo.capturedAt.slice(0, 10))}
+									aria-label={'Delete progress photo from ' + photoDateLabel(photo)}
 								>
 									<Trash aria-hidden="true" /> Delete
 								</Button>
@@ -630,7 +646,7 @@
 			<AlertDialog.Title>Delete this photo?</AlertDialog.Title>
 			<AlertDialog.Description>
 				{#if pendingDeletePhoto !== null}
-					The progress photo from {formattedDate(pendingDeletePhoto.capturedAt.slice(0, 10))} will
+					The progress photo from {photoDateLabel(pendingDeletePhoto)} will
 					be permanently deleted from this device.
 				{/if}
 			</AlertDialog.Description>

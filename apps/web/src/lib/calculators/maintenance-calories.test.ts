@@ -52,5 +52,16 @@ describe('maintenance-calories calculator: Mifflin-St Jeor', () => {
 		expect(calculateMaintenanceCalories({ ...base, ageYears: 5 }).ok).toBe(false);
 		expect(calculateMaintenanceCalories({ ...base, ageYears: 140 }).ok).toBe(false);
 		expect(calculateMaintenanceCalories({ ...base, weightKg: Number.POSITIVE_INFINITY }).ok).toBe(false);
+		// Tiny weight + old age makes the Mifflin-St Jeor BMR negative for
+		// a woman (10 - 500 + small terms - 161); that must be rejected,
+		// never displayed as a negative BMR or maintenance figure.
+		const implausible = calculateMaintenanceCalories({
+			sex: 'female',
+			weightKg: 20,
+			heightCm: 120,
+			ageYears: 100,
+			activity: 'sedentary'
+		});
+		expect(implausible.ok).toBe(false);
 	});
 });

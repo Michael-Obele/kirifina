@@ -66,6 +66,21 @@ export function calculateMaintenanceCalories(
 
 	const base = 10 * input.weightKg + 6.25 * input.heightCm - 5 * input.ageYears;
 	const bmr = input.sex === 'male' ? base + 5 : base - 161;
+	// Extreme-but-individually-valid inputs (tiny weight with great age,
+	// huge weight and height) can make the formula non-positive or
+	// absurd. Reject those combinations instead of showing a negative
+	// or impossible BMR; the error sits under Weight as the field whose
+	// combination with height and age produced it.
+	if (!(bmr > 0) || bmr < 500) {
+		errors.weightKg =
+			'These weight, height and age values give an implausibly low basal metabolic rate. Check the three values and try again.';
+		return fail(errors);
+	}
+	if (bmr > 6000) {
+		errors.weightKg =
+			'These weight, height and age values give an implausibly high basal metabolic rate. Check the three values and try again.';
+		return fail(errors);
+	}
 	const multiplier = ACTIVITY_MULTIPLIERS[input.activity];
 	return ok({
 		bmrKcal: Math.round(bmr),

@@ -19,6 +19,7 @@ import {
 	parseRoutineProvenance,
 	performanceSetsFrom,
 	planExercise,
+	roundUpToHalfKg,
 	routineProvenanceNotes,
 	weekIndexFromAnchor,
 	type PerformanceSet
@@ -277,6 +278,22 @@ describe('mostRecentPerformance', () => {
 	});
 });
 
+describe('half-kg rounding and date validation', () => {
+	test('roundUpToHalfKg always lands at or above the value', () => {
+		expect(roundUpToHalfKg(60.1)).toBe(60.5);
+		expect(roundUpToHalfKg(60.24)).toBe(60.5);
+		expect(roundUpToHalfKg(60.5)).toBe(60.5);
+		expect(roundUpToHalfKg(60)).toBe(60);
+	});
+
+	test('an overflow anchor date is invalid, not rolled into March', () => {
+		// 2026-02-31 does not exist; week counting clamps to week 1
+		// instead of treating the anchor as 2026-03-03.
+		expect(weekIndexFromAnchor('2026-02-31', '2026-03-15')).toBe(1);
+		expect(weekIndexFromAnchor('2026-02-28', '2026-03-15')).toBe(3);
+	});
+});
+
 describe('progression', () => {
 	test('increments load by 2.5 kg after a beaten target', () => {
 		const history = [
@@ -317,6 +334,37 @@ describe('progression', () => {
 		expect(plan.beaten).toBe(true);
 		expect(plan.loadKg).toBeNull();
 		expect(plan.reps).toBe(13); // best 12 reps beaten, so +1 rep
+	});
+
+	test('adds 5 seconds after a beaten bodyweight duration target', () => {
+		const history = [
+			perfSet({
+				exerciseId: 'exercise-plank',
+				loadKg: null,
+				reps: null,
+				durationSec: 70
+			}),
+			perfSet({
+				exerciseId: 'exercise-plank',
+				loadKg: null,
+				reps: null,
+				durationSec: 65,
+				order: 1
+			})
+		];
+		const plan = planExercise(
+			routineExercise({
+				exerciseId: 'exercise-plank',
+				targetReps: null,
+				targetDurationSec: 60
+			}),
+			history,
+			false
+		);
+		expect(plan.beaten).toBe(true);
+		expect(plan.loadKg).toBeNull();
+		expect(plan.durationSec).toBe(75); // best 70 seconds beaten, so +5 seconds
+		expect(plan.note).toContain('Up 5 seconds');
 	});
 
 	test('no history prefills only the target, with no load', () => {
