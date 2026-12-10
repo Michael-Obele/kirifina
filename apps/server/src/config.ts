@@ -61,8 +61,17 @@ export function normalizeOrigin(raw: string): string | null {
  * mode must never allow every origin. Error messages name the
  * variable only; submitted values are never printed.
  */
-export function parseTrustedOrigins(raw: string | undefined): string[] {
+export function parseTrustedOrigins(
+  raw: string | undefined,
+  env: Env = {},
+): string[] {
+  const production = env.NODE_ENV?.trim() === "production";
   if (raw === undefined || raw.trim() === "") {
+    if (production) {
+      throw new Error(
+        "TRUSTED_ORIGINS must be set explicitly in production (no default origins are trusted)",
+      );
+    }
     return [...DEFAULT_TRUSTED_ORIGINS];
   }
   const parts = raw
@@ -70,6 +79,11 @@ export function parseTrustedOrigins(raw: string | undefined): string[] {
     .map((p) => p.trim())
     .filter((p) => p.length > 0);
   if (parts.length === 0) {
+    if (production) {
+      throw new Error(
+        "TRUSTED_ORIGINS must be set explicitly in production (no default origins are trusted)",
+      );
+    }
     return [...DEFAULT_TRUSTED_ORIGINS];
   }
   const origins: string[] = [];
@@ -140,7 +154,7 @@ export function loadConfig(env: Env = Bun.env): ServerConfig {
     mode: modeRaw,
     databaseUrl: env.DATABASE_URL as string,
     authSecret: env.BETTER_AUTH_SECRET as string,
-    trustedOrigins: parseTrustedOrigins(env.TRUSTED_ORIGINS),
+    trustedOrigins: parseTrustedOrigins(env.TRUSTED_ORIGINS, env),
     baseUrl,
   };
 }

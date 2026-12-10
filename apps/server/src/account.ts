@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, like, or } from "drizzle-orm";
 import type { Db } from "./db/client.ts";
 import { ENTITY_DEFS } from "./entities.ts";
 import { session, user, verification } from "./db/schema.ts";
@@ -24,6 +24,17 @@ export async function deleteAccount(
     if (email) {
       await tx.delete(verification).where(eq(verification.identifier, email));
     }
+    // Password-reset rows are keyed reset-password:<token> with the
+    // account id stored as the value (Better Auth); also match the
+    // email value so no reset row naming this account survives.
+    await tx
+      .delete(verification)
+      .where(
+        and(
+          like(verification.identifier, "reset-password:%"),
+          or(eq(verification.value, ownerId), ...(email ? [eq(verification.value, email)] : [])),
+        ),
+      );
     await tx.delete(session).where(eq(session.userId, ownerId));
     await tx.delete(user).where(eq(user.id, ownerId));
 

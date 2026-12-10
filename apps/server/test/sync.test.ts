@@ -184,7 +184,7 @@ describe("push and pull", () => {
   });
 });
 
-describe("conflicts: version guard and last-write-wins", () => {
+describe("conflicts: version guard (immediate-successor rule)", () => {
   test("a stale write is rejected and the server version is returned", async () => {
     const app = ctx.appForMode("multi");
     const a = await signUp(app, "a@example.com");
@@ -212,7 +212,7 @@ describe("conflicts: version guard and last-write-wins", () => {
     expect(page.changes[page.changes.length - 1]?.record).toEqual(v2);
   });
 
-  test("a timestamp-stale advancing write is rejected; omitted fields keep server values", async () => {
+  test("an immediate successor is accepted regardless of client clock; writes store whole (no field merge)", async () => {
     const app = ctx.appForMode("multi");
     const a = await signUp(app, "a@example.com");
 
@@ -226,34 +226,74 @@ describe("conflicts: version guard and last-write-wins", () => {
     const pushedV2 = await push(app, a.cookie, [v2]);
     expect(pushedV2.acceptedIds).toEqual([id(11)]);
 
-    // v3 with an older updatedAt than the server v2: rejected.
+    // v3 is the immediate successor of the stored v2, so version (not
+    // the claimed updatedAt, which is older) decides: accepted whole.
     const staleV3 = routineExercise(id(11), {
       version: 3,
       updatedAt: T1,
       targetReps: 99,
       targetDurationSec: 60,
     });
-    const rejected = await push(app, a.cookie, [staleV3]);
-    expect(rejected.acceptedIds).toEqual([]);
-    expect(rejected.conflicts).toHaveLength(1);
-    expect(rejected.conflicts[0]?.serverVersion).toBe(2);
+    const acceptedStale = await push(app, a.cookie, [staleV3]);
+    expect(acceptedStale.acceptedIds).toEqual([id(11)]);
+    expect(acceptedStale.conflicts).toEqual([]);
 
-    // A proper v3 (newer timestamp) that omits loadGuidance keeps
-    // the server value for that field (field-level merge).
+    // A successor that omits the optional loadGuidance stores the
+    // record whole: the field stays omitted (no field-level merge
+    // resurrecting the server value).
     const { loadGuidance: _omit, ...withoutGuidance } = v.parse(
       RoutineExerciseSchema,
-      routineExercise(id(11), { version: 3, updatedAt: T3, targetReps: 15 }),
+      routineExercise(id(11), { version: 4, updatedAt: T3, targetReps: 15 }),
     );
     void _omit;
-    const v3 = await push(app, a.cookie, [withoutGuidance as unknown as SyncRecord]);
-    expect(v3.acceptedIds).toEqual([id(11)]);
-    expect(v3.accepted[0]?.version).toBe(3);
+    const v4 = await push(app, a.cookie, [withoutGuidance as unknown as SyncRecord]);
+    expect(v4.acceptedIds).toEqual([id(11)]);
+    expect(v4.accepted[0]?.version).toBe(4);
 
     const page = await pull(app, a.cookie, 0);
     const stored = page.changes[page.changes.length - 1]?.record as RoutineExercise;
     expect(stored.targetReps).toBe(15);
-    expect(stored.loadGuidance).toBe("light");
+    expect(stored.loadGuidance).toBeUndefined();
     expect(stored.createdAt).toBe(T1);
+  });
+
+  test("a divergent advancing write that skips versions is rejected, never merged", async () => {
+    const app = ctx.appForMode("multi");
+    const a = await signUp(app, "a@example.com");
+    await push(app, a.cookie, [workout(id(13))]);
+    const serverV2 = workout(id(13), { version: 2, updatedAt: T2, title: "Server title" });
+    await push(app, a.cookie, [serverV2]);
+
+    // A late device still based on v1 edits notes three times offline
+    // (v5, carrying the old title) and pushes after the server is at
+    // v2: divergent advancing write, rejected with the server record.
+    const late = workout(id(13), {
+      version: 5,
+      updatedAt: T5,
+      title: "Morning",
+      notes: "Late notes",
+    });
+    const res = await push(app, a.cookie, [late]);
+    expect(res.acceptedIds).toEqual([]);
+    expect(res.conflicts).toHaveLength(1);
+    expect(res.conflicts[0]?.serverVersion).toBe(2);
+    expect(res.conflicts[0]?.serverRecord.record).toEqual(serverV2);
+
+    const page = await pull(app, a.cookie, 0);
+    expect(page.changes[page.changes.length - 1]?.record).toEqual(serverV2);
+
+    // Resolving as the immediate successor of the server version
+    // (the client's keep-local choice) is accepted fast-forward.
+    const resolved = workout(id(13), {
+      version: 3,
+      updatedAt: T5,
+      title: "Morning",
+      notes: "Late notes",
+    });
+    const repush = await push(app, a.cookie, [resolved]);
+    expect(repush.accepted).toEqual([
+      expect.objectContaining({ id: id(13), version: 3 }),
+    ]);
   });
 
   test("two devices converge after interleaved offline edits", async () => {
@@ -302,7 +342,7 @@ describe("conflicts: version guard and last-write-wins", () => {
 });
 
 describe("tombstones", () => {
-  test("a newer tombstone beats an older edit; a newer edit resurrects", async () => {
+  test("a successor tombstone beats an older edit; a successor edit resurrects", async () => {
     const app = ctx.appForMode("multi");
     const a = await signUp(app, "a@example.com");
     await push(app, a.cookie, [workout(id(20))]);
@@ -329,7 +369,8 @@ describe("tombstones", () => {
     expect(lateEdit.acceptedIds).toEqual([]);
     expect(lateEdit.conflicts[0]?.serverRecord.record.deletedAt).toBe(T3);
 
-    // An older-timestamp tombstone loses to a newer server edit.
+    // A successor tombstone wins by version even though its claimed
+    // clock is older than the v2 edit's (clocks never decide).
     await push(app, a.cookie, [workout(id(21))]);
     await push(
       app,
@@ -339,8 +380,8 @@ describe("tombstones", () => {
     const oldTombstone = await push(app, a.cookie, [
       workout(id(21), { version: 3, updatedAt: T3, deletedAt: T3 }),
     ]);
-    expect(oldTombstone.acceptedIds).toEqual([]);
-    expect(oldTombstone.conflicts[0]?.serverVersion).toBe(2);
+    expect(oldTombstone.acceptedIds).toEqual([id(21)]);
+    expect(oldTombstone.conflicts).toEqual([]);
 
     // A newer edit over the tombstone resurrects it, cleared.
     const resurrect = workout(id(20), {
@@ -357,7 +398,7 @@ describe("tombstones", () => {
     expect(final20).toHaveLength(1);
     expect(final20[0]?.record).toEqual(resurrect);
     const final21 = page.changes.filter((c) => c.record.id === id(21));
-    expect((final21[0]?.record as Workout).title).toBe("Kept");
+    expect((final21[0]?.record as Workout).deletedAt).toBe(T3);
   });
 });
 
@@ -430,6 +471,27 @@ describe("sequence ordering and clock skew", () => {
   });
 });
 
+describe("pull pagination", () => {
+  test("pull returns at most one page and the next page continues after it", async () => {
+    const app = ctx.appForMode("multi");
+    const a = await signUp(app, "page@example.com");
+    const records = Array.from({ length: 501 }, (_, i) => workout(id(1000 + i)));
+    await push(app, a.cookie, records);
+
+    const page1 = await pull(app, a.cookie, 0);
+    expect(page1.changes).toHaveLength(500);
+    expect(page1.nextSequence).toBe(page1.changes[499]?.sequence ?? -1);
+
+    const page2 = await pull(app, a.cookie, page1.nextSequence);
+    expect(page2.changes).toHaveLength(1);
+    expect(page2.changes[0]?.record.id).toBe(id(1500));
+    expect(page2.nextSequence).toBeGreaterThan(page1.nextSequence);
+
+    const page3 = await pull(app, a.cookie, page2.nextSequence);
+    expect(page3.changes).toEqual([]);
+  }, 30000);
+});
+
 describe("multi-account isolation on push and pull", () => {
   test("B cannot overwrite, read, or claim A's records", async () => {
     const app = ctx.appForMode("multi");
@@ -451,6 +513,8 @@ describe("multi-account isolation on push and pull", () => {
     const hijackRes = await push(app, b.cookie, [hijack]);
     expect(hijackRes.acceptedIds).toEqual([]);
     expect(hijackRes.conflicts).toEqual([]);
+    // Rejected verdict carries the id + reason only, no serverRecord.
+    expect(hijackRes.rejected).toEqual([{ id: id(50), reason: "foreign_owned" }]);
 
     // B's own records work and stay B's.
     const bRecord = workout(id(51), { title: "B only" });
@@ -462,5 +526,15 @@ describe("multi-account isolation on push and pull", () => {
 
     const bPull = await pull(app, b.cookie, 0);
     expect(bPull.changes.map((c) => c.record.id)).toEqual([id(51)]);
+  });
+
+  test("an id already used by a different entity kind is rejected with id + reason", async () => {
+    const app = ctx.appForMode("multi");
+    const a = await signUp(app, "kind@example.com");
+    await push(app, a.cookie, [workout(id(52))]);
+    const clash = await push(app, a.cookie, [place(id(52))]);
+    expect(clash.acceptedIds).toEqual([]);
+    expect(clash.conflicts).toEqual([]);
+    expect(clash.rejected).toEqual([{ id: id(52), reason: "entity_kind_conflict" }]);
   });
 });

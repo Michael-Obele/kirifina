@@ -6,11 +6,12 @@ import {
 	backfillOutbox,
 	clearOutboxEntries,
 	getLocalSyncRecords,
+	ensureAccountScope,
 	listConflictIds,
 	listOutbox,
 	loadSyncSettings,
 	saveBackfilledFor,
-	saveConflicts,
+	saveConflictsAndClearOutbox,
 	saveLastSequence,
 	saveSignedInEmail,
 	applyServerRecords
@@ -39,13 +40,14 @@ export async function activeServerClient(): Promise<ServerClient | null> {
 	return new ServerClient({ baseUrl: settings.serverUrl });
 }
 
-function browserPorts(client: ServerClient): SyncPorts {
+function browserPorts(client: ServerClient, ownerId: string): SyncPorts {
 	return {
 		client,
+		ownerId,
 		listOutbox,
 		getLocalRecords: getLocalSyncRecords,
 		clearOutbox: clearOutboxEntries,
-		saveConflicts,
+		saveConflictsAndClearOutbox,
 		listConflictIds,
 		getSequence: async () => (await loadSyncSettings()).lastSequence,
 		setSequence: saveLastSequence,
@@ -98,6 +100,7 @@ export async function syncNow(): Promise<SyncResult | null> {
 					accepted: 0,
 					conflicts: 0,
 					unverdicted: 0,
+					rejected: 0,
 					pulled: 0,
 					applied: 0,
 					sequence: (await loadSyncSettings()).lastSequence,
@@ -114,15 +117,19 @@ export async function syncNow(): Promise<SyncResult | null> {
 				accepted: 0,
 				conflicts: 0,
 				unverdicted: 0,
+				rejected: 0,
 				pulled: 0,
 				applied: 0,
 				sequence: (await loadSyncSettings()).lastSequence,
 				message: 'Sign-in expired. Sign in again to sync; logging keeps working offline.'
 			};
 		}
-		await saveSignedInEmail(me.email);
+		// Scope cursor/outbox/conflicts to this server + account
+		// (resetting on an account switch), then backfill at most
+		// once for a first scoped account — never for a switch.
+		await ensureAccountScope(client.baseUrl, me.id, me.email);
 		await maybeBackfill(me);
-		const result = await runSync(browserPorts(client));
+		const result = await runSync(browserPorts(client, me.id));
 		if (result.status === 'synced') {
 			retryAttempt = 0;
 			clearRetryTimer();
@@ -147,31 +154,39 @@ export async function syncNow(): Promise<SyncResult | null> {
 	}
 }
 
-/** First-connect backfill, once per server + account on this device. */
-export async function maybeBackfill(me: Pick<ServerUser, 'email'>): Promise<number> {
+/** First-connect backfill, once per server + accountId on this
+ * device and only for the first scoped account: an account switch
+ * clears the previous account's queue and suppresses backfill, so
+ * another account's local records are never uploaded to this
+ * account. Records created under the signed-in account queue
+ * through normal mutations. */
+export async function maybeBackfill(me: Pick<ServerUser, 'id' | 'email'>): Promise<number> {
 	const settings = await loadSyncSettings();
 	if (settings.serverUrl === null) return 0;
-	const marker = settings.serverUrl + '|' + me.email;
-	if (settings.backfilledFor === marker) return 0;
+	const decision = await ensureAccountScope(settings.serverUrl, me.id, me.email);
+	if (!decision.allowBackfill) return 0;
 	const queued = await backfillOutbox();
-	await saveBackfilledFor(marker);
+	await saveBackfilledFor(decision.scope);
 	return queued;
 }
 
 export type ObservedConnection =
 	| { kind: 'not-configured' }
 	| { kind: 'unreachable' }
+	| { kind: 'unverified' }
 	| { kind: 'reachable-signed-out' }
 	| { kind: 'connected'; email: string };
 
 /** Observe the real connection state for the settings badge. Only
  * states the server actually answered are returned: a network failure
- * is 'unreachable', a 401 is 'reachable-signed-out'. */
+ * is 'unreachable', a 401 is 'reachable-signed-out', and any other
+ * answered-but-unusable reply (bad account payload, server error) is
+ * 'unverified' — distinct from unreachable, never guessed. */
 export async function observeConnection(client: ServerClient): Promise<ObservedConnection> {
 	try {
 		const me = await client.me();
 		if (me !== null) {
-			await saveSignedInEmail(me.email);
+			await ensureAccountScope(client.baseUrl, me.id, me.email);
 			return { kind: 'connected', email: me.email };
 		}
 		await saveSignedInEmail(null);
@@ -180,7 +195,7 @@ export async function observeConnection(client: ServerClient): Promise<ObservedC
 		if (cause instanceof ServerClientError && cause.unreachable) {
 			return { kind: 'unreachable' };
 		}
-		throw cause;
+		return { kind: 'unverified' };
 	}
 }
 

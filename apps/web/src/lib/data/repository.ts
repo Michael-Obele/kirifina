@@ -28,9 +28,9 @@ import {
 	type Workout,
 	type WorkoutSet
 } from '@kirifina/shared';
-import { getStore, writeStoresAtomically, type StoreName } from './db';
+import { getStore, idbRequest, transactStores, writeStoresAtomically, type StoreName } from './db';
 import { kindForStore } from '../sync/entities';
-import type { OutboxEntry } from '../sync/merge';
+import { syncRecordsEqual, type OutboxEntry } from '../sync/merge';
 
 /** Window event fired after every local sync-record mutation (M6-T2).
  * The sync trigger in src/lib/sync/wiring.ts listens for it; records
@@ -74,6 +74,11 @@ export interface Repository<T> {
  * putFromServer() is the pull path and never queues an outbox entry. */
 export interface SyncRepository<T extends RecordMeta> extends Repository<T> {
 	putFromServer(record: T): Promise<T>;
+	/** Write a conflict-resolution record, its outbox entry and the
+	 * deletion of the resolved conflict in ONE transaction, so a
+	 * crash cannot leave the resolution written but the conflict
+	 * still listed (or the reverse). */
+	putAndDeleteConflict(record: T, conflictRecordId: string): Promise<T>;
 	/** Every validated row including tombstones (backfill, sync reads). */
 	listAll(): Promise<ListResult<T>>;
 	delete(id: string): Promise<T | null>;
@@ -208,10 +213,69 @@ export function createSyncRepository<T extends RecordMeta>(
 		return parsed;
 	}
 
+	async function putAndDeleteConflict(record: T, conflictRecordId: string): Promise<T> {
+		const parsed = validate(record);
+		const kind = kindForStore(storeName);
+		if (kind === null) throw new Error('[repository] ' + storeName + ' is not a sync store');
+		const entry: OutboxEntry = {
+			recordId: parsed.id,
+			entity: kind,
+			storeName,
+			version: parsed.version,
+			queuedAt: new Date().toISOString()
+		};
+		await writeStoresAtomically([
+			{ storeName, value: parsed },
+			{ storeName: 'outbox', value: entry },
+			{ storeName: 'conflicts', deleteKey: conflictRecordId }
+		]);
+		notifyLocalMutation();
+		return parsed;
+	}
+
 	async function putFromServer(record: T): Promise<T> {
 		const parsed = validate(record);
-		await getStore<T>(storeName).put(parsed);
-		return parsed;
+		// Re-check inside the write transaction: the pull plan was
+		// computed earlier, and a local edit may have landed (and
+		// queued an outbox entry) since. A pending outbox entry, a
+		// newer local version, or an equal version with different
+		// payload all mean this server copy raced a local edit and
+		// must not overwrite it; the local write will be judged by
+		// the next push instead.
+		const readExisting = (raw: unknown): T | null => {
+			if (raw === undefined || raw === null) return null;
+			const checked = v.safeParse(schema, raw);
+			return checked.success ? checked.output : null;
+		};
+		const raced = (existing: T | null): boolean =>
+			existing !== null &&
+			(existing.version > parsed.version ||
+				(existing.version === parsed.version &&
+					!syncRecordsEqual(existing as never, parsed as never)));
+		return transactStores<T>(
+			[storeName, 'outbox'],
+			'readwrite',
+			async (tx) => {
+				const recordStore = tx.objectStore(storeName);
+				const pending = (await idbRequest(
+					tx.objectStore('outbox').get(parsed.id)
+				)) as OutboxEntry | undefined;
+				const existing = readExisting(await idbRequest(recordStore.get(parsed.id)));
+				if (pending !== undefined && pending !== null) return existing ?? parsed;
+				if (raced(existing)) return existing as T;
+				await idbRequest(recordStore.put(parsed));
+				return parsed;
+			},
+			async () => {
+				const pending = await getStore<OutboxEntry>('outbox').get(parsed.id);
+				const existing = await base.get(parsed.id);
+				if ((pending !== undefined && pending !== null) || raced(existing)) {
+					return existing ?? parsed;
+				}
+				await getStore<T>(storeName).put(parsed);
+				return parsed;
+			}
+		);
 	}
 
 	async function deleteRecord(id: string): Promise<T | null> {
@@ -226,7 +290,14 @@ export function createSyncRepository<T extends RecordMeta>(
 		});
 	}
 
-	return { ...base, put, putFromServer, listAll: () => baseAll.list(), delete: deleteRecord };
+	return {
+		...base,
+		put,
+		putFromServer,
+		putAndDeleteConflict,
+		listAll: () => baseAll.list(),
+		delete: deleteRecord
+	};
 }
 
 /** Diagnostic marker for /storage-proof. Web-local shape built from the

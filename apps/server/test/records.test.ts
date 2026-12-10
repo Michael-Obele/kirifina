@@ -91,6 +91,20 @@ describe("owner scoping", () => {
     expect(await workoutsRepo.remove(ctx.db, a.userId, w.id)).toBe(true);
   });
 
+  test("update stamps a fresh shared sequence above the insert sequence", async () => {
+    const app = ctx.appForMode("multi");
+    const a = await signUp(app, "seq-update@example.com");
+    const w = workout("66666666-6666-4666-8666-666666666666");
+    const inserted = await workoutsRepo.insert(ctx.db, a.userId, w);
+    const updated = await workoutsRepo.update(
+      ctx.db,
+      a.userId,
+      workout(w.id, { version: 2, title: "Edited" }),
+    );
+    expect(updated?.sequence).toBeGreaterThan(inserted.sequence);
+    expect((await workoutsRepo.get(ctx.db, a.userId, w.id))?.sequence).toBe(updated?.sequence);
+  });
+
   test("server sequence is shared and increasing across entities", async () => {
     const app = ctx.appForMode("multi");
     const a = await signUp(app, "seq@example.com");

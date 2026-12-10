@@ -138,6 +138,37 @@ describe("CORS on actual requests", () => {
   });
 });
 
+
+describe("origin check on cookie-authenticated non-safe routes", () => {
+  test("sync push from a disallowed origin is rejected before the body is parsed", async () => {
+    const app = ctx.appForMode("multi");
+    const up = await signUpWithOrigin(app, ALLOWED_ORIGIN, "origin-push@example.com");
+    expect(up.status).toBe(200);
+    const setCookies =
+      typeof up.headers.getSetCookie === "function" ? up.headers.getSetCookie() : [];
+    const cookie = setCookies.map((c: string) => c.split(";")[0]).join("; ");
+
+    const evil = await app.fetch(
+      new Request("http://localhost/api/sync/push", {
+        method: "POST",
+        headers: { cookie, origin: DISALLOWED_ORIGIN, "content-type": "text/plain" },
+        body: JSON.stringify({ records: [] }),
+      }),
+    );
+    expect(evil.status).toBe(403);
+    expect(((await evil.json()) as { error: { code: string } }).error.code).toBe("invalid_origin");
+
+    const plain = await app.fetch(
+      new Request("http://localhost/api/sync/push", {
+        method: "POST",
+        headers: { cookie, origin: ALLOWED_ORIGIN, "content-type": "text/plain" },
+        body: JSON.stringify({ records: [] }),
+      }),
+    );
+    expect(plain.status).toBe(415);
+  });
+});
+
 describe("Better Auth trusted origins over CORS", () => {
   test("sign-up from an allowed origin succeeds with CORS headers and a session cookie", async () => {
     const app = ctx.appForMode("multi");

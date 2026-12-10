@@ -2,12 +2,12 @@
 	import { ArrowLeft, CloudOff, Download, LogOut, RefreshCw, Server, TriangleAlert } from '@lucide/svelte';
 	import { isDeleteConfirmed } from '$lib/data/purge';
 	import { purgeEverythingOnDevice } from '$lib/data/purge-store';
+	import type { SyncRecord } from '@kirifina/shared';
 	import { syncRepositoryForStore } from '$lib/sync/store';
 	import {
-		deleteConflict,
+		ensureAccountScope,
 		listConflicts,
 		loadSyncSettings,
-		saveConflicts,
 		outboxCount,
 		resetSequenceAndConflicts,
 		saveBackfilledFor,
@@ -19,6 +19,7 @@
 		diffSyncRecords,
 		resolveConflictRecord,
 		summarizeSyncRecord,
+		syncRecordsEqual,
 		type ConflictEntry
 	} from '$lib/sync/merge';
 	import { ServerClient, ServerClientError, validateServerUrl } from '$lib/sync/server-client';
@@ -47,6 +48,7 @@
 
 	let email = $state('');
 	let password = $state('');
+	let passwordAutocomplete = $state<'current-password' | 'new-password'>('current-password');
 	let authBusy = $state<AuthBusy>(null);
 	let authError = $state<string | null>(null);
 
@@ -115,7 +117,10 @@
 				connection = observed;
 			} catch (cause) {
 				if (!isCurrent()) return;
-				connection = { kind: 'unreachable' };
+				connection =
+					cause instanceof ServerClientError && !cause.unreachable
+						? { kind: 'unverified' }
+						: { kind: 'unreachable' };
 				loadError = describeCause(cause);
 			}
 			status = 'ready';
@@ -154,15 +159,20 @@
 			await refreshCounts();
 			try {
 				connection = await observeConnection(clientFor(validated.url));
-			} catch {
-				connection = { kind: 'unreachable' };
+			} catch (cause) {
+				connection =
+					cause instanceof ServerClientError && !cause.unreachable
+						? { kind: 'unverified' }
+						: { kind: 'unreachable' };
 			}
 			announcement =
 				connection.kind === 'connected'
 					? 'Server saved and connected as ' + connection.email + '.'
 					: connection.kind === 'unreachable'
 						? 'Server address saved on this device. The server did not answer, so sync is paused until it is reachable; logging keeps working offline.'
-						: 'Server address saved on this device. Sign in to start syncing.';
+						: connection.kind === 'unverified'
+							? 'Server address saved on this device. The server answered but could not be verified, so sync is paused until it answers properly; logging keeps working offline.'
+							: 'Server address saved on this device. Sign in to start syncing.';
 		} catch (cause) {
 			urlError = 'The server address could not be saved on this device. ' + describeCause(cause);
 		} finally {
@@ -190,7 +200,7 @@
 					? await client.signUp(email.trim(), password, email.trim().split('@')[0] ?? 'Kirifina user')
 					: await client.signIn(email.trim(), password);
 			password = '';
-			await saveSignedInEmail(user.email);
+			await ensureAccountScope(settings.serverUrl, user.id, user.email);
 			connection = { kind: 'connected', email: user.email };
 			const queued = await maybeBackfill(user).catch(() => 0);
 			announcement =
@@ -282,6 +292,16 @@
 			.replace(/^./, (ch) => ch.toUpperCase());
 	}
 
+	function conflictChoiceLabel(
+		chosen: SyncRecord,
+		other: SyncRecord,
+		side: 'local' | 'server'
+	): string {
+		if (chosen.deletedAt !== null) return 'Keep deleted';
+		if (other.deletedAt !== null) return 'Restore this record';
+		return side === 'local' ? 'Keep this device version' : 'Keep server version';
+	}
+
 	async function resolveConflict(conflict: ConflictEntry, choice: 'local' | 'server'): Promise<void> {
 		if (resolvingId !== null) return;
 		resolvingId = conflict.recordId;
@@ -289,14 +309,29 @@
 		try {
 			const repo = syncRepositoryForStore(conflict.storeName);
 			if (repo === null) throw new Error('This record type cannot be written on this device.');
-			const record = resolveConflictRecord(conflict, choice, new Date().toISOString());
-			await deleteConflict(conflict.recordId);
-			try {
-				await repo.put(record as never);
-			} catch (cause) {
-				await saveConflicts([conflict]);
-				throw cause;
+			// Re-read the stored conflict and the current local record:
+			// the snapshot in conflict may be stale if the record was
+			// edited again after detection. Re-diff against the fresh
+			// local copy before choosing.
+			const freshList = await listConflicts();
+			const fresh = freshList.find((item) => item.recordId === conflict.recordId) ?? conflict;
+			const currentRaw = await repo.get(fresh.recordId);
+			if (currentRaw === null) {
+				throw new Error(
+					'This record is no longer on this device, so the conflict was kept for safety.'
+				);
 			}
+			const current = currentRaw as unknown as SyncRecord;
+			const effective: ConflictEntry = { ...fresh, localRecord: current };
+			if (!syncRecordsEqual(current, fresh.localRecord)) {
+				conflicts = conflicts.map((item) =>
+					item.recordId === effective.recordId ? effective : item
+				);
+			}
+			const record = resolveConflictRecord(effective, choice, new Date().toISOString());
+			// Resolution record + outbox entry + conflict deletion land
+			// in one transaction.
+			await repo.putAndDeleteConflict(record as never, effective.recordId);
 			conflicts = conflicts.filter((item) => item.recordId !== conflict.recordId);
 			announcement =
 				choice === 'local'
@@ -430,6 +465,10 @@
 				<Badge variant="destructive" class="h-auto px-3 py-1 text-sm">
 					<CloudOff aria-hidden="true" /> Server unreachable
 				</Badge>
+			{:else if connection.kind === 'unverified'}
+				<Badge variant="secondary" class="h-auto px-3 py-1 text-sm">
+					Server answered but could not be verified
+				</Badge>
 			{:else if connection.kind === 'reachable-signed-out'}
 				<Badge variant="secondary" class="h-auto px-3 py-1 text-sm">Server reachable · not signed in</Badge>
 			{:else}
@@ -462,7 +501,8 @@
 				</Card.Title>
 				<Card.Description class="text-base">
 					The address of your Kirifina server, saved on this device only. Changing it starts the
-					pull counter from zero and clears stored conflicts; queued changes stay queued.
+					pull counter from zero and clears stored conflicts and the queue for the old server;
+					records on this device stay put and re-queue under the new server after sign-in.
 				</Card.Description>
 			</Card.Header>
 			<Card.Content>
@@ -528,48 +568,71 @@
 						feature keeps working offline.
 					</Card.Description>
 				</Card.Header>
-				<Card.Content>
-					<div class="flex flex-col gap-4">
-						<div>
-							<Label for="server-email" class="text-base font-medium">Email</Label>
-							<Input
-								id="server-email"
-								type="email"
-								inputmode="email"
-								autocomplete="email"
-								bind:value={email}
-								disabled={authBusy !== null}
-								aria-describedby={authError !== null ? 'auth-form-error' : undefined}
-								class="mt-2 min-h-11 text-base"
-							/>
-						</div>
-						<div>
-							<Label for="server-password" class="text-base font-medium">Password</Label>
-							<Input
-								id="server-password"
-								type="password"
-								autocomplete="current-password"
-								bind:value={password}
-								disabled={authBusy !== null}
-								aria-describedby={authError !== null ? 'auth-form-error' : undefined}
-								class="mt-2 min-h-11 text-base"
-							/>
-						</div>
-						{#if authError}
-							<p id="auth-form-error" role="alert" class="rounded-lg border border-destructive bg-destructive/10 px-4 py-3 text-base text-destructive">
-								{authError}
+				<form
+					onsubmit={(event) => {
+						event.preventDefault();
+						void runAuth('sign-in');
+					}}
+				>
+					<Card.Content>
+						<div class="flex flex-col gap-4">
+							<div>
+								<Label for="server-email" class="text-base font-medium">Email</Label>
+								<Input
+									id="server-email"
+									type="email"
+									inputmode="email"
+									autocomplete="email"
+									bind:value={email}
+									disabled={authBusy !== null}
+									aria-describedby={authError !== null ? 'auth-form-error' : undefined}
+									class="mt-2 min-h-11 text-base"
+								/>
+							</div>
+							<div>
+								<Label for="server-password" class="text-base font-medium">Password</Label>
+								<Input
+									id="server-password"
+									type="password"
+									autocomplete={passwordAutocomplete}
+									bind:value={password}
+									disabled={authBusy !== null}
+									aria-describedby={authError !== null ? 'auth-form-error' : undefined}
+									class="mt-2 min-h-11 text-base"
+								/>
+							</div>
+							{#if authError}
+								<p id="auth-form-error" role="alert" class="rounded-lg border border-destructive bg-destructive/10 px-4 py-3 text-base text-destructive">
+									{authError}
+								</p>
+							{/if}
+							<p class="text-base text-muted-foreground">
+								Password reset by email is not available on this server. If you are locked out,
+								ask the server owner to reset your password.
 							</p>
-						{/if}
-					</div>
-				</Card.Content>
-				<Card.Footer class="flex flex-col gap-3 sm:flex-row">
-					<Button type="button" disabled={authBusy !== null} onclick={() => void runAuth('sign-in')} class="min-h-11 w-full px-4 text-base sm:flex-1">
-						{authBusy === 'sign-in' ? 'Signing in…' : 'Sign in'}
-					</Button>
-					<Button type="button" variant="outline" disabled={authBusy !== null} onclick={() => void runAuth('sign-up')} class="min-h-11 w-full px-4 text-base sm:flex-1">
-						{authBusy === 'sign-up' ? 'Creating account…' : 'Create account on this server'}
-					</Button>
-				</Card.Footer>
+						</div>
+					</Card.Content>
+					<Card.Footer class="flex flex-col gap-3 sm:flex-row">
+						<Button
+							type="submit"
+							disabled={authBusy !== null}
+							onfocus={() => (passwordAutocomplete = 'current-password')}
+							class="min-h-11 w-full px-4 text-base sm:flex-1"
+						>
+							{authBusy === 'sign-in' ? 'Signing in…' : 'Sign in'}
+						</Button>
+						<Button
+							type="button"
+							variant="outline"
+							disabled={authBusy !== null}
+							onfocus={() => (passwordAutocomplete = 'new-password')}
+							onclick={() => void runAuth('sign-up')}
+							class="min-h-11 w-full px-4 text-base sm:flex-1"
+						>
+							{authBusy === 'sign-up' ? 'Creating account…' : 'Create account on this server'}
+						</Button>
+					</Card.Footer>
+				</form>
 			</Card.Root>
 		{/if}
 
@@ -621,9 +684,9 @@
 									disabled={resolvingId !== null}
 									onclick={() => void resolveConflict(conflict, 'local')}
 									class="min-h-11 w-full px-4 text-base sm:flex-1"
-									aria-label="Keep this device version of {summarizeSyncRecord(conflict.localRecord)}"
+									aria-label="{conflictChoiceLabel(conflict.localRecord, conflict.serverRecord, 'local')}: {summarizeSyncRecord(conflict.localRecord)}"
 								>
-									Keep this device version
+									{conflictChoiceLabel(conflict.localRecord, conflict.serverRecord, 'local')}
 								</Button>
 								<Button
 									type="button"
@@ -631,9 +694,9 @@
 									disabled={resolvingId !== null}
 									onclick={() => void resolveConflict(conflict, 'server')}
 									class="min-h-11 w-full px-4 text-base sm:flex-1"
-									aria-label="Keep the server version of {summarizeSyncRecord(conflict.serverRecord)}"
+									aria-label="{conflictChoiceLabel(conflict.serverRecord, conflict.localRecord, 'server')}: {summarizeSyncRecord(conflict.serverRecord)}"
 								>
-									Keep server version
+									{conflictChoiceLabel(conflict.serverRecord, conflict.localRecord, 'server')}
 								</Button>
 							</div>
 						</div>

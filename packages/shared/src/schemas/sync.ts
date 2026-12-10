@@ -73,11 +73,31 @@ export const PushAcceptedSchema = v.strictObject({
 });
 export type PushAccepted = v.InferOutput<typeof PushAcceptedSchema>;
 
+/** One write the server rejected without a server record to show: the
+ * id is foreign-owned, already used by a different entity kind, or not
+ * classifiable as any sync entity. No serverRecord is ever attached,
+ * so another account's payload cannot leak through a rejection. The
+ * client drops the outbox entry for a rejected id instead of retrying
+ * it forever. */
+export const PushRejectedReasonSchema = v.union([
+  v.literal('foreign_owned'),
+  v.literal('entity_kind_conflict'),
+  v.literal('unclassifiable')
+]);
+export type PushRejectedReason = v.InferOutput<typeof PushRejectedReasonSchema>;
+
+export const PushRejectedSchema = v.strictObject({
+  id: UuidSchema,
+  reason: PushRejectedReasonSchema
+});
+export type PushRejected = v.InferOutput<typeof PushRejectedSchema>;
+
 export const PushResponseSchema = v.pipe(
   v.strictObject({
     acceptedIds: v.array(UuidSchema),
     accepted: v.array(PushAcceptedSchema),
     conflicts: v.array(PushConflictSchema),
+    rejected: v.array(PushRejectedSchema),
   }),
   v.check(
     (response) =>

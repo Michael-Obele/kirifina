@@ -5,6 +5,7 @@ import {
   PullResponseSchema,
   type PushAccepted,
   type PushConflict,
+  type PushRejected,
   type PushResponse,
   type PullResponse,
   type SyncRecord,
@@ -21,35 +22,50 @@ import {
  * Sync push/pull (D9). The whole batch runs in one transaction, in
  * batch order, stamped from the shared server sequence.
  *
+ * Sequencing (commit-safe order): a transaction-scoped advisory
+ * lock (pg_advisory_xact_lock) is taken as the first statement of
+ * every push transaction and held until commit, so push commits
+ * are fully serialized. Sequence values from nextval therefore
+ * become visible to pull in commit order: a pull can never advance
+ * past a sequence whose transaction has not committed yet, so no
+ * committed change is ever skipped by the cursor.
+ *
  * Per record, in order:
- * - Ownership: a row owned by another account is silently not
- *   accepted and never returned (no serverRecord, no error naming
- *   it), and an id already used by a different entity kind is
- *   likewise skipped. The session owner is the only owner ever
- *   written; the body carries no owner to trust.
+ * - Ownership: a row owned by another account is rejected with a
+ *   rejected verdict (id + reason only, never a serverRecord), and
+ *   an id already used by a different entity kind is likewise
+ *   rejected. Unclassifiable records are rejected the same way, so
+ *   the client drops those outbox entries instead of retrying them
+ *   forever. The session owner is the only owner ever written; the
+ *   body carries no owner to trust.
  * - Idempotent replay: the same version with a deeply equal
  *   payload is accepted again with the stored version/sequence
  *   and no write, so a resent batch returns the same verdicts.
- * - Version guard: a lower version is stale and rejected with the
- *   server record, however new its client timestamp claims to be,
- *   so a wrong future clock cannot rewrite history.
- * - Equal versions with different payloads are divergent edits
- *   of the same base: rejected as a conflict with the server
- *   record returned, so nothing is silently overwritten and the
- *   client rebases its change onto the server version as a new
- *   versioned write.
- * - Field-level last-write-wins by updatedAt for advancing
- *   versions: a strictly newer updatedAt wins (a tie keeps the
- *   server copy). Fields present in the incoming record win;
- *   fields it omits keep the server value; id and createdAt
- *   always keep the server copy.
- * - Tombstones follow the same recency rule: a newer tombstone
- *   wins, a newer edit over a tombstone resurrects the record
- *   (the incoming deletedAt, null, is stored).
+ * - Version/base guard (the conflict rule): an advancing write
+ *   is accepted only when it is the immediate successor of the
+ *   stored record (incoming.version === server.version + 1), a
+ *   fast-forward from the version the client last saw. Equal-
+ *   version divergence, stale versions, and advancing writes that
+ *   skip versions (a late device whose base is behind the stored
+ *   record) are all rejected as conflicts with the server record
+ *   returned, never merged: there is no whole-record or field-
+ *   level merge of divergent payloads, so a late device cannot
+ *   silently overwrite another device's newer edits. Client
+ *   updatedAt never decides acceptance, so a wrong future or past
+ *   clock can neither win forever nor block successors; pull
+ *   order is the server sequence. A conflict resolution is
+ *   written by the client as a new immediate-successor version
+ *   of the server record.
+ * - Tombstones follow the same successor rule: a successor
+ *   tombstone deletes, a successor edit over a tombstone
+ *   resurrects with the tombstone cleared (the incoming
+ *   deletedAt, null, is stored). Accepted writes store the
+ *   incoming record whole (no field merge).
  *
- * Rejected writes return the server-winning record as a conflict
- * for merge display; nothing is silently dropped for the owner's
- * own records.
+ * Divergent writes return the server-winning record as a conflict
+ * for merge display; writes rejected without an owner-visible
+ * server record return a rejected verdict (id + reason) instead
+ * of being silently skipped.
  */
 
 function canonical(value: unknown): string {
@@ -79,24 +95,6 @@ function meta(record: SyncRecord) {
   };
 }
 
-function mergeRecords(
-  server: SyncRecord,
-  incoming: SyncRecord,
-  resultingVersion: number,
-): Record<string, unknown> {
-  const current = server as unknown as Record<string, unknown>;
-  const next = incoming as unknown as Record<string, unknown>;
-  const merged: Record<string, unknown> = {};
-  for (const key of new Set([...Object.keys(current), ...Object.keys(next)])) {
-    if (key === "version") merged[key] = resultingVersion;
-    else if (key === "createdAt") merged[key] = current[key];
-    else if (key === "id") merged[key] = next[key];
-    else if (key in next) merged[key] = next[key];
-    else merged[key] = current[key];
-  }
-  return merged;
-}
-
 interface ExistingRow {
   ownerId: string;
   sequence: number;
@@ -122,8 +120,12 @@ export async function syncPush(
   records: readonly SyncRecord[],
 ): Promise<PushResponse> {
   return db.transaction(async (tx) => {
+    // Serialize push commits until this transaction commits (see
+    // the sequencing note above): the lock key is fixed for push.
+    await tx.execute(sql`select pg_advisory_xact_lock(727374, 1)`);
     const accepted: PushAccepted[] = [];
     const conflicts: PushConflict[] = [];
+    const rejected: PushRejected[] = [];
 
     async function idUsedElsewhere(def: EntityDef, id: string): Promise<boolean> {
       for (const other of ENTITY_DEFS) {
@@ -140,7 +142,10 @@ export async function syncPush(
 
     for (const raw of records) {
       const classified = classifyRecord(raw);
-      if (classified === undefined) continue;
+      if (classified === undefined) {
+        rejected.push({ id: raw.id, reason: "unclassifiable" });
+        continue;
+      }
       const { def, record: incoming } = classified;
       const table = def.table;
 
@@ -158,7 +163,10 @@ export async function syncPush(
       const existing = found[0] as unknown as ExistingRow | undefined;
 
       if (existing === undefined) {
-        if (await idUsedElsewhere(def, incoming.id)) continue;
+        if (await idUsedElsewhere(def, incoming.id)) {
+          rejected.push({ id: incoming.id, reason: "entity_kind_conflict" });
+          continue;
+        }
         const inserted = await tx
           .insert(table)
           .values({ id: incoming.id, ownerId, ...meta(incoming) })
@@ -169,7 +177,10 @@ export async function syncPush(
         continue;
       }
 
-      if (existing.ownerId !== ownerId) continue;
+      if (existing.ownerId !== ownerId) {
+        rejected.push({ id: incoming.id, reason: "foreign_owned" });
+        continue;
+      }
 
       const parsedServer = v.safeParse(def.schema, existing.payload);
       const server: SyncRecord = (
@@ -190,34 +201,20 @@ export async function syncPush(
       }
 
       // Equal-version divergence (the identical-replay case was
-      // accepted above) and stale versions lose to the server copy.
-      if (incoming.version <= server.version) {
+      // accepted above), stale versions, and advancing writes that
+      // are not the immediate successor of the stored record are
+      // divergent: rejected as conflicts, never merged. Client
+      // updatedAt is never compared, so clock skew cannot win or
+      // block (see the header note).
+      if (incoming.version !== server.version + 1) {
         conflicts.push(conflictFor(ownerId, existingRow, server));
         continue;
       }
-
-      const incomingNewer =
-        Date.parse(incoming.updatedAt) > Date.parse(server.updatedAt);
-      if (!incomingNewer) {
-        conflicts.push(conflictFor(ownerId, existingRow, server));
-        continue;
-      }
-
-      const resultingVersion = incoming.version;
-      const mergedParsed = v.safeParse(
-        def.schema,
-        mergeRecords(server, incoming, resultingVersion),
-      );
-      if (!mergedParsed.success) {
-        conflicts.push(conflictFor(ownerId, existingRow, server));
-        continue;
-      }
-      const merged = mergedParsed.output as SyncRecord;
 
       const updated = await tx
         .update(table)
         .set({
-          ...meta(merged),
+          ...meta(incoming),
           sequence: sql.raw("nextval('record_sequence')"),
         } as never)
         .where(and(eq(table.id, incoming.id), eq(table.ownerId, ownerId)))
@@ -234,6 +231,7 @@ export async function syncPush(
       acceptedIds: accepted.map((entry) => entry.id),
       accepted,
       conflicts,
+      rejected,
     };
     const parsed = v.safeParse(PushResponseSchema, response);
     if (!parsed.success) throw new Error("push response failed validation");
@@ -241,17 +239,22 @@ export async function syncPush(
   });
 }
 
+/** Maximum changes in one pull page; clients loop until an empty page. */
+export const PULL_PAGE_LIMIT = 500;
+
 export async function syncPull(
   db: Db,
   ownerId: string,
   since: number,
+  limit: number = PULL_PAGE_LIMIT,
 ): Promise<PullResponse> {
+  const pageLimit = Math.max(1, Math.min(Math.trunc(limit) || PULL_PAGE_LIMIT, 5000));
   const parts = ENTITY_DEFS.map(
     (def) =>
       sql`(select ${def.kind} as kind, sequence, payload from ${sql.raw('"' + def.tableName + '"')} where owner_id = ${ownerId} and sequence > ${since})`,
   );
   const rows = await db.execute(
-    sql`select kind, sequence, payload from (${sql.join(parts, sql` union all `)}) as changes order by sequence asc`,
+    sql`select kind, sequence, payload from (${sql.join(parts, sql` union all `)}) as changes order by sequence asc limit ${pageLimit}`,
   );
 
   const changes: PullResponse["changes"] = [];

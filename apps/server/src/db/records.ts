@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import type { Table } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import type { RecordMeta } from "@kirifina/shared";
@@ -130,7 +130,7 @@ function repo<P extends RecordMeta>(table: OwnedTable<P>): OwnedRepo<P> {
     async update(db, ownerId, record) {
       const rows = await db
         .update(table)
-        .set(meta(record))
+        .set({ ...meta(record), sequence: sql.raw("nextval('record_sequence')") } as never)
         .where(and(eq(table.id, record.id), eq(table.ownerId, ownerId)))
         .returning(cols);
       const row = rows[0] as unknown as Row<P> | undefined;

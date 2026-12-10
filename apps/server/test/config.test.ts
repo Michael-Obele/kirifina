@@ -47,6 +47,26 @@ describe("loadConfig", () => {
     expect(cfg.baseUrl).toBeUndefined();
   });
 
+  test("requires an explicit TRUSTED_ORIGINS in production", () => {
+    expect(() =>
+      loadConfig({
+        DATABASE_URL: "postgres://x/y",
+        BETTER_AUTH_SECRET: "s3cr3t-value",
+        NODE_ENV: "production",
+      }),
+    ).toThrow("TRUSTED_ORIGINS");
+    expect(() => parseTrustedOrigins(undefined, { NODE_ENV: "production" })).toThrow(
+      "TRUSTED_ORIGINS",
+    );
+    const cfg = loadConfig({
+      DATABASE_URL: "postgres://x/y",
+      BETTER_AUTH_SECRET: "s3cr3t-value",
+      NODE_ENV: "production",
+      TRUSTED_ORIGINS: "https://app.example.com",
+    });
+    expect(cfg.trustedOrigins).toEqual(["https://app.example.com"]);
+  });
+
   test("TRUSTED_ORIGINS replaces the defaults and is trimmed and deduplicated", () => {
     const cfg = loadConfig({
       DATABASE_URL: "postgres://x/y",

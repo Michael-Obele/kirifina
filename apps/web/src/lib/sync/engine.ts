@@ -7,6 +7,7 @@ import {
 	planPullApplication,
 	planPushVerdicts,
 	type ConflictEntry,
+	type OutboxClear,
 	type OutboxEntry
 } from './merge';
 import { ServerClientError } from './server-client';
@@ -41,8 +42,20 @@ export interface SyncPorts {
 	   Missing ids (record hard-deleted locally, corrupt row) are
 	   simply absent from the map. */
 	getLocalRecords(ids: readonly string[]): Promise<Map<string, SyncRecord>>;
-	clearOutbox(ids: readonly string[]): Promise<void>;
-	saveConflicts(conflicts: readonly ConflictEntry[]): Promise<void>;
+	/* Conditional clears only: an entry is deleted only when the
+	   stored entry still matches the clear's store + version. */
+	clearOutbox(clears: readonly OutboxClear[]): Promise<void>;
+	/* Save conflicts and clear their outbox entries in ONE storage
+	   transaction (conflict first), so a crash cannot strand a
+	   rejected edit with neither an outbox entry nor a conflict. */
+	saveConflictsAndClearOutbox(
+		conflicts: readonly ConflictEntry[],
+		clears: readonly OutboxClear[]
+	): Promise<void>;
+	/* The signed-in account id, when known: pulled records and push
+	   conflicts whose ownerId differs are never applied and the pull
+	   cursor never advances past them. */
+	ownerId?: string | null;
 	listConflictIds(): Promise<Set<string>>;
 	getSequence(): Promise<number>;
 	setSequence(sequence: number): Promise<void>;
@@ -64,6 +77,8 @@ export interface SyncResult {
 	conflicts: number;
 	/* Pushed ids with no verdict (kept in the outbox). */
 	unverdicted: number;
+	/* Pushed ids rejected without a server record (outbox cleared). */
+	rejected: number;
 	pulled: number;
 	applied: number;
 	sequence: number;
@@ -83,6 +98,7 @@ function failureResult(
 		accepted: partial.accepted ?? 0,
 		conflicts: partial.conflicts ?? 0,
 		unverdicted: partial.unverdicted ?? 0,
+		rejected: partial.rejected ?? 0,
 		pulled: partial.pulled ?? 0,
 		applied: partial.applied ?? 0,
 		sequence: partial.sequence ?? 0,
@@ -108,6 +124,7 @@ export async function runSync(ports: SyncPorts): Promise<SyncResult> {
 	let accepted = 0;
 	let conflicts = 0;
 	let unverdicted = 0;
+	let rejected = 0;
 	const conflictsStored: ConflictEntry[] = [];
 
 	try {
@@ -134,13 +151,27 @@ export async function runSync(ports: SyncPorts): Promise<SyncResult> {
 			const records = sendable.map((item) => item.record);
 			const response = await ports.client.push(records);
 			pushed += records.length;
+			// A conflict naming another account must never be stored
+			// against this device's records: abort this run before
+			// applying any verdict from the batch.
+			if (
+				ports.ownerId !== undefined &&
+				ports.ownerId !== null &&
+				response.conflicts.some((conflict) => conflict.serverRecord.ownerId !== ports.ownerId)
+			) {
+				throw new Error(
+					'The server returned a conflict for a different account. Nothing was applied; sign in again and sync.'
+				);
+			}
 			const plan = planPushVerdicts(records, response, localById, ports.nowIso());
 			accepted += plan.accepted.length;
 			conflicts += plan.conflicts.length;
 			unverdicted += plan.unverdictedIds.length;
-			if (plan.clearOutboxIds.length > 0) await ports.clearOutbox(plan.clearOutboxIds);
-			if (plan.conflicts.length > 0) {
-				await ports.saveConflicts(plan.conflicts);
+			rejected += plan.rejectedIds.length;
+			// One storage transaction: conflicts first, then the
+			// conditional outbox clears for every judged write.
+			if (plan.conflicts.length > 0 || plan.clearOutbox.length > 0) {
+				await ports.saveConflictsAndClearOutbox(plan.conflicts, plan.clearOutbox);
 				conflictsStored.push(...plan.conflicts);
 			}
 		}
@@ -150,8 +181,33 @@ export async function runSync(ports: SyncPorts): Promise<SyncResult> {
 		   against the fresh outbox, and stored conflicts (including
 		   the ones from this push) protect divergent local copies. */
 		const since = await ports.getSequence();
-		const pullResponse = await ports.client.pull(since);
-		const changes: ServerRecord[] = pullResponse.changes;
+		// Pull in pages until an empty page: the server caps each
+		// page, and stopping after the first page would strand the
+		// rest beyond the cursor.
+		const changes: ServerRecord[] = [];
+		let cursor = since;
+		for (;;) {
+			const page = await ports.client.pull(cursor);
+			if (
+				ports.ownerId !== undefined &&
+				ports.ownerId !== null &&
+				page.changes.some((change) => change.ownerId !== ports.ownerId)
+			) {
+				// Foreign-owned changes: apply nothing, and never
+				// advance the cursor past them.
+				throw new Error(
+					'The server returned records for a different account. Nothing was applied; sign in again and sync.'
+				);
+			}
+			changes.push(...page.changes);
+			const next = nextSequenceAfterPull(cursor, page.nextSequence);
+			if (page.changes.length === 0 || next === cursor) {
+				cursor = next;
+				break;
+			}
+			cursor = next;
+		}
+		const pullResponse = { changes, nextSequence: cursor };
 		const pendingIds = new Set((await ports.listOutbox()).map((entry) => entry.recordId));
 		const conflictIds = await ports.listConflictIds();
 		for (const conflict of conflictsStored) conflictIds.add(conflict.recordId);
@@ -164,7 +220,7 @@ export async function runSync(ports: SyncPorts): Promise<SyncResult> {
 			if (classified !== null) appliedRecords.push(classified.record);
 		}
 		if (appliedRecords.length > 0) await ports.applyServerRecords(appliedRecords);
-		if (plan.clearOutboxIds.length > 0) await ports.clearOutbox(plan.clearOutboxIds);
+		if (plan.clearOutbox.length > 0) await ports.clearOutbox(plan.clearOutbox);
 		const sequence = nextSequenceAfterPull(since, pullResponse.nextSequence);
 		await ports.setSequence(sequence);
 
@@ -174,6 +230,7 @@ export async function runSync(ports: SyncPorts): Promise<SyncResult> {
 			accepted,
 			conflicts,
 			unverdicted,
+			rejected,
 			pulled: changes.length,
 			applied: appliedRecords.length,
 			sequence,
@@ -187,6 +244,7 @@ export async function runSync(ports: SyncPorts): Promise<SyncResult> {
 			accepted,
 			conflicts,
 			unverdicted,
+			rejected,
 			sequence: await ports.getSequence().catch(() => 0)
 		};
 	}

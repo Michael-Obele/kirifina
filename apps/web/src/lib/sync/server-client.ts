@@ -27,6 +27,22 @@ export interface ServerClientOptions {
 	baseUrl: string;
 	fetchImpl?: typeof fetch;
 	cookieHeader?: () => string | null;
+	/** Per-request timeout in milliseconds (default 15000). */
+	timeoutMs?: number;
+}
+
+export const DEFAULT_REQUEST_TIMEOUT_MS = 15000;
+
+/** Loopback hosts that may use plain http (local development only):
+ * localhost and subdomains, 127.0.0.0/8, and ::1. Every other host
+ * must be https, because passwords and session cookies travel with
+ * the request and must never go over cleartext. */
+export function isLoopbackHost(hostname: string): boolean {
+	const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+	if (host === 'localhost' || host.endsWith('.localhost')) return true;
+	if (host === '::1') return true;
+	const parts = host.split('.');
+	return parts.length === 4 && parts[0] === '127' && parts.every((p) => /^\d+$/.test(p));
 }
 
 export class ServerClientError extends Error {
@@ -75,6 +91,13 @@ export function validateServerUrl(input: string): ServerUrlValidation {
 	if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
 		return { ok: false, message: 'The server address must start with http:// or https://.' };
 	}
+	if (parsed.protocol === 'http:' && !isLoopbackHost(parsed.hostname)) {
+		return {
+			ok: false,
+			message:
+				'The server address must use https:// (plain http:// is only allowed for localhost), so your password and session stay encrypted.'
+		};
+	}
 	if (parsed.username !== '' || parsed.password !== '') {
 		return { ok: false, message: 'Remove the username and password from the address; sign-in handles credentials.' };
 	}
@@ -102,6 +125,7 @@ export class ServerClient {
 	readonly baseUrl: string;
 	readonly #fetchImpl: typeof fetch;
 	readonly #cookieHeader: (() => string | null) | undefined;
+	readonly #timeoutMs: number;
 
 	constructor(options: ServerClientOptions) {
 		const validated = validateServerUrl(options.baseUrl);
@@ -109,6 +133,10 @@ export class ServerClient {
 		this.baseUrl = validated.url;
 		this.#fetchImpl = options.fetchImpl ?? ((...args) => fetch(...args));
 		this.#cookieHeader = options.cookieHeader;
+		this.#timeoutMs =
+			typeof options.timeoutMs === 'number' && options.timeoutMs > 0
+				? options.timeoutMs
+				: DEFAULT_REQUEST_TIMEOUT_MS;
 	}
 
 	async #request(path: string, init: RequestInit = {}): Promise<Response> {
@@ -120,18 +148,36 @@ export class ServerClient {
 		if (cookie !== null && cookie !== undefined && cookie !== '') {
 			headers.set('cookie', cookie);
 		}
+		const controller = new AbortController();
+		const callerSignal = init.signal ?? undefined;
+		const onCallerAbort = () => controller.abort(callerSignal?.reason);
+		if (callerSignal !== undefined) {
+			if (callerSignal.aborted) controller.abort(callerSignal.reason);
+			else callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+		}
+		const timer = setTimeout(() => controller.abort(), this.#timeoutMs);
 		let response: Response;
 		try {
 			response = await this.#fetchImpl(this.baseUrl + path, {
 				...init,
 				headers,
-				credentials: 'include'
+				credentials: 'include',
+				signal: controller.signal
 			});
 		} catch {
+			if (controller.signal.aborted && callerSignal === undefined) {
+				throw new ServerClientError(
+					'The server at ' + this.baseUrl + ' did not answer in time.',
+					{ code: 'timeout', unreachable: true }
+				);
+			}
 			throw new ServerClientError('Could not reach the server at ' + this.baseUrl + '.', {
 				code: 'unreachable',
 				unreachable: true
 			});
+		} finally {
+			clearTimeout(timer);
+			if (callerSignal !== undefined) callerSignal.removeEventListener('abort', onCallerAbort);
 		}
 		return response;
 	}

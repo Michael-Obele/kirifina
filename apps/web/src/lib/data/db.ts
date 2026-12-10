@@ -118,7 +118,10 @@ export function getStore<T>(name: StoreName): StoreHandle<T> {
 
 export interface AtomicWrite {
 	storeName: StoreName;
-	value: unknown;
+	value?: unknown;
+	/** When set, delete this key instead of putting a value (used to
+	 * land a record write and its conflict deletion in one tx). */
+	deleteKey?: string;
 }
 
 /** Write several stores in ONE IndexedDB transaction, so a record and
@@ -131,7 +134,8 @@ export async function writeStoresAtomically(writes: readonly AtomicWrite[]): Pro
 	if (writes.length === 0) return;
 	if (typeof indexedDB === 'undefined') {
 		for (const write of writes) {
-			await getStore(write.storeName).put(write.value);
+			if (write.deleteKey !== undefined) await getStore(write.storeName).delete(write.deleteKey);
+			else await getStore(write.storeName).put(write.value);
 		}
 		return;
 	}
@@ -151,8 +155,79 @@ export async function writeStoresAtomically(writes: readonly AtomicWrite[]): Pro
 		tx.onabort = () =>
 			reject(tx.error ?? new Error('[kirifina-db] atomic write was aborted'));
 		for (const write of writes) {
-			tx.objectStore(write.storeName).put(write.value);
+			if (write.deleteKey !== undefined) tx.objectStore(write.storeName).delete(write.deleteKey);
+			else tx.objectStore(write.storeName).put(write.value);
 		}
+	});
+}
+
+/** Promisify one IndexedDB request issued inside a transaction. */
+export function idbRequest<T>(request: IDBRequest<T>): Promise<T> {
+	return new Promise<T>((resolve, reject) => {
+		request.onsuccess = () => resolve(request.result);
+		request.onerror = () => reject(request.error ?? new Error('[kirifina-db] request failed'));
+	});
+}
+
+/** Run work(tx) inside ONE IndexedDB transaction over the given
+ * stores, so reads, conditional writes and deletes in work land
+ * together or not at all. Work must only await idbRequest promises
+ * (issued from the transaction), never timers or other IO, or the
+ * transaction may auto-commit first. Outside a browser (Bun tests,
+ * SSR) there is no IndexedDB, so the fallback runs instead. */
+export async function transactStores<R>(
+	storeNames: readonly StoreName[],
+	mode: IDBTransactionMode,
+	work: (tx: IDBTransaction) => Promise<R>,
+	fallback?: () => Promise<R>
+): Promise<R> {
+	if (typeof indexedDB === 'undefined') {
+		if (fallback === undefined) throw new Error('[kirifina-db] IndexedDB is unavailable');
+		return fallback();
+	}
+	const db = await databaseReady();
+	return new Promise<R>((resolve, reject) => {
+		let tx: IDBTransaction;
+		try {
+			tx = db.transaction([...storeNames], mode);
+		} catch (cause) {
+			reject(cause instanceof Error ? cause : new Error(String(cause)));
+			return;
+		}
+		let result: R;
+		let workError: unknown;
+		let settled = false;
+		tx.oncomplete = () => {
+			if (settled) return;
+			settled = true;
+			if (workError !== undefined) reject(workError);
+			else resolve(result);
+		};
+		tx.onabort = () => {
+			if (settled) return;
+			settled = true;
+			reject(workError instanceof Error ? workError : (tx.error ?? new Error('[kirifina-db] transaction was aborted')));
+		};
+		tx.onerror = () => {
+			if (settled) return;
+			settled = true;
+			reject(workError instanceof Error ? workError : (tx.error ?? new Error('[kirifina-db] transaction failed')));
+		};
+		Promise.resolve()
+			.then(() => work(tx))
+			.then(
+				(value) => {
+					result = value;
+				},
+				(cause: unknown) => {
+					workError = cause;
+					try {
+						tx.abort();
+					} catch {
+						// Already finishing; onabort settles the promise.
+					}
+				}
+			);
 	});
 }
 

@@ -64,7 +64,7 @@ export type NonEmptyString = v.InferOutput<typeof NonEmptyStringSchema>;
 /** Fields every user sync record carries. Spread into each entity schema. */
 export const RecordMetaFields = {
   id: UuidSchema,
-  version: v.pipe(v.number(), v.integer(), v.minValue(1)),
+  version: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(2147483647)),
   createdAt: IsoDateTimeSchema,
   updatedAt: IsoDateTimeSchema,
   deletedAt: v.nullable(IsoDateTimeSchema),

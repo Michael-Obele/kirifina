@@ -46,12 +46,6 @@ export function createApp(deps: AppDeps) {
   const log = deps.log ?? ((line: string) => console.log(line));
   const declaredSchemaVersion = readSchemaVersion();
 
-  async function countUsers(): Promise<number> {
-    const rows = await deps.db.execute(
-      sql.raw('select count(*)::int as count from "user"'),
-    );
-    return Number(rows[0]?.count ?? 0);
-  }
 
   async function health(): Promise<Response> {
     let migrationsApplied = 0;
@@ -105,6 +99,21 @@ export function createApp(deps: AppDeps) {
       return health();
     }
 
+    // Every cookie-authenticated non-safe /api/* request (auth,
+    // sync push, account deletion) must come from a trusted Origin:
+    // a text/plain simple request skips CORS preflight, so the
+    // read-blocking CORS layer alone cannot stop it. Requests with
+    // no Origin header (non-browser clients) pass, as before.
+    if (
+      path.startsWith("/api/") &&
+      req.method !== "GET" &&
+      req.method !== "HEAD" &&
+      req.method !== "OPTIONS" &&
+      !isTrustedRequestOrigin(req, deps.config.trustedOrigins, deps.config.baseUrl)
+    ) {
+      throw new HttpError(403, "invalid_origin", "Origin not allowed.");
+    }
+
     if (path.startsWith("/api/auth/")) {
       // Auth mutations from an untrusted Origin are rejected here, in
       // every environment (Better Auth skips its own origin check under
@@ -117,15 +126,38 @@ export function createApp(deps: AppDeps) {
       ) {
         throw new HttpError(403, "invalid_origin", "Origin not allowed.");
       }
+      // Password reset by email is not configured: fail honestly
+      // here instead of letting Better Auth create a token, run
+      // sendResetPassword in the background, and answer 200 as if
+      // mail had been sent (auth.ts also throws as a backstop).
+      if (req.method === "POST" && path === "/api/auth/request-password-reset") {
+        throw new HttpError(
+          503,
+          "password_reset_unavailable",
+          "Password reset email is not configured on this server. Ask the server owner to reset your password.",
+        );
+      }
       // Single-account mode (D11): the first account is created at setup;
-      // once one exists, sign-up is closed and handled here, before auth.
+      // once one exists, sign-up is closed. The check and the sign-up
+      // itself run under one transaction-scoped advisory lock held
+      // until the sign-up commits, so two concurrent first sign-ups
+      // cannot both pass the count (the loser re-counts after the
+      // winner commits and is rejected).
       if (
         deps.config.mode === "single" &&
         req.method === "POST" &&
-        path === "/api/auth/sign-up/email" &&
-        (await countUsers()) >= 1
+        path === "/api/auth/sign-up/email"
       ) {
-        throw new HttpError(403, "sign_up_closed", "Sign-up is closed on this server.");
+        return deps.db.transaction(async (tx) => {
+          await tx.execute(sql`select pg_advisory_xact_lock(727374, 2)`);
+          const rows = await tx.execute(
+            sql.raw('select count(*)::int as count from "user"'),
+          );
+          if (Number(rows[0]?.count ?? 0) >= 1) {
+            throw new HttpError(403, "sign_up_closed", "Sign-up is closed on this server.");
+          }
+          return deps.auth.handler(req);
+        });
       }
       return deps.auth.handler(req);
     }
@@ -133,6 +165,10 @@ export function createApp(deps: AppDeps) {
     if (path === "/api/sync/push") {
       if (req.method !== "POST") throw new HttpError(405, "method_not_allowed", "Method not allowed.");
       const user = await requireSession(req);
+      const contentType = req.headers.get("content-type") ?? "";
+      if (!contentType.toLowerCase().includes("application/json")) {
+        throw new HttpError(415, "unsupported_media_type", "Sync push requires application/json.");
+      }
       const body = (await parseJsonBody(req, PushRequestSchema)) as PushRequest;
       const result = await syncPush(deps.db, user.id, body.records);
       return Response.json(result);

@@ -39,12 +39,42 @@ export function toErrorResponse(err: unknown): Response {
   return Response.json(body, { status: 500 });
 }
 
-const MAX_BODY_BYTES = 10 * 1024 * 1024;
+export const MAX_BODY_BYTES = 10 * 1024 * 1024;
 
 export async function readJsonBody(req: Request): Promise<unknown> {
   const length = Number(req.headers.get("content-length") ?? 0);
   if (Number.isFinite(length) && length > MAX_BODY_BYTES) {
     throw new HttpError(413, "payload_too_large", "Request body is too large.");
+  }
+  // Count streamed bytes as they arrive: a chunked or length-less body
+  // cannot grow past the cap merely by omitting content-length.
+  if (req.body !== null) {
+    const reader = req.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value !== undefined) {
+        total += value.byteLength;
+        if (total > MAX_BODY_BYTES) {
+          await reader.cancel().catch(() => undefined);
+          throw new HttpError(413, "payload_too_large", "Request body is too large.");
+        }
+        chunks.push(value);
+      }
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    try {
+      return JSON.parse(new TextDecoder().decode(bytes)) as unknown;
+    } catch {
+      throw new HttpError(400, "invalid_json", "Request body must be valid JSON.");
+    }
   }
   try {
     return await req.json();

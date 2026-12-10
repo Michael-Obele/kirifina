@@ -199,6 +199,12 @@ describe("DELETE /api/me", () => {
       records: [workout(id(71), { title: "B stays" })],
     });
 
+    // Password-reset verification rows for A (value = account id, and
+    // a legacy-shaped row with the email as value) must not survive.
+    await ctx.db.execute(
+      sql`insert into verification (id, identifier, value, expires_at, created_at, updated_at) values ('reset-row-1', 'reset-password:tok-a', ${a.userId}, now() + interval '1 hour', now(), now()), ('reset-row-2', 'reset-password:tok-b', ${"delete-a@example.com"}, now() + interval '1 hour', now(), now())`,
+    );
+
     const unauth = await authedFetch(app, "DELETE", "/api/me", "");
     expect(unauth.status).toBe(401);
 
@@ -221,6 +227,11 @@ describe("DELETE /api/me", () => {
       sql`select count(*)::int as count from session where user_id = ${a.userId}`,
     );
     expect(Number((sessionRows[0] as { count: number }).count)).toBe(0);
+
+    const resetRows = await ctx.db.execute(
+      sql`select count(*)::int as count from verification where identifier like 'reset-password:%'`,
+    );
+    expect(Number((resetRows[0] as { count: number }).count)).toBe(0);
 
     // B is fully intact: session, records, export.
     const bMe = await authedFetch(app, "GET", "/api/me", b.cookie);

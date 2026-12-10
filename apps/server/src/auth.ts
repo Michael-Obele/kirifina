@@ -1,4 +1,4 @@
-import { betterAuth } from "better-auth";
+import { APIError, betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import type { ServerConfig } from "./config.ts";
 import type { Db } from "./db/client.ts";
@@ -9,10 +9,11 @@ import { schema } from "./db/schema.ts";
  * app.ts. The single/multi sign-up policy is enforced in app.ts before
  * delegating (single mode closes sign-up once an account exists).
  *
- * Password reset is named in architecture.md, so the endpoint exists,
- * but no mailer is configured in this foundation task: the stub sends
- * nothing and must never log the reset URL or token. Wire a real
- * delivery channel before relying on resets.
+ * Password reset is named in architecture.md, but no mailer is
+ * configured, so sendResetPassword fails honestly with a 503
+ * instead of silently pretending an email was sent. The reset URL
+ * and token are never logged. Wire a real delivery channel before
+ * relying on resets.
  */
 export function createAuth(db: Db, config: ServerConfig) {
   // Same allowlist as the CORS layer (config.ts), plus the server's own
@@ -33,7 +34,10 @@ export function createAuth(db: Db, config: ServerConfig) {
     emailAndPassword: {
       enabled: true,
       sendResetPassword: async () => {
-        // Stub: no reset email is delivered; nothing is logged.
+        throw new APIError("SERVICE_UNAVAILABLE", {
+          message:
+            "Password reset email is not configured on this server. Ask the server owner to reset your password.",
+        });
       },
       revokeSessionsOnPasswordReset: true,
     },

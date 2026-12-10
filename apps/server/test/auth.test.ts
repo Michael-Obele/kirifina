@@ -50,6 +50,19 @@ describe("auth in multi mode", () => {
     expect(bad.cookie).toBe("");
   });
 
+  test("password reset fails honestly when no mailer is configured", async () => {
+    const app = ctx.appForMode("multi");
+    await signUp(app, "reset@example.com");
+    const res = await app.fetch(
+      new Request("http://localhost/api/auth/request-password-reset", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email: "reset@example.com", redirectTo: "http://localhost/reset" }),
+      }),
+    );
+    expect(res.status).toBe(503);
+  });
+
   test("multiple sign-ups stay open in multi mode", async () => {
     const app = ctx.appForMode("multi");
     expect((await signUp(app, "one@example.com")).status).toBe(200);
@@ -83,11 +96,24 @@ describe("sign-up policy in single mode", () => {
     expect(second.status).toBe(403);
     expect((second.body.error as { code?: string } | undefined)?.code).toBe("sign_up_closed");
 
+    // (covered below: concurrent first sign-ups race the same gate)
     // The owner can still sign in; only new sign-ups are closed.
     const again = await signIn(app, "owner@example.com");
     expect(again.status).toBe(200);
     const me = await authedGet(app, "/api/me", again.cookie);
     expect(me.status).toBe(200);
+  });
+});
+
+describe("single-mode sign-up race", () => {
+  test("two concurrent first sign-ups: exactly one wins", async () => {
+    const app = ctx.appForMode("single");
+    const [one, two] = await Promise.all([
+      signUp(app, "race-one@example.com"),
+      signUp(app, "race-two@example.com"),
+    ]);
+    const statuses = [one.status, two.status].sort((a, b) => a - b);
+    expect(statuses).toEqual([200, 403]);
   });
 });
 

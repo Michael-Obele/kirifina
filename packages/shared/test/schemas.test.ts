@@ -278,6 +278,7 @@ const pushResponse = {
   conflicts: [
     { id: setId, serverVersion: 3, serverRecord: serverSet },
   ],
+  rejected: [{ id: profileId, reason: 'foreign_owned' }],
 };
 
 const pullResponse = {
@@ -404,6 +405,11 @@ describe('sync', () => {
     expect(v.safeParse(WorkoutSchema, sneaked).success).toBe(false);
   });
 
+  test('caps record version at the Postgres integer maximum', () => {
+    expect(v.safeParse(WorkoutSchema, { ...workout, version: 2147483647 }).success).toBe(true);
+    expect(v.safeParse(WorkoutSchema, { ...workout, version: 2147483648 }).success).toBe(false);
+  });
+
   test('rejects empty push batches and invalid nested records', () => {
     expect(v.safeParse(PushRequestSchema, { records: [] }).success).toBe(false);
     expect(v.safeParse(PushRequestSchema, { records: [{ nope: true }] }).success).toBe(false);
@@ -415,6 +421,7 @@ describe('sync', () => {
       acceptedIds: [],
       accepted: [],
       conflicts: [{ id: setId, serverVersion: 2, serverRecord: serverSet }],
+      rejected: [],
     };
     expect(v.safeParse(PushResponseSchema, mismatched).success).toBe(false);
     expect(
@@ -422,6 +429,7 @@ describe('sync', () => {
         acceptedIds: [workoutId],
         accepted: [],
         conflicts: [],
+        rejected: [],
       }).success,
     ).toBe(false);
   });

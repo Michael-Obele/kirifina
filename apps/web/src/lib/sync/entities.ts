@@ -51,7 +51,7 @@ export interface SyncEntityDef {
 	schema: v.GenericSchema<unknown, SyncRecord>;
 }
 
-export const SYNC_ENTITIES: readonly SyncEntityDef[] = [
+export const SYNC_ENTITIES = [
 	{ kind: 'profile', storeName: 'profiles', schema: ProfileSchema },
 	{ kind: 'place', storeName: 'places', schema: PlaceSchema },
 	{ kind: 'routine', storeName: 'routines', schema: RoutineSchema },
@@ -64,10 +64,10 @@ export const SYNC_ENTITIES: readonly SyncEntityDef[] = [
 	{ kind: 'photo', storeName: 'photos', schema: PhotoSchema },
 	{ kind: 'journalEntry', storeName: 'journalEntries', schema: JournalEntrySchema },
 	{ kind: 'aiPlanDraft', storeName: 'aiPlanDrafts', schema: AIPlanDraftRecordSchema }
-];
+] as const satisfies readonly SyncEntityDef[];
 
 export const ENTITY_BY_KIND: Readonly<Record<SyncEntityKind, SyncEntityDef>> =
-	Object.fromEntries(SYNC_ENTITIES.map((def) => [def.kind, def])) as Record<
+	Object.fromEntries(SYNC_ENTITIES.map((def) => [def.kind, def])) as unknown as Record<
 		SyncEntityKind,
 		SyncEntityDef
 	>;

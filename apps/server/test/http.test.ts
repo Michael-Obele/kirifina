@@ -67,6 +67,21 @@ describe("parseJsonBody with shared schemas", () => {
     expect((err as HttpError).code).toBe("validation_failed");
   });
 
+  test("counts streamed bytes and rejects past the cap without content-length", async () => {
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(6 * 1024 * 1024));
+        controller.enqueue(new Uint8Array(6 * 1024 * 1024));
+        controller.close();
+      },
+    });
+    const req = { headers: new Headers(), body: stream } as unknown as Request;
+    const err = await parseJsonBody(req, PushRequestSchema).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(HttpError);
+    expect((err as HttpError).status).toBe(413);
+    expect((err as HttpError).code).toBe("payload_too_large");
+  });
+
   test("rejects malformed JSON", async () => {
     const err = await parseJsonBody(
       jsonRequest(null, "{not json"),

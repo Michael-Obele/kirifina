@@ -10,6 +10,7 @@ import {
 	type Workout
 } from '@kirifina/shared';
 import {
+	decideAccountScope,
 	diffSyncRecords,
 	nextSequenceAfterPull,
 	planPullApplication,
@@ -76,7 +77,8 @@ function acceptedResponse(
 	return {
 		acceptedIds: entries.map((entry) => entry.id),
 		accepted: entries,
-		conflicts: []
+		conflicts: [],
+		rejected: []
 	};
 }
 
@@ -93,7 +95,8 @@ function conflictResponse(
 				serverVersion: record.version,
 				serverRecord: serverRecord(record, sequence)
 			}
-		]
+		],
+		rejected: []
 	};
 }
 
@@ -107,10 +110,36 @@ describe('planPushVerdicts: accepted', () => {
 			new Map([[recordId, pushed]]),
 			NOW
 		);
-		expect(plan.clearOutboxIds).toEqual([recordId]);
+		expect(plan.clearOutbox).toEqual([
+			{ recordId, storeName: 'workouts', version: 1 }
+		]);
 		expect(plan.conflicts).toEqual([]);
+		expect(plan.rejectedIds).toEqual([]);
 		expect(plan.unverdictedIds).toEqual([]);
 		expect(plan.accepted).toEqual([{ id: recordId, version: 1, sequence: 7 }]);
+	});
+
+	test('a rejected verdict clears its outbox entry conditionally and stores no conflict', () => {
+		const recordId = id(21);
+		const pushed = workout(recordId);
+		const response: PushResponse = {
+			acceptedIds: [],
+			accepted: [],
+			conflicts: [],
+			rejected: [{ id: recordId, reason: 'foreign_owned' }]
+		};
+		const plan = planPushVerdicts(
+			[pushed],
+			response,
+			new Map([[recordId, pushed]]),
+			NOW
+		);
+		expect(plan.clearOutbox).toEqual([
+			{ recordId, storeName: 'workouts', version: 1 }
+		]);
+		expect(plan.rejectedIds).toEqual([recordId]);
+		expect(plan.unverdictedIds).toEqual([]);
+		expect(plan.conflicts).toEqual([]);
 	});
 
 	test('a record the server silently skipped keeps its outbox entry', () => {
@@ -122,7 +151,7 @@ describe('planPushVerdicts: accepted', () => {
 			new Map([[recordId, pushed]]),
 			NOW
 		);
-		expect(plan.clearOutboxIds).toEqual([]);
+		expect(plan.clearOutbox).toEqual([]);
 		expect(plan.unverdictedIds).toEqual([recordId]);
 	});
 });
@@ -138,7 +167,10 @@ describe('planPushVerdicts: rejected conflict', () => {
 			new Map([[recordId, local]]),
 			NOW
 		);
-		expect(plan.clearOutboxIds).toEqual([recordId]);
+		expect(plan.clearOutbox).toEqual([
+			{ recordId, storeName: 'workouts', version: 2 }
+		]);
+		expect(plan.rejectedIds).toEqual([]);
 		expect(plan.conflicts).toHaveLength(1);
 		const conflict = plan.conflicts[0] as ConflictEntry;
 		expect(conflict.recordId).toBe(recordId);
@@ -277,7 +309,9 @@ describe('sequence application and idempotent replay', () => {
 			new Set<string>()
 		);
 		expect(plan.apply).toEqual([]);
-		expect(plan.clearOutboxIds).toEqual([recordId]);
+		expect(plan.clearOutbox).toEqual([
+			{ recordId, storeName: 'workouts', version: 2 }
+		]);
 	});
 
 	test('replaying the same push verdicts produces the same plan', () => {
@@ -337,6 +371,15 @@ describe('resolveConflictRecord', () => {
 		expect(resolved).toMatchObject({ title: 'Theirs' });
 	});
 
+	test('a divergent local copy with a higher version resolves onto the server line', () => {
+		const recordId = id(22);
+		const local = workout(recordId, { version: 5, updatedAt: T3, title: 'Mine' });
+		const server = workout(recordId, { version: 2, updatedAt: T2, title: 'Theirs' });
+		const resolved = resolveConflictRecord(conflict(local, server), 'local', NOW);
+		expect(resolved.version).toBe(3);
+		expect(resolved).toMatchObject({ title: 'Mine' });
+	});
+
 	test('keeping a local tombstone stays deleted at the new version', () => {
 		const recordId = id(15);
 		const local = workout(recordId, { version: 2, updatedAt: T3, deletedAt: T3 });
@@ -353,6 +396,85 @@ describe('resolveConflictRecord', () => {
 		const resolved = resolveConflictRecord(conflict(local, server), 'server', NOW) as Profile;
 		expect(resolved.unitsPreference).toBe('metric');
 		expect(resolved.version).toBe(3);
+	});
+});
+
+describe('decideAccountScope', () => {
+	const server = 'https://sync.example.com';
+
+	test('same account keeps state and does not re-backfill', () => {
+		const decision = decideAccountScope({
+			storedScope: server + '|acct-1',
+			storedEmail: 'a@example.com',
+			serverUrl: server,
+			accountId: 'acct-1',
+			email: 'a@example.com',
+			backfilledFor: server + '|acct-1'
+		});
+		expect(decision).toEqual({
+			action: 'same',
+			scope: server + '|acct-1',
+			clearSyncState: false,
+			allowBackfill: false
+		});
+	});
+
+	test('first scoped account may backfill once', () => {
+		const decision = decideAccountScope({
+			storedScope: null,
+			storedEmail: null,
+			serverUrl: server,
+			accountId: 'acct-1',
+			email: 'a@example.com',
+			backfilledFor: null
+		});
+		expect(decision.action).toBe('first');
+		expect(decision.clearSyncState).toBe(false);
+		expect(decision.allowBackfill).toBe(true);
+	});
+
+	test('an account switch clears state and never backfills', () => {
+		const decision = decideAccountScope({
+			storedScope: server + '|acct-1',
+			storedEmail: 'a@example.com',
+			serverUrl: server,
+			accountId: 'acct-2',
+			email: 'b@example.com',
+			backfilledFor: server + '|acct-1'
+		});
+		expect(decision).toEqual({
+			action: 'switch',
+			scope: server + '|acct-2',
+			clearSyncState: true,
+			allowBackfill: false
+		});
+	});
+
+	test('legacy email marker for the same email counts as already backfilled', () => {
+		const decision = decideAccountScope({
+			storedScope: null,
+			storedEmail: 'a@example.com',
+			serverUrl: server,
+			accountId: 'acct-1',
+			email: 'a@example.com',
+			backfilledFor: server + '|a@example.com'
+		});
+		expect(decision.action).toBe('first');
+		expect(decision.allowBackfill).toBe(false);
+	});
+
+	test('legacy stored email for a different account is a switch', () => {
+		const decision = decideAccountScope({
+			storedScope: null,
+			storedEmail: 'a@example.com',
+			serverUrl: server,
+			accountId: 'acct-2',
+			email: 'b@example.com',
+			backfilledFor: server + '|a@example.com'
+		});
+		expect(decision.action).toBe('switch');
+		expect(decision.clearSyncState).toBe(true);
+		expect(decision.allowBackfill).toBe(false);
 	});
 });
 

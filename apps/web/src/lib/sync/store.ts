@@ -1,5 +1,5 @@
 import type { SyncRecord } from '@kirifina/shared';
-import { getStore, type StoreName } from '../data/db';
+import { getStore, idbRequest, transactStores, type StoreName } from '../data/db';
 import {
 	aiPlanDrafts as aiPlanDraftsRepo,
 	bodyRecords as bodyRecordsRepo,
@@ -16,7 +16,13 @@ import {
 	type SyncRepository
 } from '../data/repository';
 import { classifySyncRecord, entityDefForStore, SYNC_ENTITIES } from './entities';
-import type { ConflictEntry, OutboxEntry } from './merge';
+import {
+	decideAccountScope,
+	type AccountScopeDecision,
+	type ConflictEntry,
+	type OutboxClear,
+	type OutboxEntry
+} from './merge';
 
 /**
  * IndexedDB wiring for sync (M6-T2): the outbox, conflicts and syncState
@@ -34,6 +40,11 @@ export interface SyncSettings {
 	serverUrl: string | null;
 	lastSequence: number;
 	signedInEmail: string | null;
+	/* Account id the sync state is scoped to (with serverUrl), or null
+	   before the first scoped sign-in on this device. */
+	accountId: string | null;
+	/* serverUrl|accountId key scope, or null. */
+	accountScope: string | null;
 	backfilledFor: string | null;
 }
 
@@ -42,7 +53,12 @@ interface SyncStateRow {
 	value: unknown;
 }
 
-const REPOSITORIES: Partial<Record<StoreName, SyncRepository<never>>> = {
+type SyncStoreName = (typeof SYNC_ENTITIES)[number]['storeName'];
+
+/* Exhaustive over SYNC_ENTITIES by construction: Record<SyncStoreName, ...>
+   is a compile-time error if a sync entity's store (places included) is
+   missing here, so pulled places can never be silently dropped again. */
+const REPOSITORIES: Record<SyncStoreName, SyncRepository<never>> = {
 	workouts: workoutsRepo as unknown as SyncRepository<never>,
 	sets: setsRepo as unknown as SyncRepository<never>,
 	routines: routinesRepo as unknown as SyncRepository<never>,
@@ -58,7 +74,7 @@ const REPOSITORIES: Partial<Record<StoreName, SyncRepository<never>>> = {
 };
 
 export function syncRepositoryForStore(storeName: StoreName): SyncRepository<never> | null {
-	return REPOSITORIES[storeName] ?? null;
+	return (REPOSITORIES as Partial<Record<StoreName, SyncRepository<never>>>)[storeName] ?? null;
 }
 
 async function readStateValue(key: string): Promise<unknown> {
@@ -72,12 +88,15 @@ async function writeStateValue(key: string, value: unknown): Promise<void> {
 }
 
 export async function loadSyncSettings(): Promise<SyncSettings> {
-	const [serverUrl, lastSequence, signedInEmail, backfilledFor] = await Promise.all([
-		readStateValue('serverUrl'),
-		readStateValue('lastSequence'),
-		readStateValue('signedInEmail'),
-		readStateValue('backfilledFor')
-	]);
+	const [serverUrl, lastSequence, signedInEmail, accountId, accountScope, backfilledFor] =
+		await Promise.all([
+			readStateValue('serverUrl'),
+			readStateValue('lastSequence'),
+			readStateValue('signedInEmail'),
+			readStateValue('accountId'),
+			readStateValue('accountScope'),
+			readStateValue('backfilledFor')
+		]);
 	return {
 		serverUrl: typeof serverUrl === 'string' && serverUrl.length > 0 ? serverUrl : null,
 		lastSequence:
@@ -86,6 +105,8 @@ export async function loadSyncSettings(): Promise<SyncSettings> {
 				: 0,
 		signedInEmail:
 			typeof signedInEmail === 'string' && signedInEmail.length > 0 ? signedInEmail : null,
+		accountId: typeof accountId === 'string' && accountId.length > 0 ? accountId : null,
+		accountScope: typeof accountScope === 'string' && accountScope.length > 0 ? accountScope : null,
 		backfilledFor: typeof backfilledFor === 'string' ? backfilledFor : null
 	};
 }
@@ -106,11 +127,50 @@ export async function saveBackfilledFor(value: string | null): Promise<void> {
 	await writeStateValue('backfilledFor', value);
 }
 
-/** Reset the per-server pull cursor and conflicts (used when the server
- * URL changes, so one server's conflicts never render against another). */
+/** Reset all scoped sync state (used when the server URL changes):
+ * pull cursor, conflicts, outbox entries queued for the old server,
+ * the account scope and the backfill marker. Local records stay on
+ * the device; the first-connection backfill on the new server
+ * re-queues them under the new account. */
 export async function resetSequenceAndConflicts(): Promise<void> {
 	await saveLastSequence(0);
 	await getStore<ConflictEntry>('conflicts').clear();
+	await getStore<OutboxEntry>('outbox').clear();
+	await writeStateValue('accountId', null);
+	await writeStateValue('accountScope', null);
+	await writeStateValue('backfilledFor', null);
+}
+
+/** Scope sync state to serverUrl + accountId. On an account switch
+ * the previous account's outbox and conflicts are cleared, the pull
+ * cursor resets, and the backfill marker is set for the new scope
+ * without queueing anything, so another account's records are never
+ * auto-backfilled into this account. Returns the scope decision;
+ * callers backfill only when it allows it. */
+export async function ensureAccountScope(
+	serverUrl: string,
+	accountId: string,
+	email: string
+): Promise<AccountScopeDecision> {
+	const settings = await loadSyncSettings();
+	const decision = decideAccountScope({
+		storedScope: settings.accountScope,
+		storedEmail: settings.signedInEmail,
+		serverUrl,
+		accountId,
+		email,
+		backfilledFor: settings.backfilledFor
+	});
+	if (decision.clearSyncState) {
+		await getStore<OutboxEntry>('outbox').clear();
+		await getStore<ConflictEntry>('conflicts').clear();
+		await saveLastSequence(0);
+		await saveBackfilledFor(decision.scope);
+	}
+	await writeStateValue('accountId', accountId);
+	await writeStateValue('accountScope', decision.scope);
+	await writeStateValue('signedInEmail', email);
+	return decision;
 }
 
 export async function listOutbox(): Promise<OutboxEntry[]> {
@@ -129,12 +189,70 @@ export async function outboxCount(): Promise<number> {
 	return (await listOutbox()).length;
 }
 
-export async function clearOutboxEntries(ids: readonly string[]): Promise<void> {
-	if (ids.length === 0) return;
-	const store = getStore<OutboxEntry>('outbox');
-	for (const id of ids) {
-		await store.delete(id);
-	}
+/** Conditional outbox clears in ONE IndexedDB transaction: an entry
+ * is deleted only when the stored entry still matches the clear's
+ * store and version, so an edit queued during the round trip (which
+ * replaced the entry with a newer version) is never deleted with
+ * the entry it replaced. */
+export async function clearOutboxEntries(clears: readonly OutboxClear[]): Promise<void> {
+	if (clears.length === 0) return;
+	const matches = (entry: OutboxEntry | undefined | null, clear: OutboxClear): boolean =>
+		entry !== undefined &&
+		entry !== null &&
+		entry.version === clear.version &&
+		entry.storeName === clear.storeName;
+	await transactStores(
+		['outbox'],
+		'readwrite',
+		async (tx) => {
+			const store = tx.objectStore('outbox');
+			for (const clear of clears) {
+				const entry = (await idbRequest(store.get(clear.recordId))) as OutboxEntry | undefined;
+				if (matches(entry, clear)) await idbRequest(store.delete(clear.recordId));
+			}
+		},
+		async () => {
+			const store = getStore<OutboxEntry>('outbox');
+			for (const clear of clears) {
+				if (matches(await store.get(clear.recordId), clear)) await store.delete(clear.recordId);
+			}
+		}
+	);
+}
+
+/** Save conflicts and clear judged outbox entries in ONE IndexedDB
+ * transaction, conflicts written first: a crash between the two
+ * steps can no longer strand a rejected edit with no outbox entry
+ * and no conflict. */
+export async function saveConflictsAndClearOutbox(
+	conflicts: readonly ConflictEntry[],
+	clears: readonly OutboxClear[]
+): Promise<void> {
+	if (conflicts.length === 0 && clears.length === 0) return;
+	const matches = (entry: OutboxEntry | undefined | null, clear: OutboxClear): boolean =>
+		entry !== undefined &&
+		entry !== null &&
+		entry.version === clear.version &&
+		entry.storeName === clear.storeName;
+	await transactStores(
+		['conflicts', 'outbox'],
+		'readwrite',
+		async (tx) => {
+			const conflictStore = tx.objectStore('conflicts');
+			for (const conflict of conflicts) await idbRequest(conflictStore.put(conflict));
+			const outboxStore = tx.objectStore('outbox');
+			for (const clear of clears) {
+				const entry = (await idbRequest(outboxStore.get(clear.recordId))) as
+					| OutboxEntry
+					| undefined;
+				if (matches(entry, clear)) await idbRequest(outboxStore.delete(clear.recordId));
+			}
+		},
+		async () => {
+			await saveConflicts(conflicts);
+			await clearOutboxEntries(clears);
+		}
+	);
 }
 
 /** Current local copies for sync reads: validated through each record's
@@ -205,7 +323,9 @@ export async function applyServerRecords(records: readonly SyncRecord[]): Promis
 	for (const record of records) {
 		const classified = classifySyncRecord(record);
 		if (classified === null) continue;
-		const repo = REPOSITORIES[classified.def.storeName];
+		const repo = (
+			REPOSITORIES as Partial<Record<StoreName, SyncRepository<never>>>
+		)[classified.def.storeName];
 		if (repo === undefined) continue;
 		await repo.putFromServer(classified.record as never);
 	}
