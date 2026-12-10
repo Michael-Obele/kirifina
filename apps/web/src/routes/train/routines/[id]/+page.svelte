@@ -26,7 +26,8 @@
 		type RoutineDay,
 		type RoutineExercise,
 		type Workout,
-		type WorkoutSet
+		type WorkoutSet,
+		type UnitsPreference
 	} from '@kirifina/shared';
 	import * as AlertDialog from '$lib/components/ui/alert-dialog/index.js';
 	import { Badge } from '$lib/components/ui/badge/index.js';
@@ -48,11 +49,13 @@
 		routineExercises as routineExercisesRepo,
 		routines as routinesRepo,
 		sets as setsRepo,
+		profiles as profilesRepo,
 		workouts as workoutsRepo
 	} from '$lib/data/repository';
+	import { resolveUnits } from '$lib/body/body';
+	import { formatLoadKg } from '$lib/body/units';
 	import {
 		DELOAD_RULE_TEXT,
-		PROGRESSION_RULE_TEXT,
 		anchorDateOf,
 		buildPlannedSets,
 		exercisesForDay,
@@ -63,6 +66,7 @@
 		orderedRoutineDays,
 		performanceSetsFrom,
 			planExercise,
+		progressionRuleText,
 		routineProvenanceNotes,
 		weekIndexFromAnchor,
 		type PerformanceSet,
@@ -96,6 +100,7 @@
 	const todayIso = todayIsoDate();
 
 	let status = $state<BuilderStatus>('loading');
+	let unitsPreference = $state<UnitsPreference>('metric');
 	let routine = $state<Routine | null>(null);
 	let days = $state<RoutineDay[]>([]);
 	let exercises = $state<RoutineExercise[]>([]);
@@ -233,13 +238,15 @@
 				routine = null;
 				return;
 			}
-			const [dayResult, exerciseResult, workoutResult, setResult] = await Promise.all([
+			const [dayResult, exerciseResult, workoutResult, setResult, profileResult] = await Promise.all([
 				routineDaysRepo.list(),
 				routineExercisesRepo.list(),
 				workoutsRepo.list(),
-				setsRepo.list()
+				setsRepo.list(),
+				profilesRepo.list()
 			]);
 			if (!isCurrent()) return;
+			unitsPreference = resolveUnits(profileResult.records);
 			corruptCount =
 				dayResult.corrupt.length +
 				exerciseResult.corrupt.length +
@@ -769,7 +776,7 @@
 			lines: dayExercises.map((exercise) => ({
 				exerciseId: exercise.exerciseId,
 				name: catalogueName(exercise.exerciseId),
-				plan: planExercise(exercise, performanceHistory, deloadNow)
+				plan: planExercise(exercise, performanceHistory, deloadNow, unitsPreference)
 			}))
 		};
 		await tick();
@@ -874,7 +881,7 @@
 				: plan.durationSec !== null
 					? plan.durationSec + ' sec'
 					: 'no target';
-		const load = plan.loadKg !== null ? ' @ ' + plan.loadKg + ' kg' : '';
+		const load = plan.loadKg !== null ? ' @ ' + formatLoadKg(plan.loadKg, unitsPreference) : '';
 		return plan.sets + ' × ' + target + load;
 	}
 
@@ -1133,7 +1140,7 @@
 				</div>
 
 				<p class="max-w-prose text-sm leading-snug text-muted-foreground">
-					{PROGRESSION_RULE_TEXT}
+					{progressionRuleText(unitsPreference)}
 				</p>
 			</Card.Content>
 		</Card.Root>
@@ -1470,7 +1477,7 @@
 																id={'ex-load-' + exercise.id}
 																type="text"
 																value={exercise.loadGuidance ?? ''}
-																placeholder="For example: start near 60 kg"
+																placeholder={unitsPreference === 'imperial' ? 'For example: start near 132 lb' : 'For example: start near 60 kg'}
 																autocomplete="off"
 																onchange={(event: Event) => void onLoadGuidanceChange(event, exercise)}
 																class="mt-2 min-h-11 text-base md:text-base"

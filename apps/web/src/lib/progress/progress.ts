@@ -1,4 +1,4 @@
-import type { UnitsPreference, Workout, WorkoutSet } from '@kirifina/shared';
+import type { Workout, WorkoutSet } from '@kirifina/shared';
 
 /**
  * Pure Progress derivations (M4-T1).
@@ -36,7 +36,17 @@ import type { UnitsPreference, Workout, WorkoutSet } from '@kirifina/shared';
  */
 
 export const DEFAULT_WEEKLY_GOAL = 3;
-export const LB_PER_KG = 2.2046226218;
+// Display-unit conversion lives in $lib/body/units (the shared helper
+// every load and body display uses); re-exported here so existing
+// Progress imports and tests keep working unchanged.
+export {
+	LB_PER_KG,
+	convertKgToDisplay,
+	displayUnitLabel,
+	formatDisplayNumber,
+	formatDisplayNumberCompact,
+	formatDisplayWeight
+} from '$lib/body/units';
 export const HEATMAP_DAY_COUNT = 365;
 /** Completed-set ceilings for heatmap levels 1, 2 and 3 (level 4 above). */
 export const HEATMAP_LEVEL_CEILINGS = [3, 7, 12] as const;
@@ -604,32 +614,3 @@ export function summarizeProgress(
 	};
 }
 
-export function convertKgToDisplay(kg: number, units: UnitsPreference): number {
-	return units === 'imperial' ? kg * LB_PER_KG : kg;
-}
-
-export function displayUnitLabel(units: UnitsPreference): string {
-	return units === 'imperial' ? 'lb' : 'kg';
-}
-
-/** Plain display number (already in display units): no decimals at 100+, one below. */
-export function formatDisplayNumber(value: number): string {
-	return new Intl.NumberFormat(undefined, {
-		minimumFractionDigits: 0,
-		maximumFractionDigits: value >= 100 ? 0 : 1
-	}).format(value);
-}
-
-/** Compact axis number (already in display units): 2750 becomes 2.8k. */
-export function formatDisplayNumberCompact(value: number): string {
-	if (value >= 1000) {
-		const scaled = value / 1000;
-		return (Number.isInteger(scaled) ? String(scaled) : scaled.toFixed(1)) + 'k';
-	}
-	return formatDisplayNumber(value);
-}
-
-/** Canonical kg formatted for the reader unit setting, without the unit suffix. */
-export function formatDisplayWeight(kg: number, units: UnitsPreference): string {
-	return formatDisplayNumber(convertKgToDisplay(kg, units));
-}

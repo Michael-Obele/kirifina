@@ -3,11 +3,18 @@
 	import { Badge } from '$lib/components/ui/badge/index.js';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import * as Card from '$lib/components/ui/card/index.js';
-	import { sets as setsRepo, workouts as workoutsRepo, routines as routinesRepo } from '#lib/data/repository.ts';
+	import {
+		profiles as profilesRepo,
+		sets as setsRepo,
+		workouts as workoutsRepo,
+		routines as routinesRepo
+	} from '#lib/data/repository.ts';
+	import { resolveUnits } from '$lib/body/body';
+	import { displayWeightUnitLabel, formatDisplayWeight } from '$lib/body/units';
+	import type { UnitsPreference } from '@kirifina/shared';
 	import { parseRoutineProvenance } from '$lib/routine/routine';
 	import {
 		formatDurationSec,
-		formatKg,
 		sortWorkoutsNewestFirst,
 		summarizeWorkout,
 		type WorkoutSummary
@@ -32,6 +39,7 @@
 	let summaries = $state<WorkoutSummary[]>([]);
 	let routineNames = $state.raw(new Map<string, string>());
 	let errorMessage = $state<string | null>(null);
+	let unitsPreference = $state<UnitsPreference>('metric');
 	let reloadCount = $state(0);
 	let corruptRowCount = $state(0);
 	let loadGeneration = 0;
@@ -46,12 +54,14 @@
 		errorMessage = null;
 		corruptRowCount = 0;
 		try {
-			const [workoutResult, setResult, routineResult] = await Promise.all([
+			const [workoutResult, setResult, routineResult, profileResult] = await Promise.all([
 				workoutsRepo.list(),
 				setsRepo.list(),
-				routinesRepo.list()
+				routinesRepo.list(),
+				profilesRepo.list()
 			]);
 			if (!isCurrent()) return;
+			unitsPreference = resolveUnits(profileResult.records);
 			corruptRowCount = workoutResult.corrupt.length + setResult.corrupt.length;
 			routineNames = new Map(routineResult.records.map((r) => [r.id, r.name]));
 			const setsByWorkout = new Map<string, typeof setResult.records>();
@@ -90,7 +100,13 @@
 			summary.completedSetCount + ' of ' + summary.setCount + ' ' + setWord + ' done'
 		];
 		if (summary.durationSec !== null) parts.push(formatDurationSec(summary.durationSec));
-		if (summary.volumeKg > 0) parts.push(formatKg(summary.volumeKg) + ' kg volume');
+		if (summary.volumeKg > 0)
+			parts.push(
+				formatDisplayWeight(summary.volumeKg, unitsPreference) +
+					' ' +
+					displayWeightUnitLabel(unitsPreference) +
+					' volume'
+			);
 		return parts.join(' · ');
 	}
 </script>

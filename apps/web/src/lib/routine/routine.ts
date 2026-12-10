@@ -6,6 +6,11 @@ import type {
 	WorkoutSet
 } from '@kirifina/shared';
 import { validateWorkoutSet } from '../session/session.ts';
+import {
+	displayWeightUnitLabel,
+	formatDisplayWeight
+} from '../body/units.ts';
+import type { UnitsPreference } from '@kirifina/shared';
 
 /**
  * Pure routine planning logic (rotation, progression, deload).
@@ -37,6 +42,18 @@ export const DELOAD_LOAD_FACTOR = 0.6;
 
 export const PROGRESSION_RULE_TEXT =
 	'Progression rule: when you beat the target last time, the next session adds 2.5 kg (or 1 rep with no load logged). Otherwise it repeats your last best load.';
+
+/** The progression rule in the reader units; metric keeps the canonical text. */
+export function progressionRuleText(units: UnitsPreference): string {
+	if (units === 'metric') return PROGRESSION_RULE_TEXT;
+	return (
+		'Progression rule: when you beat the target last time, the next session adds ' +
+		formatDisplayWeight(LOAD_INCREASE_KG, units) +
+		' ' +
+		displayWeightUnitLabel(units) +
+		' (or 1 rep with no load logged). Otherwise it repeats your last best load.'
+	);
+}
 export const DELOAD_RULE_TEXT =
 	'Deload rule: every Nth week plans one set at 60% of the planned load, keeping target reps.';
 
@@ -250,6 +267,12 @@ function formatKgShort(value: number): string {
 	return Number.isInteger(value) ? String(value) : String(Math.round(value * 100) / 100);
 }
 
+/** A canonical kg figure for a plan note, in the reader units. */
+export function formatPlanLoadKg(valueKg: number, units: UnitsPreference): string {
+	if (units === 'metric') return formatKgShort(valueKg) + ' kg';
+	return formatDisplayWeight(valueKg, units) + ' ' + displayWeightUnitLabel(units);
+}
+
 /**
  * Planned values for one routine exercise from its most recent performance,
  * under the recorded progression (and deload) rules.
@@ -257,7 +280,8 @@ function formatKgShort(value: number): string {
 export function planExercise(
 	exercise: RoutineExercise,
 	history: readonly PerformanceSet[],
-	deload: boolean
+	deload: boolean,
+	units: UnitsPreference = 'metric'
 ): PrefillPlan {
 	const performance = mostRecentPerformance(history, exercise.exerciseId);
 	const assessment = assessTarget(exercise, performance);
@@ -271,12 +295,12 @@ export function planExercise(
 		loadKg = roundUpToHalfKg(assessment.topLoadKg + LOAD_INCREASE_KG);
 		note =
 			'Up ' +
-			formatKgShort(LOAD_INCREASE_KG) +
-			' kg to ' +
-			formatKgShort(loadKg) +
-			' kg: you beat the target at ' +
-			formatKgShort(assessment.topLoadKg) +
-			' kg last time.';
+			formatPlanLoadKg(LOAD_INCREASE_KG, units) +
+			' to ' +
+			formatPlanLoadKg(loadKg, units) +
+			': you beat the target at ' +
+			formatPlanLoadKg(assessment.topLoadKg, units) +
+			' last time.';
 	} else if (assessment.beaten && exercise.targetReps !== null && assessment.topReps !== null) {
 		reps = Math.max(exercise.targetReps, assessment.topReps + 1);
 		note =
@@ -299,8 +323,8 @@ export function planExercise(
 		note =
 			assessment.topLoadKg !== null
 				? 'Repeating ' +
-					formatKgShort(assessment.topLoadKg) +
-					' kg: target not beaten last time (' +
+					formatPlanLoadKg(assessment.topLoadKg, units) +
+					': target not beaten last time (' +
 					best +
 					').'
 				: 'Target not beaten last time (' + best + '); no load prefilled.';
@@ -316,7 +340,7 @@ export function planExercise(
 			beaten: assessment.beaten,
 			note:
 				'Deload week: 1 set at 60% of the planned load' +
-				(deloadLoad !== null ? ' (' + formatKgShort(deloadLoad) + ' kg)' : '') +
+				(deloadLoad !== null ? ' (' + formatPlanLoadKg(deloadLoad, units) + ')' : '') +
 				'. ' +
 				note
 		};

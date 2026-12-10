@@ -8,7 +8,8 @@
 		type ExerciseCatalogueEntry,
 		type SetType,
 		type Workout,
-		type WorkoutSet
+		type WorkoutSet,
+		type UnitsPreference
 	} from '@kirifina/shared';
 	import * as v from 'valibot';
 	import RestTimer from '$lib/components/rest-timer.svelte';
@@ -22,7 +23,20 @@
 	import * as NativeSelect from '$lib/components/ui/native-select/index.js';
 	import { loadCatalogue } from '$lib/catalogue/data';
 	import { equipmentLabel, regionLabel } from '$lib/catalogue/filter';
-	import { sets as setsRepo, workouts as workoutsRepo, routines as routinesRepo, type CorruptRow } from '$lib/data/repository';
+	import {
+		profiles as profilesRepo,
+		sets as setsRepo,
+		workouts as workoutsRepo,
+		routines as routinesRepo,
+		type CorruptRow
+	} from '$lib/data/repository';
+	import { resolveUnits } from '$lib/body/body';
+	import {
+		displayToCanonicalValue,
+		displayWeightInputValue,
+		displayWeightUnitLabel,
+		formatDisplayWeight
+	} from '$lib/body/units';
 	import { parseRoutineProvenance } from '$lib/routine/routine';
 	import {
 		applyEffort,
@@ -34,7 +48,6 @@
 		duplicateSourceFor,
 		effortModeForSet,
 		formatDurationSec,
-		formatKg,
 		groupSetsByExercise,
 		insertSetAfter,
 		nextOrder,
@@ -67,6 +80,7 @@
 	let effortModes = $state<Record<string, EffortMode>>({});
 	let corruptSets = $state<CorruptRow[]>([]);
 	let routineName = $state<string | null>(null);
+	let unitsPreference = $state<UnitsPreference>('metric');
 	let pendingWriteCount = $state(0);
 	let showDeleteConfirm = $state(false);
 	let pendingDeleteSet = $state<WorkoutSet | null>(null);
@@ -108,6 +122,7 @@
 	const completedCount = $derived(completedSetCount(allSets));
 	const volumeKg = $derived(sessionVolumeKg(allSets));
 	const canFinishCleanly = $derived(canFinishWorkout(allSets));
+	const loadUnit = $derived(displayWeightUnitLabel(unitsPreference));
 	const isSaving = $derived(pendingWriteCount > 0);
 	const hasCorruptSets = $derived(corruptSets.length > 0);
 	const routineProvenance = $derived.by(() => {
@@ -246,6 +261,7 @@
 		routineName = null;
 		allSets = [];
 		corruptSets = [];
+		unitsPreference = 'metric';
 		restEndsAt = null;
 		restPausedRemainingSec = null;
 		restNotifiedEndsAt = null;
@@ -258,8 +274,9 @@
 				status = 'not-found';
 				return;
 			}
-			const setResult = await setsRepo.list();
+			const [setResult, profileResult] = await Promise.all([setsRepo.list(), profilesRepo.list()]);
 			if (!isCurrent()) return;
+			unitsPreference = resolveUnits(profileResult.records);
 			workout = record;
 			if (record.routineId !== null) {
 				try {
@@ -435,12 +452,22 @@
 				: parseNullableIntegerInput(raw, label, { min: 0 });
 		if (!parsed.ok) {
 			setRowError(set.id, field, parsed.message);
-			target.value = set[field] === null ? '' : String(set[field]);
+			target.value =
+				field === 'loadKg'
+					? displayWeightInputValue(set.loadKg, unitsPreference)
+					: set[field] === null
+						? ''
+						: String(set[field]);
 			return;
 		}
 		setRowError(set.id, field, null);
-		if (parsed.value === set[field]) return;
-		const candidate = bumpSetVersion({ ...set, [field]: parsed.value }, new Date().toISOString());
+		// Loads are typed in the reader units and stored as canonical kg.
+		const canonicalValue =
+			field === 'loadKg' && parsed.value !== null
+				? displayToCanonicalValue('weight', parsed.value, unitsPreference)
+				: parsed.value;
+		if (canonicalValue === set[field]) return;
+		const candidate = bumpSetVersion({ ...set, [field]: canonicalValue }, new Date().toISOString());
 		void persistSet(candidate, set);
 	}
 
@@ -879,8 +906,8 @@
 			<div class="rounded-lg border border-border bg-card px-3 py-3">
 				<dt class="text-sm font-medium text-muted-foreground">Volume</dt>
 				<dd class="mt-1 font-heading text-2xl font-semibold tabular-nums leading-none">
-					{formatKg(volumeKg)}
-					<span class="text-base font-medium text-muted-foreground">kg</span>
+					{formatDisplayWeight(volumeKg, unitsPreference)}
+					<span class="text-base font-medium text-muted-foreground">{loadUnit}</span>
 				</dd>
 			</div>
 		</dl>
@@ -1127,16 +1154,16 @@
 									</div>
 
 									<div>
-										<label for={'set-' + set.id + '-load'} class="text-base font-medium">Load (kg)</label>
+										<label for={'set-' + set.id + '-load'} class="text-base font-medium">Load ({loadUnit})</label>
 										<Input
 											id={'set-' + set.id + '-load'}
-											aria-label={'Load (kg) for ' + setContext}
+											aria-label={'Load (' + loadUnit + ') for ' + setContext}
 											type="number"
 											inputmode="decimal"
 											min={0}
-											step={0.5}
+											step={unitsPreference === 'imperial' ? 1 : 0.5}
 											disabled={controlsDisabled}
-											value={set.loadKg ?? ''}
+											value={displayWeightInputValue(set.loadKg, unitsPreference)}
 											onchange={(event: Event) => onNumericField(event, set, 'loadKg')}
 											aria-invalid={rowError(set.id, 'loadKg') !== undefined}
 											aria-describedby={rowError(set.id, 'loadKg') ? 'set-' + set.id + '-load-error' : undefined}

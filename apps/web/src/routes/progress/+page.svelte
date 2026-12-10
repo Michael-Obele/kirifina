@@ -20,10 +20,8 @@
 	import {
 		buildHeatmap,
 		currentWeekRange,
-		displayUnitLabel,
 		estimateOneRepMaxes,
 		exercisesWithOneRepMaxData,
-		formatDisplayWeight,
 		heatmapMonthSummaries,
 		localDateString,
 		oneRepMaxSeries,
@@ -33,6 +31,7 @@
 		weeklyGoalProgress,
 		weeklyVolumeSeries
 	} from '$lib/progress/progress';
+	import { displayUnitLabel, formatDisplayWeight } from '$lib/body/units';
 
 	type ProgressStatus = 'loading' | 'ready' | 'error';
 
