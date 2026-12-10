@@ -6,6 +6,14 @@ import type { ServerConfig } from "./config.ts";
 import type { Db } from "./db/client.ts";
 import type { Auth } from "./auth.ts";
 import { HttpError, parseJsonBody, toErrorResponse } from "./http.ts";
+import {
+  addVaryOrigin,
+  isOriginAllowed,
+  isPreflightRequest,
+  isTrustedRequestOrigin,
+  preflightResponse,
+  withCorsHeaders,
+} from "./cors.ts";
 import { syncPull, syncPush, parseSince } from "./sync.ts";
 import { buildBackupZip } from "./backup-export.ts";
 import { deleteAccount } from "./account.ts";
@@ -98,6 +106,17 @@ export function createApp(deps: AppDeps) {
     }
 
     if (path.startsWith("/api/auth/")) {
+      // Auth mutations from an untrusted Origin are rejected here, in
+      // every environment (Better Auth skips its own origin check under
+      // NODE_ENV=test); safe methods keep Better Auth's behavior.
+      if (
+        req.method !== "GET" &&
+        req.method !== "HEAD" &&
+        req.method !== "OPTIONS" &&
+        !isTrustedRequestOrigin(req, deps.config.trustedOrigins, deps.config.baseUrl)
+      ) {
+        throw new HttpError(403, "invalid_origin", "Origin not allowed.");
+      }
       // Single-account mode (D11): the first account is created at setup;
       // once one exists, sign-up is closed and handled here, before auth.
       if (
@@ -163,14 +182,30 @@ export function createApp(deps: AppDeps) {
   return {
     async fetch(req: Request): Promise<Response> {
       const path = new URL(req.url).pathname;
+      const origin = req.headers.get("origin");
       let res: Response;
-      try {
-        res = await route(req);
-      } catch (err) {
-        if (!(err instanceof HttpError)) {
-          console.error(err instanceof Error ? err.name : "UnknownError");
+      if (isPreflightRequest(req)) {
+        // CORS preflight is answered here, before routing and any
+        // database work; the Origin value is never logged.
+        res = preflightResponse(req, deps.config.trustedOrigins);
+      } else {
+        try {
+          res = await route(req);
+        } catch (err) {
+          if (!(err instanceof HttpError)) {
+            console.error(err instanceof Error ? err.name : "UnknownError");
+          }
+          res = toErrorResponse(err);
         }
-        res = toErrorResponse(err);
+        if (origin !== null) {
+          if (isOriginAllowed(origin, deps.config.trustedOrigins)) {
+            res = withCorsHeaders(res, origin);
+          } else {
+            // No CORS headers for a disallowed origin; Vary keeps
+            // caches from serving an allowed response to it later.
+            addVaryOrigin(res);
+          }
+        }
       }
       log(req.method + " " + path + " " + res.status);
       return res;

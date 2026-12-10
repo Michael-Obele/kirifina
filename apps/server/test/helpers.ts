@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { join } from "node:path";
 import { createApp } from "../src/app.ts";
 import { createAuth } from "../src/auth.ts";
-import type { Mode } from "../src/config.ts";
+import { DEFAULT_TRUSTED_ORIGINS, type Mode } from "../src/config.ts";
 import { createDb, type Db } from "../src/db/client.ts";
 
 /**
@@ -35,13 +35,16 @@ export async function truncateAll(db: Db): Promise<void> {
   );
 }
 
-export function createTestContext(): TestContext {
+export function createTestContext(
+  options: { trustedOrigins?: string[] } = {},
+): TestContext {
   const { db, close } = createDb(TEST_DATABASE_URL);
   const config = {
     port: 3000,
     mode: "multi" as Mode,
     databaseUrl: TEST_DATABASE_URL,
     authSecret: TEST_SECRET,
+    trustedOrigins: options.trustedOrigins ?? [...DEFAULT_TRUSTED_ORIGINS],
   };
   const auth = createAuth(db, config);
   migratedFor ??= migrate(db, {

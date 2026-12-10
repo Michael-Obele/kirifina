@@ -15,8 +15,17 @@ import { schema } from "./db/schema.ts";
  * delivery channel before relying on resets.
  */
 export function createAuth(db: Db, config: ServerConfig) {
+  // Same allowlist as the CORS layer (config.ts), plus the server's own
+  // public origin when BETTER_AUTH_URL is set. Better Auth rejects auth
+  // mutations whose Origin is not in this list, so arbitrary origins
+  // stay rejected while the web and Capacitor shells are accepted.
+  const trustedOrigins = [
+    ...new Set([...config.trustedOrigins, ...(config.baseUrl ? [config.baseUrl] : [])]),
+  ];
   return betterAuth({
+    ...(config.baseUrl ? { baseURL: config.baseUrl } : {}),
     secret: config.authSecret,
+    trustedOrigins,
     database: drizzleAdapter(db, {
       provider: "pg",
       schema,

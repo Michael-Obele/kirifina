@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { loadConfig } from "../src/config.ts";
+import {
+  DEFAULT_TRUSTED_ORIGINS,
+  loadConfig,
+  parseTrustedOrigins,
+} from "../src/config.ts";
 
 describe("loadConfig", () => {
   test("fails loudly naming missing variables, without values", () => {
@@ -28,6 +32,72 @@ describe("loadConfig", () => {
     });
     expect(cfg.port).toBe(4123);
     expect(cfg.mode).toBe("multi");
+  });
+
+  test("defaults trusted origins to the dev and shell origins when TRUSTED_ORIGINS is unset", () => {
+    const cfg = loadConfig({
+      DATABASE_URL: "postgres://x/y",
+      BETTER_AUTH_SECRET: "s3cr3t-value",
+    });
+    expect(cfg.trustedOrigins).toEqual([...DEFAULT_TRUSTED_ORIGINS]);
+    expect(cfg.trustedOrigins).toContain("https://localhost");
+    expect(cfg.trustedOrigins).toContain("capacitor://localhost");
+    expect(cfg.trustedOrigins).toContain("http://localhost");
+    expect(cfg.trustedOrigins).toContain("http://localhost:5173");
+    expect(cfg.baseUrl).toBeUndefined();
+  });
+
+  test("TRUSTED_ORIGINS replaces the defaults and is trimmed and deduplicated", () => {
+    const cfg = loadConfig({
+      DATABASE_URL: "postgres://x/y",
+      BETTER_AUTH_SECRET: "s3cr3t-value",
+      TRUSTED_ORIGINS: " https://app.example.com , capacitor://localhost, https://app.example.com/ ",
+    });
+    expect(cfg.trustedOrigins).toEqual([
+      "https://app.example.com",
+      "capacitor://localhost",
+    ]);
+  });
+
+  test("rejects a wildcard TRUSTED_ORIGINS entry (credentials are never wildcarded)", () => {
+    expect(() =>
+      loadConfig({
+        DATABASE_URL: "postgres://x/y",
+        BETTER_AUTH_SECRET: "s3cr3t-value",
+        TRUSTED_ORIGINS: "*",
+      }),
+    ).toThrow("TRUSTED_ORIGINS");
+  });
+
+  test("rejects malformed TRUSTED_ORIGINS entries without printing the value", () => {
+    const bad = "not-an-origin-with-secret-path";
+    let message = "";
+    try {
+      parseTrustedOrigins(bad);
+    } catch (err) {
+      message = err instanceof Error ? err.message : "";
+    }
+    expect(message).toContain("TRUSTED_ORIGINS");
+    expect(message).not.toContain(bad);
+    expect(() => parseTrustedOrigins("https://app.example.com/path")).toThrow(
+      "TRUSTED_ORIGINS",
+    );
+  });
+
+  test("BETTER_AUTH_URL is normalized to its origin and validated by name only", () => {
+    const cfg = loadConfig({
+      DATABASE_URL: "postgres://x/y",
+      BETTER_AUTH_SECRET: "s3cr3t-value",
+      BETTER_AUTH_URL: "https://api.example.com/",
+    });
+    expect(cfg.baseUrl).toBe("https://api.example.com");
+    expect(() =>
+      loadConfig({
+        DATABASE_URL: "postgres://x/y",
+        BETTER_AUTH_SECRET: "s3cr3t-value",
+        BETTER_AUTH_URL: "not a url",
+      }),
+    ).toThrow("BETTER_AUTH_URL");
   });
 
   test("rejects invalid MODE and PORT", () => {

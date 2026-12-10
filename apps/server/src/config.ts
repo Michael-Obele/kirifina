@@ -5,15 +5,94 @@ export interface ServerConfig {
   mode: Mode;
   databaseUrl: string;
   authSecret: string;
+  /** Cross-origin allowlist (TRUSTED_ORIGINS); also Better Auth trustedOrigins. */
+  trustedOrigins: string[];
+  /** Public server origin from BETTER_AUTH_URL, when set; always trusted by auth. */
+  baseUrl?: string;
 }
 
 type Env = Record<string, string | undefined>;
 
 /**
+ * Dev and shell origins trusted when TRUSTED_ORIGINS is unset:
+ * http://localhost:5173 (the web dev server), https://localhost and
+ * capacitor://localhost (the Capacitor shell), and http://localhost
+ * (the Tauri/loopback shell). Setting TRUSTED_ORIGINS replaces this
+ * list whole; it never widens it.
+ */
+export const DEFAULT_TRUSTED_ORIGINS: readonly string[] = [
+  "http://localhost:5173",
+  "https://localhost",
+  "capacitor://localhost",
+  "http://localhost",
+];
+
+/**
+ * Normalize a candidate origin to its serialized form (scheme://host
+ * with the default port dropped), or null when it is not an origin:
+ * a path, query, fragment, or userinfo disqualifies it. Custom
+ * schemes such as capacitor:// report a "null" URL origin, so those
+ * are reconstructed from protocol and host.
+ */
+export function normalizeOrigin(raw: string): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(raw.trim());
+  } catch {
+    return null;
+  }
+  if (
+    parsed.username !== "" ||
+    parsed.password !== "" ||
+    parsed.search !== "" ||
+    parsed.hash !== "" ||
+    (parsed.pathname !== "" && parsed.pathname !== "/") ||
+    parsed.host === ""
+  ) {
+    return null;
+  }
+  if (parsed.origin !== "null") return parsed.origin;
+  return parsed.protocol + "//" + parsed.host;
+}
+
+/**
+ * Parse TRUSTED_ORIGINS (comma-separated). Unset or blank means the
+ * dev/shell defaults. "*" is rejected because cross-origin credential
+ * mode must never allow every origin. Error messages name the
+ * variable only; submitted values are never printed.
+ */
+export function parseTrustedOrigins(raw: string | undefined): string[] {
+  if (raw === undefined || raw.trim() === "") {
+    return [...DEFAULT_TRUSTED_ORIGINS];
+  }
+  const parts = raw
+    .split(",")
+    .map((p) => p.trim())
+    .filter((p) => p.length > 0);
+  if (parts.length === 0) {
+    return [...DEFAULT_TRUSTED_ORIGINS];
+  }
+  const origins: string[] = [];
+  for (const part of parts) {
+    if (part === "*") {
+      throw new Error('TRUSTED_ORIGINS must not contain "*" (credentialed origins are listed explicitly)');
+    }
+    const normalized = normalizeOrigin(part);
+    if (normalized === null) {
+      throw new Error("TRUSTED_ORIGINS entries must be origins (scheme://host[:port])");
+    }
+    if (!origins.includes(normalized)) origins.push(normalized);
+  }
+  return origins;
+}
+
+/**
  * Config by env name only: DATABASE_URL, BETTER_AUTH_SECRET, PORT
  * (default 3000), MODE single|multi (default single, the closed
- * sign-up policy). Missing secrets fail loudly, naming the variable;
- * values are never printed.
+ * sign-up policy), TRUSTED_ORIGINS (comma-separated cross-origin
+ * allowlist, defaulting to DEFAULT_TRUSTED_ORIGINS), and
+ * BETTER_AUTH_URL (the public server origin, optional). Missing
+ * secrets fail loudly, naming the variable; values are never printed.
  */
 export function loadConfig(env: Env = Bun.env): ServerConfig {
   const missing: string[] = [];
@@ -37,10 +116,31 @@ export function loadConfig(env: Env = Bun.env): ServerConfig {
     throw new Error("MODE must be single or multi");
   }
 
+  const baseUrlRaw = env.BETTER_AUTH_URL?.trim();
+  let baseUrl: string | undefined;
+  if (baseUrlRaw) {
+    let parsed: URL;
+    try {
+      parsed = new URL(baseUrlRaw);
+    } catch {
+      throw new Error("BETTER_AUTH_URL must be a valid http(s) URL");
+    }
+    if (
+      (parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
+      parsed.username !== "" ||
+      parsed.password !== ""
+    ) {
+      throw new Error("BETTER_AUTH_URL must be a valid http(s) URL");
+    }
+    baseUrl = parsed.origin;
+  }
+
   return {
     port,
     mode: modeRaw,
     databaseUrl: env.DATABASE_URL as string,
     authSecret: env.BETTER_AUTH_SECRET as string,
+    trustedOrigins: parseTrustedOrigins(env.TRUSTED_ORIGINS),
+    baseUrl,
   };
 }

@@ -23,12 +23,52 @@ only. Override them in your shell or a gitignored `.env`. Copy
 `.env.example` to `.env` for the variable names; never commit `.env`.
 
 Config env names: `DATABASE_URL`, `BETTER_AUTH_SECRET`, `PORT`
-(default 3000), `MODE` (`single` or `multi`, default `single`).
+(default 3000), `MODE` (`single` or `multi`, default `single`),
+`TRUSTED_ORIGINS` (see CORS below), and `BETTER_AUTH_URL` (the public
+server origin, optional).
 Startup fails loudly naming any missing required variable and never
-prints values. Better Auth itself also honours `BETTER_AUTH_URL` when
-set; without it the origin is derived from the incoming request.
+prints values. Without `BETTER_AUTH_URL` the auth origin is derived
+from the incoming request; when it is set, its origin is always
+trusted by Better Auth in addition to `TRUSTED_ORIGINS`.
 Browser and WebView clients always send `Origin` on POSTs, which the
 auth cookie endpoints require.
+
+## CORS and trusted origins
+
+The static web client, the Capacitor shell, and the Tauri shell run
+on different origins than the server, so the server answers CORS
+preflights and sets credentialed CORS headers on API responses
+(including the `/health` probe):
+
+- `TRUSTED_ORIGINS` is the comma-separated allowlist, for example
+  `TRUSTED_ORIGINS=https://your-web-origin.example` (names only here;
+  set real values in your shell or gitignored `.env`). When it is
+  unset, the default dev and shell origins apply:
+  `http://localhost:5173` (web dev server), `https://localhost` and
+  `capacitor://localhost` (Capacitor shell), and `http://localhost`
+  (Tauri/loopback shell). Setting `TRUSTED_ORIGINS` replaces those
+  defaults whole; add your production web origin and drop the dev
+  origins you do not serve from.
+- Responses echo the exact request origin with
+  `Access-Control-Allow-Credentials: true` and `Vary: Origin`. There
+  is no wildcard mode: credentialed responses must not use `*`, and
+  a `*` entry in `TRUSTED_ORIGINS` is rejected at startup.
+- Preflight (`OPTIONS` with `Access-Control-Request-Method`) from an
+  allowed origin answers 204 with methods `GET, POST, DELETE,
+  OPTIONS` and only the requested headers that are allowed
+  (`content-type`, `authorization`). A preflight from a disallowed
+  origin, or asking for a disallowed method or header, is a
+  structured 403 (`cors_forbidden`) with no CORS headers.
+- Actual requests from a disallowed origin get no CORS headers (the
+  browser then blocks the page from reading the response). Auth
+  mutations (`POST` etc. under `/api/auth/*`) from an untrusted
+  `Origin` are rejected with a structured 403 `invalid_origin`
+  before Better Auth runs, in every environment (Better Auth skips
+  its own origin check under `NODE_ENV=test`). The same allowlist
+  also wires Better Auth `trustedOrigins`, plus the
+  `BETTER_AUTH_URL` origin when set (the server's own request origin
+  counts as same-origin). Requests with no `Origin` header
+  (non-browser clients) are unaffected.
 
 ## Modes (one schema, D11)
 
