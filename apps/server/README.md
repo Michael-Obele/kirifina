@@ -1,23 +1,11 @@
-# server
+# Kirifina server
 
-To install dependencies:
+Optional Bun server for accounts, sync and AI drafting.
 
-```bash
-bun install
+```sh
+bun run dev    # http://localhost:3000, GET /health
+bun run start
+bun test
 ```
 
-To run:
-
-```bash
-bun run index.ts
-```
-
-To type check:
-
-```bash
-bun check
-```
-
-Run `bun fmt` to format the code.
-
-This project was created using `bun init` in bun v1.4.5. [Bun](https://bun.com) is a fast all-in-one JavaScript runtime.
+Rules live in [AGENTS.md](./AGENTS.md).
