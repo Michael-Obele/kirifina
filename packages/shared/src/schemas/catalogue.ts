@@ -47,7 +47,8 @@ export const ExerciseCatalogueEntrySchema = v.strictObject({
   primaryMuscles: v.pipe(v.array(BodyRegionSchema), v.minLength(1)),
   secondaryMuscles: v.array(BodyRegionSchema),
   equipment: EquipmentSchema,
-  level: LevelSchema,
+  /** Optional until Inyo authors per-exercise levels; the upstream data has none. */
+  level: v.optional(LevelSchema),
   artId: NonEmptyStringSchema,
   frames: v.pipe(v.number(), v.integer(), v.minValue(2), v.maxValue(3)),
   instructions: v.array(v.string()),

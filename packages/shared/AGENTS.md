@@ -16,8 +16,8 @@ still applies.
 - Export everything through `src/index.ts` (the package entry `.` points
   there). Add the module, then re-export it from `src/index.ts`;
   consumers import the package root, not deep `src/` paths.
-- Zero runtime dependencies: keep `dependencies` empty in `package.json`.
-  Do not add a runtime package without an owner/coordinator decision.
+- No runtime dependencies beyond `valibot` (the plan's validator).
+  Do not add another runtime package without an owner/coordinator decision.
 
 ## Scope limits
 
