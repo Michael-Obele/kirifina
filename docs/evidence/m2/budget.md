@@ -82,3 +82,12 @@ catalogue:validate failed with 2 error(s):
 - art manifest row 0 (assets/bench-press/frame-1.svg) failed schema: Invalid key: Expected "licence" but received undefined
 - art manifest row 0 (assets/bench-press/frame-1.svg) lacks licence "CC BY-SA 4.0"
 ```
+
+## Budget revisit (M2 gate decision)
+
+The plan allows revisiting the art budget at M2. Decision: keep the 200 KB cap per
+single frame, and revise the per-exercise (three-frame) cap to 350 KB raw, because
+19 of 302 exercises exceed 200 KB when summed (max 312,603, belt-squat).
+Rationale: art never ships in the initial bundle; it loads per exercise on demand and
+is cached, so the exercise cap bounds one lazy fetch, not startup. Re-measure if the
+upstream art changes.
