@@ -88,7 +88,9 @@ function fittedText(
 	return truncateToFit(ctx, text, maxWidth);
 }
 
-/** Draw the recap card onto a fresh 1080x1080 canvas and return it. */
+/** Draw the recap card onto a fresh 1080x1080 canvas and return it.
+ * Throws when no 2d context is available, rather than returning a
+ * blank canvas that would encode as if it were the card. */
 export function drawRecapCard(formatted: FormattedMonthlyRecap): HTMLCanvasElement {
 	const width = RECAP_CARD_WIDTH;
 	const height = RECAP_CARD_HEIGHT;
@@ -98,7 +100,12 @@ export function drawRecapCard(formatted: FormattedMonthlyRecap): HTMLCanvasEleme
 	canvas.width = width;
 	canvas.height = height;
 	const ctx = canvas.getContext('2d');
-	if (ctx === null) return canvas;
+	if (ctx === null) {
+		// A blank canvas would still encode as a successful PNG, so fail
+		// the draw instead: renderRecapCardPng turns this into null and
+		// the recap screen surfaces its share error.
+		throw new Error('The recap image could not be drawn on this device (canvas unavailable).');
+	}
 
 	ctx.fillStyle = colors.background;
 	ctx.fillRect(0, 0, width, height);
@@ -191,11 +198,18 @@ export function drawRecapCard(formatted: FormattedMonthlyRecap): HTMLCanvasEleme
 	return canvas;
 }
 
-/** Render the card and encode it as a PNG Blob; null when encoding fails. */
+/** Render the card and encode it as a PNG Blob; null when drawing or
+ * encoding fails (including an unavailable 2d context), so callers show
+ * their share error instead of sharing a blank image. */
 export async function renderRecapCardPng(
 	formatted: FormattedMonthlyRecap
 ): Promise<Blob | null> {
-	const canvas = drawRecapCard(formatted);
+	let canvas: HTMLCanvasElement;
+	try {
+		canvas = drawRecapCard(formatted);
+	} catch {
+		return null;
+	}
 	return await new Promise<Blob | null>((resolve) => {
 		canvas.toBlob((blob) => resolve(blob), 'image/png');
 	});

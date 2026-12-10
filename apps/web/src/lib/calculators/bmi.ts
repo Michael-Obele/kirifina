@@ -23,9 +23,10 @@ export interface BmiValue {
 	healthyWeightKg: { min: number; max: number };
 }
 
-// Boundaries are low-inclusive / high-exclusive, matching the category
-// test below (raw < 18.5, raw < 25, raw < 30), so the labels and the
-// healthy-weight range describe the same bands the test uses.
+// Boundaries are low-inclusive / high-exclusive and are applied to the
+// rounded BMI that is displayed (rounded < 18.5, rounded < 25,
+// rounded < 30), so a value shown as 25.00 is not labelled healthy.
+// The healthy-weight range below uses the same rounded boundary.
 const CATEGORY_LABELS: Record<BmiCategory, string> = {
 	underweight: 'Underweight (below 18.5)',
 	healthy: 'Healthy range (18.5 to below 25)',
@@ -44,18 +45,21 @@ export function calculateBmi(input: BmiInput): Outcome<BmiValue> {
 
 	const heightM = input.heightCm / 100;
 	const raw = input.weightKg / (heightM * heightM);
+	const bmi = roundTo(raw, 2);
 	const category: BmiCategory =
-		raw < 18.5 ? 'underweight' : raw < 25 ? 'healthy' : raw < 30 ? 'overweight' : 'obese';
+		bmi < 18.5 ? 'underweight' : bmi < 25 ? 'healthy' : bmi < 30 ? 'overweight' : 'obese';
 	return ok({
-		bmi: roundTo(raw, 2),
+		bmi,
 		category,
 		categoryLabel: CATEGORY_LABELS[category],
 		healthyWeightKg: {
-			min: roundTo(18.5 * heightM * heightM, 2),
-			// Highest 0.01 kg weight still below BMI 25 at this height:
-			// the healthy band is BMI < 25, so the weight at exactly 25
-			// already falls in the overweight band.
-			max: roundTo(Math.floor(25 * heightM * heightM * 100 - 1e-9) / 100, 2)
+			// Lowest 0.01 kg weight whose rounded BMI reaches 18.5: a raw
+			// BMI of 18.495 or more rounds to 18.50 and is healthy above.
+			min: roundTo(Math.ceil((18.5 - 0.005) * heightM * heightM * 100 - 1e-9) / 100, 2),
+			// Highest 0.01 kg weight whose rounded BMI is still below 25
+			// at this height: a raw BMI of 24.995 or more rounds to 25.00
+			// and is categorised overweight above, so it is not healthy.
+			max: roundTo(Math.floor((25 - 0.005) * heightM * heightM * 100 - 1e-9) / 100, 2)
 		}
 	});
 }

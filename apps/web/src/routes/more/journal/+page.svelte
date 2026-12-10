@@ -41,6 +41,11 @@
 	let errorMessage = $state<string | null>(null);
 	let reloadCount = $state(0);
 	let loadGeneration = 0;
+	// The file whose video probe is currently in flight (not reactive).
+	// A probe may only apply its result while it still owns this identity:
+	// a newer selection replaces it and a cancellation clears it, so a
+	// slow first probe can never overwrite either.
+	let pendingVideoProbeFile: File | null = null;
 
 	let formDate = $state(localDateString());
 	let formText = $state('');
@@ -134,6 +139,7 @@
 		formText = '';
 		newPhotoFile = null;
 		newVideoFile = null;
+		pendingVideoProbeFile = null;
 		newVideoMeta = null;
 		removePhoto = false;
 		removeVideo = false;
@@ -148,6 +154,7 @@
 		formText = entry.text;
 		newPhotoFile = null;
 		newVideoFile = null;
+		pendingVideoProbeFile = null;
 		newVideoMeta = null;
 		removePhoto = false;
 		removeVideo = false;
@@ -174,6 +181,7 @@
 	async function onVideoFile(event: Event): Promise<void> {
 		const input = event.currentTarget as HTMLInputElement;
 		const file = input.files?.[0] ?? null;
+		pendingVideoProbeFile = file;
 		newVideoMeta = null;
 		if (file === null) {
 			newVideoFile = null;
@@ -182,6 +190,7 @@
 		}
 		const fileError = journalVideoFileError(file);
 		if (fileError !== null) {
+			pendingVideoProbeFile = null;
 			newVideoFile = null;
 			input.value = '';
 			fieldErrors = { ...fieldErrors, video: fileError };
@@ -189,6 +198,12 @@
 		}
 		try {
 			const meta = await probeVideoFile(file);
+			// Guard by selected-file identity: a newer selection (or a
+			// cancellation in cancelEdit/startEdit) replaced this probe
+			// while it was in flight, so its result must not overwrite
+			// the newer selection, clear the file input, or set errors.
+			if (pendingVideoProbeFile !== file) return;
+			pendingVideoProbeFile = null;
 			const durationError = journalVideoDurationError(meta.durationSec);
 			if (durationError !== null) {
 				newVideoFile = null;
@@ -200,6 +215,8 @@
 			newVideoMeta = meta;
 			fieldErrors = { ...fieldErrors, video: undefined };
 		} catch (cause) {
+			if (pendingVideoProbeFile !== file) return;
+			pendingVideoProbeFile = null;
 			newVideoFile = null;
 			input.value = '';
 			fieldErrors = {

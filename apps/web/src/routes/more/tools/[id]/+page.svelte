@@ -164,7 +164,7 @@
 						label: 'Plates you have, per side (' + wu + ')',
 						kind: 'text',
 						placeholder: '25, 10, 5, 2.5',
-						help: 'Plate sizes separated by a comma and a space, a semicolon, or spaces, for example 25, 20, 2.5. A decimal comma inside one size also works, for example 2,5.'
+						help: 'Plate sizes separated by commas, semicolons, or spaces, for example 25, 20, 2.5 or 25,20 10. A single size with a decimal comma also works on its own, for example 2,5.'
 					}
 				];
 			case 'session-volume':
@@ -362,24 +362,21 @@
 			}
 			case 'plates-per-side': {
 				const platesText = (values['platesKg'] ?? '').trim();
-				// Parse list separators first (semicolon, whitespace, or a
-				// comma followed by whitespace) and only then treat a
-				// remaining comma inside a token as a decimal comma, so
-				// "2,5" is one 2.5 plate instead of plates of 2 and 5. A
-				// bare comma list with no spaces ("25,15,10") keeps working
-				// as list separators when it holds more than one comma.
+				// Split consistently on comma, semicolon and whitespace before
+				// any decimal-comma handling: once a list separator is present
+				// (several whitespace/semicolon groups, or several commas in
+				// one bare list such as "25,20,10"), every comma is a list
+				// separator too, so "25,20 10" is plates 25, 20 and 10 and
+				// never a single 25.2 plate. Only a lone size with exactly
+				// one comma keeps decimal-comma meaning ("2,5" is 2.5).
 				let plateTokens: string[] = [];
 				if (platesText.length > 0) {
-					if (platesText.includes(';')) {
-						plateTokens = platesText.split(';');
-					} else {
-						const spacedTokens = platesText.split(/,\s+|\s+/);
-						const commaCount = (platesText.match(/,/g) ?? []).length;
-						plateTokens =
-							spacedTokens.length === 1 && commaCount > 1
-								? platesText.split(',')
-								: spacedTokens;
-					}
+					const groups = platesText.split(/[;\s]+/).filter((part) => part.length > 0);
+					const commaCount = (platesText.match(/,/g) ?? []).length;
+					plateTokens =
+						groups.length > 1 || commaCount > 1
+							? platesText.split(/[;,\s]+/).filter((part) => part.length > 0)
+							: groups;
 				}
 				const platesKg = plateTokens.map((part) => {
 					const n = Number(part.trim().replace(',', '.'));

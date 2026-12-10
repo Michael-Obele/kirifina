@@ -63,7 +63,7 @@
 	import { DEFAULT_REST_SEC, clampRestDurationSec } from '$lib/session/rest-timer';
 
 	type SessionStatus = 'loading' | 'ready' | 'not-found' | 'error';
-	type NumericField = 'reps' | 'loadKg' | 'restSec';
+	type NumericField = 'reps' | 'loadKg' | 'durationSec' | 'restSec';
 
 	const workoutId = $derived(page.params.id ?? '');
 
@@ -445,7 +445,14 @@
 		if (finishing) return;
 		const target = event.currentTarget as HTMLInputElement;
 		const raw = target.value;
-		const label = field === 'reps' ? 'Reps' : field === 'loadKg' ? 'Load' : 'Rest';
+		const label =
+			field === 'reps'
+				? 'Reps'
+				: field === 'loadKg'
+					? 'Load'
+					: field === 'durationSec'
+						? 'Duration'
+						: 'Rest';
 		const parsed =
 			field === 'loadKg'
 				? parseNullableNumberInput(raw, label, { min: 0 })
@@ -969,7 +976,7 @@
 			</p>
 		{:else}
 			<p class="mt-4 rounded-lg border border-border bg-muted px-4 py-3 text-base" role="note">
-				Blank rows are planned sets from your picks. Fill in reps and load, mark a set complete,
+				Blank rows are planned sets from your picks. Fill in reps, load or duration, mark a set complete,
 				and it saves right away on this device.
 			</p>
 			<div class="mt-4">
@@ -1173,6 +1180,30 @@
 										{#if rowError(set.id, 'loadKg')}
 											<p id={'set-' + set.id + '-load-error'} role="alert" class="mt-2 text-sm leading-snug text-destructive">
 												{rowError(set.id, 'loadKg')}
+											</p>
+										{/if}
+									</div>
+
+									<div>
+										<label for={'set-' + set.id + '-duration'} class="text-base font-medium">Duration (seconds)</label>
+										<Input
+											id={'set-' + set.id + '-duration'}
+											aria-label={'Duration (seconds) for ' + setContext}
+											type="number"
+											inputmode="numeric"
+											min={0}
+											step={1}
+											disabled={controlsDisabled}
+											value={set.durationSec ?? ''}
+											onchange={(event: Event) => onNumericField(event, set, 'durationSec')}
+											aria-invalid={rowError(set.id, 'durationSec') !== undefined}
+											aria-describedby={rowError(set.id, 'durationSec') ? 'set-' + set.id + '-duration-error' : undefined}
+											placeholder="—"
+											class="mt-2 min-h-11 text-base tabular-nums md:text-base"
+											/>
+										{#if rowError(set.id, 'durationSec')}
+											<p id={'set-' + set.id + '-duration-error'} role="alert" class="mt-2 text-sm leading-snug text-destructive">
+												{rowError(set.id, 'durationSec')}
 											</p>
 										{/if}
 									</div>

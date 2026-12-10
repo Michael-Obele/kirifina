@@ -560,6 +560,18 @@
 			(entry) => entry.order !== list.find((original) => original.id === entry.id)?.order
 		);
 		const savedOriginals: RoutineExercise[] = [];
+		// Roll back rows already saved with their new order and report every
+		// restore that fails: restoring local order alone would lie when a
+		// rollback write did not land, so callers reload from the repository
+		// (as deleteDay does) and show what is actually saved.
+		const rollbackSavedOriginals = async (): Promise<string[]> => {
+			const failures: string[] = [];
+			for (const original of savedOriginals) {
+				const restored = await saveExercise(original);
+				if (!restored) failures.push(saveError ?? 'A saved row could not be restored.');
+			}
+			return failures;
+		};
 		try {
 			for (const entry of changed) {
 				const saved = await saveExercise(entry);
@@ -572,9 +584,23 @@
 						(saveError ?? 'That reorder could not be saved on this device.');
 					// Roll back rows already saved with their new order, then
 					// restore the on-screen order and announce the failure
-					// instead of claiming the exercise moved.
-					for (const original of savedOriginals) {
-						await saveExercise(original);
+					// instead of claiming the exercise moved. If a rollback
+					// write fails, local order is not what is saved, so reload
+					// from the repository and keep the failure visible.
+					const rollbackFailures = await rollbackSavedOriginals();
+					if (rollbackFailures.length > 0) {
+						const reloadMessage =
+							failureMessage +
+							' Some rows could not be restored (' +
+							rollbackFailures.join('; ') +
+							'). Reloading to show what is actually saved on this device.';
+						saveError = reloadMessage;
+						announcement = reloadMessage;
+						await loadBuilder(routineId);
+						// loadBuilder clears saveError; the failure must stay visible.
+						saveError = reloadMessage;
+						announcement = reloadMessage;
+						return;
 					}
 					exercises = previousExercises;
 					saveError = failureMessage;
@@ -603,8 +629,19 @@
 				day.name +
 				'. That reorder could not be saved on this device. ' +
 				describeCause(cause);
-			for (const original of savedOriginals) {
-				await saveExercise(original);
+			const rollbackFailures = await rollbackSavedOriginals();
+			if (rollbackFailures.length > 0) {
+				const reloadMessage =
+					failureMessage +
+					' Some rows could not be restored (' +
+					rollbackFailures.join('; ') +
+					'). Reloading to show what is actually saved on this device.';
+				saveError = reloadMessage;
+				announcement = reloadMessage;
+				await loadBuilder(routineId);
+				saveError = reloadMessage;
+				announcement = reloadMessage;
+				return;
 			}
 			exercises = previousExercises;
 			saveError = failureMessage;
@@ -744,10 +781,35 @@
 		exercises = exercises.filter((entry) => entry.id !== exercise.id);
 		try {
 			await routineExercisesRepo.delete(exercise.id);
-			// Renumber the rest of the day so stored order stays 0..n-1.
+			// Renumber the rest of the day so stored order stays 0..n-1. A
+			// renumber failure must not be cleared into a success announcement:
+			// the delete has landed, so reload to show the saved order and
+			// surface the renumber failure instead of claiming a clean remove.
 			const remaining = exercisesForDay(dayId, exercises);
+			const renumberFailures: string[] = [];
 			for (const [position, entry] of remaining.entries()) {
-				if (entry.order !== position) await saveExercise({ ...entry, order: position });
+				if (entry.order !== position) {
+					const renumbered = await saveExercise({ ...entry, order: position });
+					if (!renumbered) {
+						renumberFailures.push(saveError ?? 'A remaining exercise could not be renumbered.');
+					}
+				}
+			}
+			if (renumberFailures.length > 0) {
+				const failureMessage =
+					catalogueName(exercise.exerciseId) +
+					' was removed from ' +
+					(day?.name ?? 'the day') +
+					', but the remaining exercises could not be renumbered (' +
+					renumberFailures.join('; ') +
+					'). Reloading to show what is actually saved on this device.';
+				saveError = failureMessage;
+				announcement = failureMessage;
+				await loadBuilder(routineId);
+				// loadBuilder clears saveError; the failure must stay visible.
+				saveError = failureMessage;
+				announcement = failureMessage;
+				return;
 			}
 			saveError = null;
 			announcement =

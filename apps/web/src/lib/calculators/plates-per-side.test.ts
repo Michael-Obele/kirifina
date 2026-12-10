@@ -71,4 +71,16 @@ describe('plates-per-side calculator', () => {
 		expect(calculatePlatesPerSide({ targetLoadKg: 100, barLoadKg: 20, platesKg: [999] }).ok).toBe(false);
 		expect(calculatePlatesPerSide({ targetLoadKg: 100, barLoadKg: 20, platesKg: [Number.NaN] }).ok).toBe(false);
 	});
+
+	test('a tiny plate that would spin the greedy loop is rejected by minimum', () => {
+		const tiny = calculatePlatesPerSide({ targetLoadKg: 100, barLoadKg: 20, platesKg: [0.0001] });
+		expect(tiny.ok).toBe(false);
+		if (!tiny.ok) expect(tiny.errors.platesKg).toContain('0.1');
+	});
+
+	test('needing more plates per side than the cap is an error, not a huge list', () => {
+		const result = calculatePlatesPerSide({ targetLoadKg: 100, barLoadKg: 20, platesKg: [0.1] });
+		expect(result.ok).toBe(false);
+		if (!result.ok) expect(result.errors.platesKg).toContain('more than 20');
+	});
 });

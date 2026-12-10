@@ -159,6 +159,39 @@ describe('measurement validation', () => {
 		}
 	});
 
+	test('absurd values over the per-kind cap are rejected under value', () => {
+		for (const input of [
+			{ date: '2026-12-10', kind: 'weight', valueText: '1001', units: 'metric' as const },
+			{ date: '2026-12-10', kind: 'weight', valueText: '999999', units: 'metric' as const },
+			{ date: '2026-12-10', kind: 'waist', valueText: '301', units: 'metric' as const },
+			{ date: '2026-12-10', kind: 'wrist', valueText: '5000', units: 'metric' as const }
+		]) {
+			const result = validateBodyInput(input);
+			expect(result.success).toBe(false);
+			if (!result.success) expect(result.errors.value).toBeDefined();
+		}
+		const capped = validateBodyRecordCandidate({ ...bodyRecord(), value: 10000 });
+		expect(capped.success).toBe(false);
+		if (!capped.success) expect(capped.errors.value).toContain('1000');
+	});
+
+	test('values at the per-kind cap still validate', () => {
+		const weight = validateBodyInput({
+			date: '2026-12-10',
+			kind: 'weight',
+			valueText: '1000',
+			units: 'metric'
+		});
+		expect(weight.success).toBe(true);
+		const waist = validateBodyInput({
+			date: '2026-12-10',
+			kind: 'waist',
+			valueText: '300',
+			units: 'metric'
+		});
+		expect(waist.success).toBe(true);
+	});
+
 	test('an unknown kind is rejected', () => {
 		const result = validateBodyInput({
 			date: '2026-12-10',

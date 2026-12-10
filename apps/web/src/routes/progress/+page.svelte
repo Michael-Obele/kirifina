@@ -35,8 +35,9 @@
 
 	type ProgressStatus = 'loading' | 'ready' | 'error';
 
-	// Refreshed at load time below, so an app open across midnight does not
-	// keep stating yesterday's streak, week, or heatmap.
+	// Refreshed at load time below and by the today-refresh effect further
+	// down, so an app open across midnight does not keep stating
+	// yesterday's streak, week, or heatmap.
 	let today = $state(localDateString());
 
 	let status = $state<ProgressStatus>('loading');
@@ -130,6 +131,38 @@
 	$effect(() => {
 		void reloadCount;
 		void loadProgress();
+	});
+
+	// Keep today current while mounted: refresh on return (focus or
+	// visibility) and again at local midnight, so an app left open
+	// across midnight does not keep stating yesterday (or last month).
+	$effect(() => {
+		const refreshToday = () => {
+			today = localDateString();
+		};
+		let midnightTimer: number | undefined;
+		const scheduleMidnightRefresh = () => {
+			const now = new Date();
+			const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 1);
+			midnightTimer = window.setTimeout(
+				() => {
+					refreshToday();
+					scheduleMidnightRefresh();
+				},
+				Math.max(1000, midnight.getTime() - now.getTime())
+			);
+		};
+		const onVisibilityChange = () => {
+			if (document.visibilityState === 'visible') refreshToday();
+		};
+		document.addEventListener('visibilitychange', onVisibilityChange);
+		window.addEventListener('focus', refreshToday);
+		scheduleMidnightRefresh();
+		return () => {
+			document.removeEventListener('visibilitychange', onVisibilityChange);
+			window.removeEventListener('focus', refreshToday);
+			if (midnightTimer !== undefined) window.clearTimeout(midnightTimer);
+		};
 	});
 
 	function exerciseName(exerciseId: string): string {

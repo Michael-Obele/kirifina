@@ -7,6 +7,8 @@ import {
   BodyRecordSchema,
   CustomExerciseSchema,
   ExerciseCatalogueEntrySchema,
+  IsoDateSchema,
+  IsoDateTimeSchema,
   JournalEntrySchema,
   PhotoSchema,
   PlaceSchema,
@@ -495,5 +497,36 @@ describe('AI draft', () => {
       }).success,
     ).toBe(false);
     expect(v.safeParse(AIDraftSchema, { ...aiDraft, surprise: true }).success).toBe(false);
+  });
+});
+
+describe('iso dates', () => {
+  test('accepts real calendar dates and timestamps', () => {
+    expect(v.safeParse(IsoDateSchema, '2026-02-28').success).toBe(true);
+    expect(v.safeParse(IsoDateSchema, '2024-02-29').success).toBe(true);
+    expect(v.safeParse(IsoDateTimeSchema, '2026-01-01T08:00:00.000Z').success).toBe(true);
+    expect(v.safeParse(IsoDateTimeSchema, '2026-01-01T08:00:00+02:00').success).toBe(true);
+  });
+
+  test('rejects impossible dates that a regex alone would admit', () => {
+    for (const bad of ['2026-02-31', '2026-02-30', '2023-02-29', '2026-04-31', '2026-13-01', '2026-00-10', '2026-01-00']) {
+      expect(v.safeParse(IsoDateSchema, bad).success).toBe(false);
+    }
+    expect(v.safeParse(WorkoutSchema, { ...workout, date: '2026-02-31' }).success).toBe(false);
+  });
+
+  test('rejects impossible timestamps', () => {
+    for (const bad of [
+      '2026-02-31T08:00:00.000Z',
+      '2023-02-29T08:00:00.000Z',
+      '2026-01-01T24:00:00.000Z',
+      '2026-01-01T08:60:00.000Z',
+      '2026-01-01T08:00:60.000Z',
+    ]) {
+      expect(v.safeParse(IsoDateTimeSchema, bad).success).toBe(false);
+    }
+    expect(
+      v.safeParse(WorkoutSchema, { ...workout, finishedAt: '2026-02-31T09:00:00.000Z' }).success,
+    ).toBe(false);
   });
 });

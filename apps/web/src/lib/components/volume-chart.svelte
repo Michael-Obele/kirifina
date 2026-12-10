@@ -46,6 +46,8 @@
 			};
 		})
 	);
+	// Keyed by index in the markup: when maxValue is 0 (bodyweight-only
+	// volume) every tick value is 0 and keying by value would collide.
 	const ticks = $derived([
 		{ value: maxValue, y: top },
 		{ value: maxValue / 2, y: plotBottom - plotHeight / 2 },
@@ -106,7 +108,7 @@
 		</pattern>
 	</defs>
 
-	{#each ticks as tick (tick.value)}
+	{#each ticks as tick, tickIndex (tickIndex)}
 		<line
 			x1={left}
 			x2={width - right}

@@ -35,6 +35,17 @@ export interface PlatesPerSideValue {
 
 const EPSILON_KG = 0.005;
 
+/** Smallest plate denomination accepted, kg. Below this the greedy loop
+ * can spin out millions of plates (a mistyped 0.0001) and freeze the
+ * tools page, so tiny plates are rejected before any loading. 0.1 kg
+ * still admits a 0.25 lb micro plate (0.113 kg) after conversion. */
+export const MIN_PLATE_KG = 0.1;
+
+/** Hard cap on plates loaded per side. A real bar never takes this
+ * many; past it the greedy split is a typo (or a tiny plate slipped
+ * through), so the calculator errors instead of building a huge list. */
+export const MAX_PLATES_PER_SIDE = 20;
+
 export function calculatePlatesPerSide(
 	input: PlatesPerSideInput
 ): Outcome<PlatesPerSideValue> {
@@ -50,8 +61,10 @@ export function calculatePlatesPerSide(
 	const plates = [...new Set(input.platesKg)].sort((a, b) => b - a);
 	if (!Array.isArray(input.platesKg) || input.platesKg.length === 0) {
 		errors.platesKg = 'Enter at least one plate size you have.';
-	} else if (input.platesKg.some((p) => !Number.isFinite(p) || p <= 0 || p > 100)) {
-		errors.platesKg = 'Every plate size must be a number above 0 and at most 100.';
+	} else if (
+		input.platesKg.some((p) => !Number.isFinite(p) || p < MIN_PLATE_KG || p > 100)
+	) {
+		errors.platesKg = 'Every plate size must be at least 0.1 kg and at most 100 kg.';
 	}
 	if (
 		Number.isFinite(input.targetLoadKg) &&
@@ -68,6 +81,14 @@ export function calculatePlatesPerSide(
 	for (const plate of plates) {
 		while (remainingPerSide + EPSILON_KG >= plate) {
 			perSidePlatesKg.push(plate);
+			if (perSidePlatesKg.length > MAX_PLATES_PER_SIDE) {
+				return fail({
+					platesKg:
+						'Those plates would need more than ' +
+						MAX_PLATES_PER_SIDE +
+						' plates per side. Use larger plates or a lower target.'
+				});
+			}
 			remainingPerSide -= plate;
 		}
 	}

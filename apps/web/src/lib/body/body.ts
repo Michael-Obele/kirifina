@@ -43,6 +43,38 @@ export const BODY_KIND_LABELS: Record<BodyRecordKind, string> = {
 export const MEASUREMENT_KINDS = BodyRecordKinds.filter((kind) => kind !== 'weight');
 export const ALL_BODY_KINDS = [...BodyRecordKinds];
 
+/** Per-kind upper caps in canonical units (kg for weight, cm for every
+ * measurement), matching the calculator caps (1000 kg / 300 cm). Without
+ * a cap an absurd entry such as 10,000 kg was stored and distorted every
+ * trend; the cap is enforced in validateBodyInput and again in
+ * validateBodyRecordCandidate, the boundary every body write passes. */
+export const BODY_RECORD_MAX_VALUES: Record<BodyRecordKind, number> = {
+	weight: 1000,
+	neck: 300,
+	chest: 300,
+	waist: 300,
+	hips: 300,
+	biceps: 300,
+	forearms: 300,
+	thigh: 300,
+	calf: 300,
+	shoulders: 300,
+	wrist: 300
+};
+
+function bodyValueCapError(kind: BodyRecordKind, value: number): string | null {
+	const max = BODY_RECORD_MAX_VALUES[kind];
+	if (value <= max) return null;
+	return (
+		BODY_KIND_LABELS[kind] +
+		' must be at most ' +
+		max +
+		' ' +
+		canonicalUnitForKind(kind) +
+		'. Enter a value scales or a tape could read.'
+	);
+}
+
 export function bodyKindLabel(kind: BodyRecordKind): string {
 	return BODY_KIND_LABELS[kind];
 }
@@ -110,6 +142,10 @@ export function validateBodyInput(input: {
 		return { success: false, errors };
 	}
 	const value = displayToCanonicalValue(kind, displayValue, input.units);
+	const capError = bodyValueCapError(kind, value);
+	if (capError !== null) {
+		return { success: false, errors: { value: capError } };
+	}
 	const candidate = { date, kind, value, unit: canonicalUnitForKind(kind) };
 	// The schema check needs record meta; the field mapping below only
 	// looks at date/kind/value/unit issues, so a throwaway valid meta works.
@@ -130,6 +166,20 @@ export type BodyRecordResult =
 /** Parse a full candidate record with the shared schema, mapping issues
  * to form fields (value/unit/date/kind) for under-field display. */
 export function validateBodyRecordCandidate(candidate: unknown): BodyRecordResult {
+	// Per-kind cap before the shared schema: the schema only requires a
+	// positive value, so an absurd magnitude would otherwise be stored.
+	if (typeof candidate === 'object' && candidate !== null) {
+		const fields = candidate as { kind?: unknown; value?: unknown };
+		if (
+			typeof fields.kind === 'string' &&
+			(BodyRecordKinds as readonly string[]).includes(fields.kind) &&
+			typeof fields.value === 'number' &&
+			Number.isFinite(fields.value)
+		) {
+			const capError = bodyValueCapError(fields.kind as BodyRecordKind, fields.value);
+			if (capError !== null) return { success: false, errors: { value: capError } };
+		}
+	}
 	const parsed = v.safeParse(BodyRecordSchema, candidate);
 	if (parsed.success) return { success: true, data: parsed.output };
 	const errors: BodyFieldErrors = {};
