@@ -3,6 +3,8 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { BACKUP_ENTITIES, type BackupEntityName } from './entities';
 import {
 	applyRestore,
+	assertBackupZipSize,
+	BACKUP_MAX_ZIP_BYTES,
 	buildRestorePreview,
 	createBackupZip,
 	decodeBackupZip,
@@ -307,5 +309,82 @@ describe('restore preview and apply', () => {
 		expect(report.totalWritten).toBe(preview.totalRecords - 1);
 		expect(written).not.toContain('sets:' + uuid(9));
 		expect(progress[progress.length - 1]).toEqual([preview.totalRecords, preview.totalRecords]);
+	});
+});
+
+describe('backup manifest exactness, size caps and references (round 1)', () => {
+	test('a manifest entry removed for a tampered file is rejected, not skipped', async () => {
+		const zip = await createBackupZip(fixtureSnapshot());
+		const unlisted = tamperZip(zip, (files) => {
+			const manifest = JSON.parse(strFromU8(files['manifest.json'])) as {
+				files: Record<string, unknown>;
+			};
+			delete manifest.files['sets.json'];
+			files['manifest.json'] = strToU8(JSON.stringify(manifest, null, 2));
+		});
+		await expect(decodeBackupZip(unlisted)).rejects.toThrow('does not list sets.json');
+	});
+
+	test('a media file left in the ZIP but removed from the manifest is rejected', async () => {
+		const zip = await createBackupZip(fixtureSnapshot(), {
+			media: [
+				{
+					id: uuid(20),
+					mediaKind: 'progress-photo',
+					contentType: 'image/jpeg',
+					capturedAt: '2026-12-02T10:30:00.000Z',
+					width: 640,
+					height: 480,
+					data: new Uint8Array([1, 2, 3])
+				}
+			]
+		});
+		const stripped = tamperZip(zip, (files) => {
+			const manifest = JSON.parse(strFromU8(files['manifest.json'])) as {
+				files: Record<string, unknown>;
+				media: unknown[];
+				includesMedia: boolean;
+			};
+			delete manifest.files['attachments/' + uuid(20) + '.jpg'];
+			manifest.media = [];
+			manifest.includesMedia = false;
+			files['manifest.json'] = strToU8(JSON.stringify(manifest, null, 2));
+		});
+		await expect(decodeBackupZip(stripped)).rejects.toThrow('unexpected file');
+	});
+
+	test('over-limit byte length is rejected before inflate', () => {
+		expect(() => assertBackupZipSize(BACKUP_MAX_ZIP_BYTES + 1)).toThrow('limit');
+		expect(() => assertBackupZipSize(BACKUP_MAX_ZIP_BYTES)).not.toThrow();
+	});
+
+	test('references resolve against backup then device in the preview', async () => {
+		const fixture = fixtureSnapshot();
+		const decoded = await decodeBackupZip(await createBackupZip(fixture));
+		const mediaIssue = decoded.referenceIssues.find((issue) => issue.kind === 'media');
+		expect(mediaIssue?.referencedId).toBe('photo-local-1');
+		expect(decoded.referenceIssues.some((issue) => issue.field === 'workoutId')).toBe(false);
+
+		const emptyExisting: Record<BackupEntityName, ReadonlySet<string>> = {
+			profiles: new Set(), places: new Set(), routines: new Set(), routineDays: new Set(),
+			routineExercises: new Set(), customExercises: new Set(), workouts: new Set(),
+			sets: new Set(), bodyRecords: new Set(), photos: new Set(), journalEntries: new Set(),
+			aiPlanDrafts: new Set()
+		};
+		const dangling = buildRestorePreview(decoded, emptyExisting, new Set());
+		expect(dangling.danglingReferenceCount).toBeGreaterThan(0);
+		const resolvedOnDevice = buildRestorePreview(decoded, emptyExisting, new Set(['photo-local-1']));
+		expect(resolvedOnDevice.danglingReferences).toEqual([]);
+	});
+
+	test('a set pointing at a missing workout is reported as a dangling reference', async () => {
+		const broken = fixtureSnapshot();
+		broken.sets = [{ ...broken.sets[0], workoutId: uuid(99) }, broken.sets[1]];
+		const decoded = await decodeBackupZip(await createBackupZip(broken));
+		expect(
+			decoded.referenceIssues.some(
+				(issue) => issue.entity === 'sets' && issue.field === 'workoutId' && issue.referencedId === uuid(99)
+			)
+		).toBe(true);
 	});
 });

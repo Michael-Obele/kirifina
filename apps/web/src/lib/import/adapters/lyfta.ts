@@ -44,6 +44,7 @@ export const lyftaAdapter: ImportAdapter = {
 			builder,
 			table,
 			{
+				dateOrder: 'month-first',
 				dateHeaders: ['date', 'workout date'],
 				titleHeaders: ['title', 'workout name', 'workout'],
 				exerciseHeaders: ['exercise', 'exercise name'],

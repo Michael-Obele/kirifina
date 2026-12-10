@@ -28,6 +28,12 @@ export interface RecoveryDeps {
 export interface RecoveryRestoreResult {
 	report: RestoreReport;
 	health: StoreHealth;
+	/** True only when the store opens again AND every backup record
+	 * was written (report.totalFailed === 0). A partial restore is
+	 * reported with its per-record report, never as recovered: the
+	 * reset already removed the old store, so claiming recovery
+	 * would hide the records that did not land. */
+	recovered: boolean;
 }
 
 /** Replace the unreadable store with a fresh empty one, write the
@@ -39,7 +45,7 @@ export async function restoreFromBackupIntoRecoveredStore(
 	await deps.resetStore();
 	const report = await applyRestore(decoded, deps.createWriter());
 	const health = await deps.verifyHealth();
-	return { report, health };
+	return { report, health, recovered: health.status === 'ok' && report.totalFailed === 0 };
 }
 
 /** Start fresh: replace the unreadable store with an empty one and

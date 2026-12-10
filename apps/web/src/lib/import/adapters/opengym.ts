@@ -17,7 +17,8 @@ export const OPENGYM_CSV_INSTRUCTIONS =
 	'openGym import uses a CSV you prepare: one row per set with a date and an exercise name, plus weight and/or reps. ' +
 	'Accepted headers (case does not matter): date or workout date; exercise, exercise name or exercise title; ' +
 	'weight kg, weight lbs, or weight with a weight unit column; reps; seconds or time for timed sets; ' +
-	'rpe; set type; workout name or title; notes. Example row: 2026-08-21,Squat,120,5 with headers date,exercise,weight kg,reps.';
+	'rpe; set type; workout name or title; notes. Example row: 2026-08-21,Squat,120,5 with headers date,exercise,weight kg,reps. ' +
+	'Numeric dates like 03/04/2026 are read month-first; when both readings are possible the preview report flags the date as ambiguous.';
 
 export const opengymAdapter: ImportAdapter = {
 	id: 'opengym',
@@ -48,6 +49,7 @@ export const opengymAdapter: ImportAdapter = {
 			builder,
 			table,
 			{
+				dateOrder: 'month-first',
 				dateHeaders: ['date', 'workout date'],
 				titleHeaders: ['workout name', 'title', 'workout'],
 				exerciseHeaders: ['exercise', 'exercise name', 'exercise title'],

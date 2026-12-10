@@ -49,7 +49,7 @@ export const hevyAdapter: ImportAdapter = {
 		for (const row of table.rows) {
 			const title = field(row, 'title');
 			const startText = field(row, 'start_time');
-			const start = parseSourceDateTime(startText);
+			const start = parseSourceDateTime(startText, 'day-first');
 			if (start === null) {
 				builder.skip(row.row, 'Start time "' + startText + '" could not be read.');
 				continue;
@@ -59,7 +59,7 @@ export const hevyAdapter: ImportAdapter = {
 				builder.skip(row.row, 'No exercise name.');
 				continue;
 			}
-			const end = parseSourceDateTime(field(row, 'end_time'));
+			const end = parseSourceDateTime(field(row, 'end_time'), 'day-first');
 
 			const kgCell = field(row, 'weight_kg');
 			const lbCell = field(row, 'weight_lbs');
@@ -131,6 +131,7 @@ export const hevyAdapter: ImportAdapter = {
 				durationSec,
 				rpe,
 				restSec: null,
+				dateAmbiguous: start.ambiguous === true,
 				exerciseNote: field(row, 'exercise_notes')
 			};
 			builder.addRow(builderRow);

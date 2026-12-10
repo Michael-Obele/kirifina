@@ -8,7 +8,9 @@
 	import ThemeToggle from '$lib/components/theme-toggle.svelte';
 	import { BACKUP_ENTITIES } from '$lib/backup/entities';
 	import {
+		assertBackupZipSize,
 		decodeBackupZip,
+		describeReferenceIssue,
 		type DecodedBackup,
 		type RestoreReport
 	} from '$lib/backup/backup';
@@ -124,11 +126,20 @@
 		decoded = null;
 		try {
 			await yieldToUi();
-			// decodeBackupZip validates the manifest version and every
-			// checksum and record schema before returning anything
-			// writable. A rejected file changes nothing on this device.
+			// Reject by declared file size before reading the whole
+			// file into memory, then decodeBackupZip validates the
+			// manifest version, every checksum and record schema before
+			// returning anything writable. A rejected file changes
+			// nothing on this device.
+			assertBackupZipSize(file.size);
 			decoded = await decodeBackupZip(new Uint8Array(await file.arrayBuffer()));
-			announcement = 'Backup checked. Review the counts below, then confirm to restore.';
+			announcement =
+				'Backup checked. Review the counts below, then confirm to restore.' +
+				(decoded.referenceIssues.length > 0
+					? ' Warning: ' +
+						String(decoded.referenceIssues.length) +
+						' reference(s) in this backup point at records or media that are not in the backup and will be missing after a restore into a fresh store.'
+					: '');
 		} catch (cause) {
 			restoreError = 'That backup was not restored. ' + describeCause(cause);
 		} finally {
@@ -152,15 +163,24 @@
 					' Try opening the store again below.';
 				return;
 			}
+			if (!result.recovered) {
+				// Partial restore: the store was already reset, so this
+				// must not present as recovered. Keep the checked backup
+				// and its per-record report on screen for a retry.
+				restoreError =
+					'Restore finished with ' +
+					String(result.report.totalFailed) +
+					' failure(s): ' +
+					String(result.report.totalWritten) +
+					' record(s) were written into the fresh store and the failures are listed below. This is not a completed recovery. Check the backup file, then restore again.';
+				announcement = restoreError;
+				return;
+			}
 			recovered = true;
 			recoveredMessage =
-				result.report.totalFailed === 0
-					? 'Backup restored into a fresh store: ' +
-						String(result.report.totalWritten) +
-						' records written. Records that were not in the backup were not recovered.'
-					: 'Restore finished with ' +
-						String(result.report.totalFailed) +
-						' failures. The list below says exactly what was not written.';
+				'Backup restored into a fresh store: ' +
+				String(result.report.totalWritten) +
+				' records written. Records that were not in the backup were not recovered.';
 			announcement = recoveredMessage;
 			await focusContinue();
 		} catch (cause) {
@@ -351,6 +371,14 @@
 							Replacing the unreadable store and writing the backup on this device…
 						</p>
 					{/if}
+					{#if restoreReport !== null && restoreReport.totalFailed > 0}
+						<p class="mt-3 text-base font-medium text-destructive">Not written:</p>
+						<ul class="mt-1 list-disc space-y-1 pl-6 text-base leading-relaxed text-destructive">
+							{#each restoreFailures as line (line)}
+								<li>{line}</li>
+							{/each}
+						</ul>
+					{/if}
 				</Card.Content>
 				{#if decoded !== null}
 					<Card.Content>
@@ -368,6 +396,30 @@
 								store. Media files in the backup:
 								{decoded.media.length}.
 							</p>
+							{#if decoded.referenceIssues.length > 0}
+								<div
+									class="mt-3 rounded-lg border border-destructive bg-destructive/10 px-3 py-2"
+								>
+									<p class="text-base font-medium text-destructive">
+										{decoded.referenceIssues.length}
+										{decoded.referenceIssues.length === 1 ? 'reference' : 'references'} in this
+										backup point at records or media that are not in the backup. Restoring into
+										a fresh store will leave those references dangling — for example, a backup
+										exported without media keeps photo and journal records whose files are not
+										in it.
+									</p>
+									<ul class="mt-1 list-disc space-y-1 pl-6 text-sm leading-relaxed text-destructive">
+										{#each decoded.referenceIssues.slice(0, 20) as issue (issue.entity + issue.recordId + issue.field + issue.referencedId)}
+											<li>{describeReferenceIssue(issue)}</li>
+										{/each}
+									</ul>
+									{#if decoded.referenceIssues.length > 20}
+										<p class="mt-1 text-sm text-destructive">
+											…plus {decoded.referenceIssues.length - 20} more.
+										</p>
+									{/if}
+								</div>
+							{/if}
 							{#if backupCounts.length > 0}
 								<ul class="mt-3 list-none space-y-2 p-0" aria-label="Records in this backup">
 									{#each backupCounts as row (row.name)}

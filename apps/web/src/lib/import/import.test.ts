@@ -4,7 +4,8 @@ import { loadCatalogue } from '../catalogue/data';
 import { parseCsv } from './csv';
 import { detectImportAdapter, getImportAdapter, IMPORT_ADAPTERS } from './registry';
 import { applyImport, countImportConflicts, type ExistingImportIds, type ImportWriter } from './apply';
-import type { ImportContext, ImportFileInput } from './types';
+import { ImportBuilder, parseNumberCell, parseSourceDateTime, slugify } from './builder';
+import type { BuilderRow, ImportContext, ImportFileInput } from './types';
 
 /**
  * Fixture tests (M5-T1). Every file below is SYNTHETIC, written from
@@ -422,5 +423,100 @@ describe('apply: collisions, validation, reuse', () => {
 		expect(report.written.sets).toBe(0);
 		expect(report.failures).toHaveLength(1);
 		expect(report.skipped.length).toBe(parsed.records.sets.length);
+	});
+});
+
+describe('round-1 parsing hardening', () => {
+	test('strict decimal parsing: decimal comma is not thousands, hex/exponent rejected', () => {
+		expect(parseNumberCell('12,5')).toEqual({ ok: true, value: 12.5 });
+		expect(parseNumberCell('1,234.5')).toEqual({ ok: true, value: 1234.5 });
+		expect(parseNumberCell('1.234,5')).toEqual({ ok: true, value: 1234.5 });
+		expect(parseNumberCell('62.5')).toEqual({ ok: true, value: 62.5 });
+		expect(parseNumberCell('0x10').ok).toBe(false);
+		expect(parseNumberCell('1e3').ok).toBe(false);
+		expect(parseNumberCell('12,34,567').ok).toBe(false);
+	});
+
+	test('unicode slugs keep distinct non-latin names distinct', () => {
+		expect(slugify('Café Press')).toBe('cafe-press');
+		const a = slugify('Присед со штангой');
+		const b = slugify('Жим лёжа');
+		expect(a).not.toBe(b);
+		expect(a).not.toBe('exercise');
+		expect(slugify('💪')).not.toBe(slugify('🏋️'));
+	});
+
+	test('explicit date order decides ambiguous numeric dates and flags them', () => {
+		const dayFirst = parseSourceDateTime('03/04/2026', 'day-first');
+		const monthFirst = parseSourceDateTime('03/04/2026', { dateOrder: 'month-first' });
+		expect(dayFirst?.date).toBe('2026-04-03');
+		expect(monthFirst?.date).toBe('2026-03-04');
+		expect(dayFirst?.ambiguous).toBe(true);
+		expect(monthFirst?.ambiguous).toBe(true);
+		const forced = parseSourceDateTime('28/03/2026', 'day-first');
+		expect(forced?.date).toBe('2026-03-28');
+		expect(forced?.ambiguous).toBeUndefined();
+	});
+
+	test('liftosaur rows with only required (target) values are skipped', () => {
+		const requiredOnly = [
+			'Workout DateTime,Program,Day Name,Exercise,Is Warmup Set?,Required Reps,Completed Reps,Is AMRAP?,Required RPE,Completed RPE,Log RPE?,Required Weight Value,Required Weight Unit,Completed Weight Value,Completed Weight Unit,Ask Weight?,Completed Reps Time,Target Muscles,Synergist Muscles,Notes',
+			['2026-03-01T10:00:00Z','Push Pull','Bench Day','Bench Press','0','8','','0','','','1','100','lb','','','0','','Chest','Triceps',''].join(','),
+			''
+		].join('\n');
+		const result = getImportAdapter('liftosaur')?.parse(file('liftosaur.csv', requiredOnly), ctx());
+		expect(result?.report.sets).toBe(0);
+		expect(result?.report.workouts).toBe(0);
+		expect(result?.report.skipped.some((entry) => entry.reason.includes('No completed'))).toBe(true);
+	});
+
+	test('unit variants normalize and unknown units skip with a reason', () => {
+		const strongUnitCsv = [
+			'Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Weight Unit,Reps,Distance,Seconds,Notes,Workout Notes,RPE',
+			'2025-03-28 17:29:00,Push,1h,Bench Press,1,100,lb.,5,0,0,,,',
+			'2025-03-28 17:29:00,Push,1h,Squat,1,100,stones,5,0,0,,,',
+			''
+		].join('\n');
+		const result = getImportAdapter('strong')?.parse(file('strong.csv', strongUnitCsv), ctx());
+		expect(result?.report.sets).toBe(1);
+		expect(result?.records.sets[0].loadKg).toBeCloseTo(45.359, 2);
+		expect(result?.report.skipped.some((entry) => entry.reason.includes('stones'))).toBe(true);
+	});
+
+	test('ambiguous dates are named in the report notes for a generic adapter', () => {
+		const strongAmbiguous = [
+			'Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,Distance,Seconds,Notes,Workout Notes,RPE',
+			'03/04/2026,Push,1h,Bench Press,1,60,5,0,0,,,',
+			''
+		].join('\n');
+		const result = getImportAdapter('strong')?.parse(file('strong.csv', strongAmbiguous), ctx());
+		expect(result?.records.workouts[0].date).toBe('2026-03-04');
+		expect(result?.report.notes.some((note) => note.includes('ambiguous'))).toBe(true);
+	});
+
+	test('a custom for a workout whose sets all fail is not created or counted', () => {
+		const builder = new ImportBuilder('test', 'Test', false, ctx());
+		const row: BuilderRow = {
+			row: 2,
+			date: '2026-01-01',
+			startIso: null,
+			endIso: null,
+			workoutTitle: 'W',
+			workoutGroupKey: 'g',
+			workoutNotes: [],
+			exerciseName: 'Mystery Curl',
+			setType: 'bogus' as unknown as BuilderRow['setType'],
+			reps: 5,
+			loadKg: 10,
+			durationSec: null,
+			rpe: null,
+			restSec: null,
+			exerciseNote: ''
+		};
+		builder.addRow(row);
+		const result = builder.finish();
+		expect(result.report.customExercises).toBe(0);
+		expect(result.records.customExercises).toEqual([]);
+		expect(result.report.skipped.some((entry) => entry.reason.includes('No sets'))).toBe(true);
 	});
 });

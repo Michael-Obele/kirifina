@@ -6,7 +6,8 @@ import {
 	parseIntCell,
 	parseNumberCell,
 	parseSourceDateTime,
-	toKg
+	toKg,
+	type SourceDateOrder
 } from '../builder';
 import type { BuilderRow, ImportContext, ImportSetType, WeightUnitDefault } from '../types';
 
@@ -31,6 +32,11 @@ import type { BuilderRow, ImportContext, ImportSetType, WeightUnitDefault } from
  */
 
 export interface GenericSpec {
+	/** How this source's numeric dates (a/b/yyyy, a-b-yyyy) read.
+	 * Every generic adapter sets it explicitly; ISO and month-name
+	 * dates are unaffected. Ambiguous readings are flagged in the
+	 * report (builder dateAmbiguous), never swapped silently. */
+	dateOrder?: SourceDateOrder;
 	dateHeaders: string[];
 	titleHeaders: string[];
 	exerciseHeaders: string[];
@@ -72,8 +78,13 @@ export function mapSetTypeText(text: string): ImportSetType {
 	return 'working';
 }
 
+/** Normalize a unit spelling: case, surrounding parentheses and
+ * trailing punctuation ("lb.", "lbs,", "(kg)") are stripped before
+ * matching, so common variants do not silently fall back to the
+ * default unit (which would mischarge a load by 2.2x). */
 function unitFromText(text: string): WeightUnitDefault | null {
-	const value = text.trim().toLowerCase();
+	let value = text.trim().toLowerCase().replace(/^\(+/, '').replace(/\)+$/, '').trim();
+	while (value.endsWith('.') || value.endsWith(',')) value = value.slice(0, -1).trim();
 	if (value === 'kg' || value === 'kgs' || value === 'kilogram' || value === 'kilograms') return 'kg';
 	if (value === 'lb' || value === 'lbs' || value === 'pound' || value === 'pounds') return 'lb';
 	return null;
@@ -103,8 +114,21 @@ function resolveWeight(row: CsvRow, _table: CsvTable, spec: GenericSpec, ctx: Im
 	} else if (spec.weightHeaders !== undefined) {
 		cell = field(row, ...spec.weightHeaders);
 		if (cell !== '' && spec.weightUnitHeaders !== undefined) {
-			const rowUnit = unitFromText(field(row, ...spec.weightUnitHeaders));
-			if (rowUnit !== null) unit = rowUnit;
+			const unitCell = field(row, ...spec.weightUnitHeaders);
+			if (unitCell.trim() !== '') {
+				const rowUnit = unitFromText(unitCell);
+				if (rowUnit === null) {
+					return {
+						ok: false,
+						reason:
+							'Weight unit "' +
+							unitCell.trim() +
+							'" could not be read as kg or lb, so this weight was not imported.',
+						loadKg: null
+					};
+				}
+				unit = rowUnit;
+			}
 		}
 		if (unit === null) unit = ctx.weightUnitDefault;
 	}
@@ -152,7 +176,7 @@ export function feedGenericRows(
 			}
 		}
 
-		const parsedDate = parseSourceDateTime(dateText);
+		const parsedDate = parseSourceDateTime(dateText, spec.dateOrder);
 		if (parsedDate === null) {
 			builder.skip(row.row, 'Date "' + dateText + '" could not be read.');
 			continue;
@@ -164,9 +188,9 @@ export function feedGenericRows(
 
 		const title = spec.titleHeaders.length > 0 ? field(row, ...spec.titleHeaders) : '';
 		const startText = spec.startHeaders === undefined ? '' : field(row, ...spec.startHeaders);
-		const startParsed = startText === '' ? null : parseSourceDateTime(startText);
+		const startParsed = startText === '' ? null : parseSourceDateTime(startText, spec.dateOrder);
 		const endText = spec.endHeaders === undefined ? '' : field(row, ...spec.endHeaders);
-		const endParsed = endText === '' ? null : parseSourceDateTime(endText);
+		const endParsed = endText === '' ? null : parseSourceDateTime(endText, spec.dateOrder);
 		const startIso = startParsed?.iso ?? parsedDate.iso;
 		const groupKey =
 			(startIso ?? parsedDate.date) + '|' + title.trim() +
@@ -268,7 +292,8 @@ export function feedGenericRows(
 			durationSec,
 			rpe,
 			restSec: null,
-			exerciseNote
+			exerciseNote,
+			dateAmbiguous: parsedDate.ambiguous === true
 		};
 		builder.addRow(builderRow);
 	}

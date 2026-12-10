@@ -132,4 +132,13 @@ export interface BuilderRow {
 	rpe: number | null;
 	restSec: number | null;
 	exerciseNote: string;
+	/** Whether the source row is a performed result. Adapters that only
+	 * export performed sets leave this unset (the builder defaults to
+	 * true); Liftosaur sets it from its Completed columns so target
+	 * ("required") values never masquerade as results. */
+	completed?: boolean;
+	/** True when this row's numeric date read both ways (day and month
+	 * both <= 12) and the adapter's date order decided it. The builder
+	 * counts these and names them in the report notes. */
+	dateAmbiguous?: boolean;
 }

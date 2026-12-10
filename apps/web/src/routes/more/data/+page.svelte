@@ -14,9 +14,13 @@
 	import { BACKUP_ENTITIES, backupEntityLabel, type BackupEntityName } from '$lib/backup/entities';
 	import {
 		applyRestore,
+		assertBackupZipSize,
+		BACKUP_MAX_MEDIA_TOTAL_BYTES,
 		buildRestorePreview,
 		createBackupZip,
 		decodeBackupZip,
+		describeReferenceIssue,
+		formatByteSize,
 		zipFiles,
 		type BackupSnapshot,
 		type DecodedBackup,
@@ -55,6 +59,7 @@
 	let snapshot = $state.raw<BackupSnapshot | null>(null);
 	let corruptCount = $state(0);
 	let mediaCount = $state(0);
+	let mediaBytes = $state(0);
 	let restKeyCount = $state(0);
 	let catalogueEntries = $state.raw<ExerciseCatalogueEntry[]>([]);
 	let errorMessage = $state<string | null>(null);
@@ -106,6 +111,7 @@
 		return names;
 	});
 	const csvHeaderText = $derived(CSV_COLUMNS[csvEntity].join(', '));
+	const mediaOverLimit = $derived(mediaBytes > BACKUP_MAX_MEDIA_TOTAL_BYTES);
 	const restorePercent = $derived.by(() => {
 		if (restoreProgress === null || restoreProgress.total === 0) return 0;
 		return Math.round((restoreProgress.done / restoreProgress.total) * 100);
@@ -134,6 +140,7 @@
 			snapshot = loaded.snapshot;
 			corruptCount = loaded.corruptCount;
 			mediaCount = loaded.mediaCount;
+			mediaBytes = loaded.mediaBytes;
 			restKeyCount = restTimerKeyCount();
 			const firstFinished = finishedWorkouts(loaded.snapshot.workouts)[0];
 			if (fitWorkoutId === '' && firstFinished !== undefined) fitWorkoutId = firstFinished.id;
@@ -163,6 +170,7 @@
 			snapshot = loaded.snapshot;
 			corruptCount = loaded.corruptCount;
 			mediaCount = loaded.mediaCount;
+			mediaBytes = loaded.mediaBytes;
 			restKeyCount = restTimerKeyCount();
 		} catch {
 			// Counts refresh on the next visit; the import report stands.
@@ -226,6 +234,7 @@
 			snapshot = fresh.snapshot;
 			corruptCount = fresh.corruptCount;
 			mediaCount = fresh.mediaCount;
+			mediaBytes = fresh.mediaBytes;
 			const media = includeMedia ? await loadMediaForBackup() : [];
 			const zip = await createBackupZip(fresh.snapshot, { media });
 			const result = await exportFile({
@@ -382,6 +391,7 @@
 		pendingBackup = null;
 		try {
 			await yieldToUi();
+			assertBackupZipSize(file.size);
 			const bytes = new Uint8Array(await file.arrayBuffer());
 			// decodeBackupZip validates the manifest schema version and
 			// every checksum, and every record schema, before returning
@@ -431,6 +441,7 @@
 				snapshot = fresh.snapshot;
 				corruptCount = fresh.corruptCount;
 				mediaCount = fresh.mediaCount;
+				mediaBytes = fresh.mediaBytes;
 			} catch {
 				// The report above still stands; counts refresh next visit.
 			}
@@ -572,7 +583,21 @@
 				<p class="mt-1 text-sm leading-snug text-muted-foreground">
 					Off by default: media never leaves the device unless you tick this and export the
 					backup yourself.
+					{#if mediaCount > 0}
+						Photos and videos on this device total {formatByteSize(mediaBytes)}.
+					{/if}
 				</p>
+				{#if mediaOverLimit}
+					<p
+						role="alert"
+						class="mt-2 rounded-lg border border-destructive bg-destructive/10 px-3 py-2 text-base text-destructive"
+					>
+						Photos and videos total {formatByteSize(mediaBytes)}, over the
+						{formatByteSize(BACKUP_MAX_MEDIA_TOTAL_BYTES)} limit for one backup with media. Export
+						the backup without media instead; a backup with media this large would not fit safely
+						in memory on this device.
+					</p>
+				{/if}
 				{#if backupError}
 					<p role="alert" class="mt-3 rounded-lg border border-destructive bg-destructive/10 px-4 py-3 text-base text-destructive">
 						{backupError}
@@ -690,6 +715,31 @@
 								No ids conflict with what is on this device.
 							{/if}
 						</p>
+						{#if preview.danglingReferenceCount > 0}
+							<div
+								class="mt-3 rounded-lg border border-destructive bg-destructive/10 px-3 py-2"
+								role="alert"
+							>
+								<p class="text-base font-medium text-destructive">
+									{preview.danglingReferenceCount}
+									{preview.danglingReferenceCount === 1 ? 'reference' : 'references'} in this backup
+									point at records or media that are neither in the backup nor on this device.
+									Those records will be restored, but what they refer to will be missing — for
+									example, a backup exported without media keeps photo and journal records whose
+									files are not in it.
+								</p>
+								<ul class="mt-1 list-disc space-y-1 pl-6 text-sm leading-relaxed text-destructive">
+									{#each preview.danglingReferences.slice(0, 20) as issue (issue.entity + issue.recordId + issue.field + issue.referencedId)}
+										<li>{describeReferenceIssue(issue)}</li>
+									{/each}
+								</ul>
+								{#if preview.danglingReferenceCount > 20}
+									<p class="mt-1 text-sm text-destructive">
+										…plus {preview.danglingReferenceCount - 20} more.
+									</p>
+								{/if}
+							</div>
+						{/if}
 						<Button
 							type="button"
 							variant="destructive"

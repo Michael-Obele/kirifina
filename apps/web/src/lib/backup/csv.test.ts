@@ -106,4 +106,34 @@ describe('CSV export', () => {
 		expect(strFromU8(files['README.txt'])).toContain('kilograms');
 		expect(CSV_README).toContain('centimetres');
 	});
+
+	test('formula-leading cells are neutralized before quoting', () => {
+		const csv = entityToCsv('journalEntries', [
+			{
+				id: 'j1', version: 1,
+				createdAt: '2026-12-02T10:00:00.000Z', updatedAt: '2026-12-02T10:00:00.000Z', deletedAt: null,
+				date: '2026-12-02', text: '=2+5+cmd', photoId: null, videoRef: null
+			},
+			{
+				id: 'j2', version: 1,
+				createdAt: '2026-12-02T10:00:00.000Z', updatedAt: '2026-12-02T10:00:00.000Z', deletedAt: null,
+				date: '2026-12-02', text: '@SUM(A1:A9)', photoId: null, videoRef: null
+			},
+			{
+				id: 'j3', version: 1,
+				createdAt: '2026-12-02T10:00:00.000Z', updatedAt: '2026-12-02T10:00:00.000Z', deletedAt: null,
+				date: '2026-12-02', text: '+2+2', photoId: null, videoRef: null
+			},
+			{
+				id: 'j4', version: 1,
+				createdAt: '2026-12-02T10:00:00.000Z', updatedAt: '2026-12-02T10:00:00.000Z', deletedAt: null,
+				date: '2026-12-02', text: String.fromCharCode(9) + '=hidden', photoId: null, videoRef: null
+			}
+		]);
+		expect(csv).toContain("'=2+5+cmd");
+		expect(csv).toContain("'@SUM(A1:A9)");
+		expect(csv).toContain("'+2+2");
+		expect(csv).toContain("'" + String.fromCharCode(9) + '=hidden');
+		expect(csv).not.toContain(String.fromCharCode(13) + String.fromCharCode(10) + 'j1,1,2026-12-02T10:00:00.000Z,2026-12-02T10:00:00.000Z,,2026-12-02,=');
+	});
 });

@@ -99,11 +99,28 @@ function cellText(value: unknown): string {
 	return JSON.stringify(value);
 }
 
-function escapeCell(text: string): string {
-	if (/[",\r\n]/.test(text)) {
-		return '"' + text.split('"').join('""') + '"';
+/** Neutralize spreadsheet formula injection: a cell whose first
+ * non-space character is =, +, -, @, a tab or CR would be evaluated
+ * as a formula when the CSV is opened in a spreadsheet app. Prefix
+ * such cells with a single quote (displayed as text by spreadsheet
+ * apps) before RFC 4180 quoting. */
+function neutralizeFormulaCell(text: string): string {
+	const first = text.replace(/^[ \t]+/, '').charAt(0);
+	if (first === '=' || first === '+' || first === '-' || first === '@') {
+		return "'" + text;
+	}
+	if (text.charAt(0) === String.fromCharCode(9) || text.charAt(0) === String.fromCharCode(13)) {
+		return "'" + text;
 	}
 	return text;
+}
+
+function escapeCell(text: string): string {
+	const safe = neutralizeFormulaCell(text);
+	if (/[",\r\n]/.test(safe)) {
+		return '"' + safe.split('"').join('""') + '"';
+	}
+	return safe;
 }
 
 function fieldOf(record: unknown, field: string): unknown {

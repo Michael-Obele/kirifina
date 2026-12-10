@@ -16,7 +16,7 @@ const request: ExportFileRequest = {
 interface FakeOptions {
 	nativePlatform?: boolean;
 	downloadError?: Error;
-	writeResults?: Partial<Record<'Documents' | 'Cache', string | Error>>;
+	writeResults?: Partial<Record<'Documents' | 'External' | 'Cache', string | Error>>;
 	shareError?: Error;
 }
 
@@ -37,7 +37,9 @@ function fakePorts(options: FakeOptions = {}) {
 					options.writeResults?.[args.directory] ??
 					(args.directory === 'Documents'
 						? 'file:///sdcard/Documents/' + args.path
-						: 'file:///data/user/0/app/cache/' + args.path);
+						: args.directory === 'External'
+							? 'file:///sdcard/Android/data/app/files/' + args.path
+							: 'file:///data/user/0/app/cache/' + args.path);
 				if (result instanceof Error) throw result;
 				return { uri: result };
 			},
@@ -96,10 +98,32 @@ describe('exportFile platform decision', () => {
 		);
 	});
 
-	test('native falls back to Cache when the Documents write fails', async () => {
+	test('native falls back to app external files when the Documents write fails', async () => {
 		const fake = fakePorts({
 			nativePlatform: true,
 			writeResults: { Documents: new Error('public documents unavailable') }
+		});
+		const result = await exportFile(request, fake.ports);
+		expect(result.outcome).toBe('saved');
+		if (result.outcome === 'saved') {
+			expect(result.directory).toBe('External');
+			expect(result.shared).toBe(true);
+			expect(result.sharedFrom).toBe('External');
+		}
+		expect(fake.writes.map((write) => write.directory)).toEqual(['Documents', 'External']);
+		expect(fake.shares).toHaveLength(1);
+		expect(describeExportOutcome(result)).toBe(
+			'Saved to app external files and the share sheet opened (kirifina-backup-2026-12-10.zip)'
+		);
+	});
+
+	test('native falls back to temporary Cache only when Documents and External fail', async () => {
+		const fake = fakePorts({
+			nativePlatform: true,
+			writeResults: {
+				Documents: new Error('public documents unavailable'),
+				External: new Error('external files unavailable')
+			}
 		});
 		const result = await exportFile(request, fake.ports);
 		expect(result.outcome).toBe('saved');
@@ -108,8 +132,9 @@ describe('exportFile platform decision', () => {
 			expect(result.shared).toBe(true);
 			expect(result.sharedFrom).toBe('Cache');
 		}
-		expect(fake.writes.map((write) => write.directory)).toEqual(['Documents', 'Cache']);
-		expect(fake.shares).toHaveLength(1);
+		expect(fake.writes.map((write) => write.directory)).toEqual(['Documents', 'External', 'Cache']);
+		expect(describeExportOutcome(result)).toContain('Saved temporarily to Cache');
+		expect(describeExportOutcome(result)).toContain('can delete cache files at any time');
 	});
 
 	test('native shares a cache copy when Documents returns a content URI', async () => {
@@ -134,7 +159,7 @@ describe('exportFile platform decision', () => {
 			}
 		]);
 		expect(describeExportOutcome(result)).toBe(
-			'Saved to Documents and the share sheet opened with a copy from Cache (kirifina-backup-2026-12-10.zip)'
+			'Saved to Documents and the share sheet opened with a copy from temporary Cache (kirifina-backup-2026-12-10.zip)'
 		);
 	});
 
@@ -157,6 +182,7 @@ describe('exportFile failure handling', () => {
 			nativePlatform: true,
 			writeResults: {
 				Documents: new Error('documents denied'),
+				External: new Error('external denied'),
 				Cache: new Error('cache denied')
 			}
 		});

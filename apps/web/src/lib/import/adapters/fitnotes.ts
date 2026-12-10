@@ -1,7 +1,7 @@
 import { field, hasAllHeaders, hasHeader, parseCsv } from '../csv';
 import { ImportBuilder, parseClockDuration, parseIntCell, parseNumberCell, parseSourceDateTime, toKg } from '../builder';
 import type { BuilderRow, ImportAdapter } from '../types';
-import { emptyTableError } from './generic';
+import { emptyTableError, weightUnitOfCell } from './generic';
 
 /**
  * FitNotes spreadsheet export (Android: Settings > Backup/Export >
@@ -42,7 +42,7 @@ export const fitnotesAdapter: ImportAdapter = {
 
 		for (const row of table.rows) {
 			const dateText = field(row, 'date');
-			const parsedDate = parseSourceDateTime(dateText);
+			const parsedDate = parseSourceDateTime(dateText, 'day-first');
 			if (parsedDate === null) {
 				builder.skip(row.row, 'Date "' + dateText + '" could not be read.');
 				continue;
@@ -83,13 +83,14 @@ export const fitnotesAdapter: ImportAdapter = {
 				else loadKg = parsed.value === 0 ? null : toKg(parsed.value, 'lb');
 			} else {
 				const plainCell = field(row, 'weight');
-				const unitCell = field(row, 'weight unit').trim().toLowerCase();
+				const unitCell = field(row, 'weight unit');
 				if (plainCell !== '') {
 					const parsed = parseNumberCell(plainCell);
 					if (!parsed.ok || parsed.value === null || parsed.value < 0) weightBad = true;
 					else if (parsed.value > 0) {
-						const isLb = unitCell === 'lb' || unitCell === 'lbs';
-						loadKg = isLb ? toKg(parsed.value, 'lb') : parsed.value;
+						const unit = weightUnitOfCell(unitCell);
+						if (unit === null) weightBad = true;
+						else loadKg = toKg(parsed.value, unit);
 					}
 				}
 			}
@@ -126,6 +127,7 @@ export const fitnotesAdapter: ImportAdapter = {
 				durationSec,
 				rpe: null,
 				restSec: null,
+				dateAmbiguous: parsedDate.ambiguous === true,
 				exerciseNote: field(row, 'notes', 'comment', 'comments')
 			};
 			builder.addRow(builderRow);

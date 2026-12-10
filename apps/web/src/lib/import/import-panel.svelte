@@ -188,10 +188,30 @@
 		busyKey = item.key;
 		try {
 			const report = await commitImport(result.records);
-			updateItem(item.key, { applyReport: report, done: true, error: null });
-			announcement =
-				item.fileName + ' imported: ' + String(report.written.workouts) + ' workouts, ' +
-				String(report.written.sets) + ' sets written.';
+			const failureCount = report.failures.length + report.skipped.length;
+			if (failureCount > 0) {
+				// Not done: keep this file importable so the user can
+				// retry, and say plainly that the import finished with
+				// failures instead of announcing a clean import.
+				const message =
+					item.fileName +
+					' import finished with ' +
+					String(report.failures.length) +
+					' failed and ' +
+					String(report.skipped.length) +
+					' skipped record(s) out of ' +
+					String(
+						report.written.workouts + report.written.sets + report.written.customExercises
+					) +
+					' written. The report below lists them. Fix the cause and use Import again to retry this file.';
+				updateItem(item.key, { applyReport: report, done: false, error: message });
+				announcement = message;
+			} else {
+				updateItem(item.key, { applyReport: report, done: true, error: null });
+				announcement =
+					item.fileName + ' imported: ' + String(report.written.workouts) + ' workouts, ' +
+					String(report.written.sets) + ' sets written.';
+			}
 			onImported();
 		} catch (cause) {
 			updateItem(item.key, {
@@ -408,7 +428,11 @@
 								onclick={() => askConfirm(item.key)}
 								class="mt-4 min-h-11 w-full px-4 text-base sm:w-auto"
 							>
-								<FileUp aria-hidden="true" /> Import this file…
+								<FileUp aria-hidden="true" />
+							{item.applyReport !== null &&
+							(item.applyReport.failures.length > 0 || item.applyReport.skipped.length > 0)
+								? 'Retry importing this file…'
+								: 'Import this file…'}
 							</Button>
 							{#if item.result.report.imported === 0}
 								<p class="mt-2 text-sm leading-snug text-muted-foreground">
@@ -439,6 +463,14 @@
 								<ul class="mt-1 list-disc space-y-1 pl-6 text-base leading-relaxed text-destructive">
 									{#each item.applyReport.failures as failure (failure.entity + failure.id)}
 										<li>{failure.entity} {failure.id}: {failure.reason}</li>
+									{/each}
+								</ul>
+							{/if}
+							{#if item.applyReport.skipped.length > 0}
+								<p class="mt-2 text-base font-medium text-destructive">Skipped while writing:</p>
+								<ul class="mt-1 list-disc space-y-1 pl-6 text-base leading-relaxed text-destructive">
+									{#each item.applyReport.skipped as skipped (String(skipped.row) + skipped.reason)}
+										<li>Row {skipped.row}: {skipped.reason}</li>
 									{/each}
 								</ul>
 							{/if}

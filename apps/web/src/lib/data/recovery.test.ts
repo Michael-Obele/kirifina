@@ -175,4 +175,34 @@ describe('corrupt-store recovery', () => {
 		expect(writes).toBe(0);
 		expect(device.records.has('junk-workout')).toBe(true);
 	});
+
+	test('a partial restore is not reported as recovered', async () => {
+		const device = new FakeDevice();
+		const decoded = await decodedFixture();
+		const deps = device.deps();
+		const result = await restoreFromBackupIntoRecoveredStore(decoded, {
+			resetStore: deps.resetStore,
+			createWriter: () => ({
+				putRecord: async (entity, record) => {
+					if (entity === 'sets') throw new Error('disk full (simulated)');
+					const id = (record as { id: string }).id;
+					device.records.set(entity + ':' + id, record);
+				}
+			}),
+			verifyHealth: deps.verifyHealth
+		});
+		expect(result.health).toEqual({ status: 'ok' });
+		expect(result.report.totalFailed).toBe(1);
+		expect(result.recovered).toBe(false);
+		expect(result.report.entities.sets.failed).toEqual([
+			{ id: uuid(8), reason: 'disk full (simulated)' }
+		]);
+	});
+
+	test('a clean restore is reported as recovered', async () => {
+		const device = new FakeDevice();
+		const decoded = await decodedFixture();
+		const result = await restoreFromBackupIntoRecoveredStore(decoded, device.deps());
+		expect(result.recovered).toBe(true);
+	});
 });

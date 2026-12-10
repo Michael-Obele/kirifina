@@ -37,6 +37,7 @@ export const strongAdapter: ImportAdapter = {
 			builder,
 			table,
 			{
+				dateOrder: 'month-first',
 				dateHeaders: ['date'],
 				titleHeaders: ['workout name', 'workout'],
 				exerciseHeaders: ['exercise name', 'exercise'],

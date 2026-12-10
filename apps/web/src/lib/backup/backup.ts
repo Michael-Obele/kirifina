@@ -51,6 +51,49 @@ import { BACKUP_ENTITIES, backupEntityLabel, type BackupEntityName } from './ent
 
 export const BACKUP_FORMAT = 'kirifina-backup';
 export const BACKUP_SCHEMA_VERSION = 1;
+
+/** Hard ZIP limits for restore (M5 review round 1). A backup is read
+ * whole into memory by the restore screens, so both the compressed
+ * file and the inflated contents are capped before anything is
+ * written: file.size (or the byte length) is rejected up front, and
+ * the inflate filter rejects by entry count and declared sizes before
+ * fflate materializes entries. The post-inflate totals are checked
+ * again, because declared sizes can lie. */
+export const BACKUP_MAX_ZIP_BYTES = 512 * 1024 * 1024;
+export const BACKUP_MAX_DECOMPRESSED_BYTES = 1024 * 1024 * 1024;
+export const BACKUP_MAX_ENTRY_BYTES = 512 * 1024 * 1024;
+export const BACKUP_MAX_ENTRIES = 10000;
+/** Total media bytes loadMediaForBackup will pull into memory for one
+ * backup export. Larger libraries must export without media (or in
+ * parts via CSV/FIT) instead of OOMing the WebView. */
+export const BACKUP_MAX_MEDIA_TOTAL_BYTES = 512 * 1024 * 1024;
+
+export function formatByteSize(bytes: number): string {
+	if (bytes < 1024) return String(bytes) + ' bytes';
+	const units = ['KiB', 'MiB', 'GiB'];
+	let value = bytes / 1024;
+	let unit = units[0];
+	for (let i = 1; i < units.length && value >= 1024; i += 1) {
+		value /= 1024;
+		unit = units[i];
+	}
+	return value.toFixed(value >= 100 ? 0 : 1) + ' ' + unit;
+}
+
+/** Reject an over-limit backup by its byte length before any inflate
+ * work. Restore screens call this with file.size before reading the
+ * file; decodeBackupZip calls it with the bytes it already holds. */
+export function assertBackupZipSize(byteLength: number): void {
+	if (byteLength > BACKUP_MAX_ZIP_BYTES) {
+		throw new BackupError(
+			'That backup file is ' +
+				formatByteSize(byteLength) +
+				', over the ' +
+				formatByteSize(BACKUP_MAX_ZIP_BYTES) +
+				' limit for restoring on this device. Nothing was restored.'
+		);
+	}
+}
 const LF = String.fromCharCode(10);
 
 export class BackupError extends Error {
@@ -114,10 +157,31 @@ export interface BackupManifest {
 	media: BackupManifestMedia[];
 }
 
+/** One reference inside a backup that points at a record or media id
+ * the backup itself does not contain. Decode reports these instead of
+ * throwing: on this device the target may still exist (a normal
+ * restore keeps device records), so the preview decides what is
+ * actually dangling against backup + device. In corrupt-store
+ * recovery the device copy is replaced whole, so every entry here is
+ * dangling after the restore and the recovery preview warns. */
+export interface BackupReferenceIssue {
+	entity: BackupEntityName;
+	recordId: string;
+	field: string;
+	referencedId: string;
+	/** 'media' when referencedId names a local media binary id. */
+	kind: 'record' | 'media';
+	/** Entity the reference points at, for record refs. */
+	referencedEntity: BackupEntityName | null;
+}
+
 export interface DecodedBackup {
 	manifest: BackupManifest;
 	snapshot: BackupSnapshot;
 	media: BackupMediaFile[];
+	/** References whose targets are not inside this backup (see
+	 * BackupReferenceIssue). Empty for a self-closed backup. */
+	referenceIssues: BackupReferenceIssue[];
 }
 
 const ENTITY_SCHEMAS: Record<BackupEntityName, v.GenericSchema<any, any>> = {
@@ -269,6 +333,16 @@ export async function createBackupZip(
 ): Promise<Uint8Array> {
 	const exportedAt = options.exportedAt ?? new Date().toISOString();
 	const media = options.media ?? [];
+	const mediaBytesTotal = media.reduce((sum, item) => sum + item.data.length, 0);
+	if (mediaBytesTotal > BACKUP_MAX_MEDIA_TOTAL_BYTES) {
+		throw new BackupError(
+			'The photos and videos total ' +
+				formatByteSize(mediaBytesTotal) +
+				', over the ' +
+				formatByteSize(BACKUP_MAX_MEDIA_TOTAL_BYTES) +
+				' limit for one backup. Export the backup without media instead.'
+		);
+	}
 	const files: Record<string, Uint8Array> = {};
 	const manifestFiles: Record<string, BackupManifestFile> = {};
 	const counts: Record<string, number> = {};
@@ -331,19 +405,189 @@ function emptySnapshot(): BackupSnapshot {
 	};
 }
 
+/** Media refs stored as bare ids (journal photo/video ids, a photo's
+ * localRef) can be checked against the backup media list. Refs stored
+ * as device URIs (customExercises.mediaRefs such as
+ * "device://media/clip.mp4") name a device-local path, not a backup
+ * media id, so they are not flagged here. */
+function isBareMediaRef(ref: string): boolean {
+	return !ref.includes('://') && !ref.includes('/') && !ref.includes(String.fromCharCode(92));
+}
+
+/** Referential closure over the decoded snapshot: every record FK and
+ * bare media ref must resolve inside the backup. Anything that does
+ * not is reported (never silently dropped and never blocking decode,
+ * because a normal restore may still find the target on this device;
+ * buildRestorePreview subtracts device ids). */
+export function collectReferenceIssues(
+	snapshot: BackupSnapshot,
+	media: readonly { id: string }[]
+): BackupReferenceIssue[] {
+	const issues: BackupReferenceIssue[] = [];
+	const idsOf = (records: readonly { id: string }[]): Set<string> =>
+		new Set(records.map((record) => record.id));
+	const routineIds = idsOf(snapshot.routines);
+	const routineDayIds = idsOf(snapshot.routineDays);
+	const workoutIds = idsOf(snapshot.workouts);
+	const placeIds = idsOf(snapshot.places);
+	const bodyRecordIds = idsOf(snapshot.bodyRecords);
+	const mediaIds = new Set(media.map((item) => item.id));
+
+	const checkRecord = (
+		entity: BackupEntityName,
+		recordId: string,
+		field: string,
+		referencedId: string | null,
+		targets: ReadonlySet<string>,
+		referencedEntity: BackupEntityName
+	): void => {
+		if (referencedId !== null && referencedId !== '' && !targets.has(referencedId)) {
+			issues.push({ entity, recordId, field, referencedId, kind: 'record', referencedEntity });
+		}
+	};
+	const checkMedia = (
+		entity: BackupEntityName,
+		recordId: string,
+		field: string,
+		referencedId: string | null
+	): void => {
+		if (
+			referencedId !== null &&
+			referencedId !== '' &&
+			isBareMediaRef(referencedId) &&
+			!mediaIds.has(referencedId)
+		) {
+			issues.push({ entity, recordId, field, referencedId, kind: 'media', referencedEntity: null });
+		}
+	};
+
+	for (const routine of snapshot.routines) {
+		for (const dayId of routine.days) {
+			checkRecord('routines', routine.id, 'days', dayId, routineDayIds, 'routineDays');
+		}
+	}
+	for (const day of snapshot.routineDays) {
+		checkRecord('routineDays', day.id, 'routineId', day.routineId, routineIds, 'routines');
+	}
+	for (const exercise of snapshot.routineExercises) {
+		checkRecord('routineExercises', exercise.id, 'routineDayId', exercise.routineDayId, routineDayIds, 'routineDays');
+	}
+	for (const custom of snapshot.customExercises) {
+		for (const ref of custom.mediaRefs) checkMedia('customExercises', custom.id, 'mediaRefs', ref);
+	}
+	for (const workout of snapshot.workouts) {
+		checkRecord('workouts', workout.id, 'routineId', workout.routineId, routineIds, 'routines');
+		checkRecord('workouts', workout.id, 'routineDayId', workout.routineDayId, routineDayIds, 'routineDays');
+		checkRecord('workouts', workout.id, 'placeId', workout.placeId, placeIds, 'places');
+	}
+	for (const set of snapshot.sets) {
+		checkRecord('sets', set.id, 'workoutId', set.workoutId, workoutIds, 'workouts');
+	}
+	for (const photo of snapshot.photos) {
+		checkRecord('photos', photo.id, 'workoutId', photo.workoutId, workoutIds, 'workouts');
+		checkRecord('photos', photo.id, 'bodyRecordId', photo.bodyRecordId, bodyRecordIds, 'bodyRecords');
+		checkMedia('photos', photo.id, 'localRef', photo.localRef);
+	}
+	for (const entry of snapshot.journalEntries) {
+		checkMedia('journalEntries', entry.id, 'photoId', entry.photoId);
+		checkMedia('journalEntries', entry.id, 'videoRef', entry.videoRef);
+	}
+	for (const draft of snapshot.aiPlanDrafts) {
+		checkRecord('aiPlanDrafts', draft.id, 'routineId', draft.routineId, routineIds, 'routines');
+	}
+	return issues;
+}
+
+/** Plain-language line for one dangling reference, for previews. */
+export function describeReferenceIssue(issue: BackupReferenceIssue): string {
+	const target =
+		issue.kind === 'media'
+			? 'media file'
+			: backupEntityLabel(issue.referencedEntity ?? issue.entity).toLowerCase() + ' record';
+	return (
+		backupEntityLabel(issue.entity) +
+		' record ' +
+		issue.recordId +
+		' refers to missing ' +
+		target +
+		' ' +
+		issue.referencedId +
+		' (field ' +
+		issue.field +
+		')'
+	);
+}
+
 /** Parse and fully validate a backup ZIP. Throws BackupError with a
  * plain reason before returning anything writable: bad manifest,
  * unsupported schema version, a missing file, a size or checksum
  * mismatch, a count mismatch, or a record that fails its shared
  * schema. Callers must not write anything when this throws. */
 export async function decodeBackupZip(zipBytes: Uint8Array): Promise<DecodedBackup> {
+	assertBackupZipSize(zipBytes.length);
 	let files: Record<string, Uint8Array>;
+	let entryCount = 0;
+	let declaredTotal = 0;
 	try {
-		files = unzipSync(zipBytes);
-	} catch {
+		files = unzipSync(zipBytes, {
+			filter: (info) => {
+				entryCount += 1;
+				if (entryCount > BACKUP_MAX_ENTRIES) {
+					throw new BackupError(
+						'The backup ZIP has more than ' + String(BACKUP_MAX_ENTRIES) + ' files. Nothing was restored.'
+					);
+				}
+				if (info.originalSize > BACKUP_MAX_ENTRY_BYTES) {
+					throw new BackupError(
+						info.name +
+							' would expand to ' +
+							formatByteSize(info.originalSize) +
+							', over the ' +
+							formatByteSize(BACKUP_MAX_ENTRY_BYTES) +
+							' per-file limit. Nothing was restored.'
+					);
+				}
+				declaredTotal += info.originalSize;
+				if (declaredTotal > BACKUP_MAX_DECOMPRESSED_BYTES) {
+					throw new BackupError(
+						'The backup would expand past ' +
+							formatByteSize(BACKUP_MAX_DECOMPRESSED_BYTES) +
+							' in total. Nothing was restored.'
+					);
+				}
+				return true;
+			}
+		});
+	} catch (cause) {
+		if (cause instanceof BackupError) throw cause;
 		throw new BackupError(
 			'That file is not a readable ZIP backup. Choose the ZIP file Kirifina exported.'
 		);
+	}
+	{
+		const zipPaths = Object.keys(files);
+		if (zipPaths.length > BACKUP_MAX_ENTRIES) {
+			throw new BackupError(
+				'The backup ZIP has more than ' + String(BACKUP_MAX_ENTRIES) + ' files. Nothing was restored.'
+			);
+		}
+		let decompressedTotal = 0;
+		for (const path of zipPaths) {
+			const size = files[path].length;
+			if (size > BACKUP_MAX_ENTRY_BYTES) {
+				throw new BackupError(
+					path + ' is ' + formatByteSize(size) + ', over the per-file limit. Nothing was restored.'
+				);
+			}
+			decompressedTotal += size;
+			if (decompressedTotal > BACKUP_MAX_DECOMPRESSED_BYTES) {
+				throw new BackupError(
+					'The backup expands past ' +
+						formatByteSize(BACKUP_MAX_DECOMPRESSED_BYTES) +
+						' in total. Nothing was restored.'
+				);
+			}
+		}
 	}
 	const manifestBytes = files['manifest.json'];
 	if (manifestBytes === undefined) {
@@ -374,8 +618,57 @@ export async function decodeBackupZip(zipBytes: Uint8Array): Promise<DecodedBack
 				'. Update the app, then try again. Nothing was restored.'
 		);
 	}
-	for (const [path, expected] of Object.entries(manifest.files)) {
-		if (path === 'manifest.json') continue;
+	// The manifest file list must be exactly the entity files plus the
+	// media files the manifest media list names: a removed entry can
+	// no longer smuggle a tampered file past its checksum, and the ZIP
+	// itself may hold no file the manifest does not name (other than
+	// manifest.json). Every expected file is size + SHA-256 verified.
+	if (manifest.includesMedia !== (manifest.media.length > 0)) {
+		throw new BackupError(
+			'The backup manifest media flag does not match its media list. Nothing was restored.'
+		);
+	}
+	const seenMediaIds = new Set<string>();
+	const seenMediaFiles = new Set<string>();
+	for (const entry of manifest.media) {
+		if (seenMediaIds.has(entry.id) || seenMediaFiles.has(entry.file)) {
+			throw new BackupError(
+				'The backup manifest lists media ' + entry.id + ' more than once. Nothing was restored.'
+			);
+		}
+		seenMediaIds.add(entry.id);
+		seenMediaFiles.add(entry.file);
+	}
+	const expectedFiles = new Set<string>([
+		...BACKUP_ENTITIES.map((entity) => entity.file),
+		...manifest.media.map((entry) => entry.file)
+	]);
+	if (expectedFiles.size !== BACKUP_ENTITIES.length + manifest.media.length) {
+		throw new BackupError(
+			'The backup manifest lists the same file for more than one entry. Nothing was restored.'
+		);
+	}
+	for (const path of Object.keys(manifest.files)) {
+		if (!expectedFiles.has(path)) {
+			throw new BackupError(
+				'The backup manifest lists unexpected file ' + path + '. Nothing was restored.'
+			);
+		}
+	}
+	for (const path of Object.keys(files)) {
+		if (path !== 'manifest.json' && !expectedFiles.has(path)) {
+			throw new BackupError(
+				'The backup ZIP contains unexpected file ' + path + ', which the manifest does not list. Nothing was restored.'
+			);
+		}
+	}
+	for (const path of expectedFiles) {
+		const expected = manifest.files[path];
+		if (expected === undefined) {
+			throw new BackupError(
+				'The backup manifest does not list ' + path + '. Nothing was restored.'
+			);
+		}
 		const bytes = files[path];
 		if (bytes === undefined) {
 			throw new BackupError(
@@ -393,7 +686,7 @@ export async function decodeBackupZip(zipBytes: Uint8Array): Promise<DecodedBack
 			);
 		}
 		const actual = await sha256Hex(bytes);
-		if (actual !== expected.sha256) {
+		if (actual !== expected.sha256 || actual !== expected.sha256.toLowerCase()) {
 			throw new BackupError(
 				path +
 					' failed its checksum check, so the backup may be damaged or changed.' +
@@ -447,7 +740,13 @@ export async function decodeBackupZip(zipBytes: Uint8Array): Promise<DecodedBack
 			data: new Uint8Array(bytes)
 		});
 	}
-	return { manifest, snapshot: snapshot as BackupSnapshot, media };
+	const typedSnapshot = snapshot as BackupSnapshot;
+	return {
+		manifest,
+		snapshot: typedSnapshot,
+		media,
+		referenceIssues: collectReferenceIssues(typedSnapshot, media)
+	};
 }
 
 export interface RestorePreviewEntity {
@@ -468,6 +767,11 @@ export interface RestorePreview {
 	mediaConflicts: number;
 	totalRecords: number;
 	totalConflicts: number;
+	/** References that resolve neither inside the backup nor on this
+	 * device (the caller supplies device ids). The preview must show
+	 * these; they are not silently restored as dangling. */
+	danglingReferences: BackupReferenceIssue[];
+	danglingReferenceCount: number;
 }
 
 /** Per-entity preview for the confirmation step: how many records the
@@ -495,6 +799,12 @@ export function buildRestorePreview(
 		};
 	});
 	const mediaConflicts = decoded.media.filter((item) => existingMediaIds.has(item.id)).length;
+	const danglingReferences = (decoded.referenceIssues ?? []).filter((issue) =>
+		issue.kind === 'media'
+			? !existingMediaIds.has(issue.referencedId)
+			: issue.referencedEntity === null ||
+				!existingIds[issue.referencedEntity].has(issue.referencedId)
+	);
 	return {
 		exportedAt: decoded.manifest.exportedAt,
 		schemaVersion: decoded.manifest.schemaVersion,
@@ -504,7 +814,9 @@ export function buildRestorePreview(
 		mediaConflicts,
 		totalRecords: entities.reduce((sum, entity) => sum + entity.count, 0) + decoded.media.length,
 		totalConflicts:
-			entities.reduce((sum, entity) => sum + entity.conflicts, 0) + mediaConflicts
+			entities.reduce((sum, entity) => sum + entity.conflicts, 0) + mediaConflicts,
+		danglingReferences,
+		danglingReferenceCount: danglingReferences.length
 	};
 }
 

@@ -59,6 +59,10 @@ export async function checkDeviceStores(): Promise<StoreHealth> {
 }
 
 async function resetDeviceStores(): Promise<void> {
+	// The start-fresh text promises saved rest-timer settings are
+	// deleted too, so recovery resets clear those localStorage keys
+	// alongside both databases (restore and start-fresh alike).
+	clearRestTimerKeysOnDevice();
 	await resetDatabase();
 	await resetMediaDatabase();
 }

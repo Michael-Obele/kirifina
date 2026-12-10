@@ -53,13 +53,56 @@ export interface NumberCell {
 	value: number | null;
 }
 
+/** Normalize a numeric cell to a plain decimal string, or null when
+ * the cell is not a strict decimal number.
+ *
+ * Accepted spellings (no hex, no exponent, no internal spaces):
+ * - plain decimal: "12", "12.5", ".5", with an optional leading sign;
+ * - en-US thousands: "1,234" / "1,234.5" (commas every three digits);
+ * - decimal comma: "12,5" (a single comma that is not a valid
+ *   thousands grouping reads as the decimal separator, so "12,5" is
+ *   12.5, never 125);
+ * - de-DE style: "1.234,5" (dot thousands, comma decimal).
+ * A lone dot is always a decimal point ("1.234" is 1.234), matching
+ * the exports these adapters read. */
+export function normalizeNumberText(text: string): string | null {
+	const trimmed = text.trim();
+	if (trimmed === '') return null;
+	const sign = trimmed.startsWith('-') ? '-' : trimmed.startsWith('+') ? '+' : '';
+	const body = sign === '' ? trimmed : trimmed.slice(1);
+	if (body === '' || !/^[0-9][0-9.,]*$|^[.,][0-9]+$/.test(body)) {
+		// Also reject a bare "." or "," and any stray characters.
+		if (!/^\d[\d.,]*$|^\.\d+$/.test(body)) return null;
+	}
+	const usThousands = /^\d{1,3}(,\d{3})+(\.\d+)?$/;
+	const deThousands = /^\d{1,3}(\.\d{3})+(,\d+)?$/;
+	const decimalComma = /^\d+,\d+$/;
+	const plain = /^(\d+(\.\d*)?|\.\d+)$/;
+	if (usThousands.test(body)) {
+		return sign + body.replace(/,/g, '');
+	}
+	if (/\.\d{3}(\.\d{3})*,/.test(body) && deThousands.test(body)) {
+		return sign + body.replace(/\./g, '').replace(',', '.');
+	}
+	if (decimalComma.test(body)) {
+		return body.includes('.')
+			? null
+			: sign + body.replace(',', '.');
+	}
+	if (plain.test(body)) return sign + body;
+	return null;
+}
+
 /** Parse a numeric cell. Empty is ok with a null value; text that is
- * not a number is not ok, so the caller can skip the row with a reason
- * naming the cell instead of guessing. */
+ * not a strict decimal number (see normalizeNumberText) is not ok, so
+ * the caller can skip the row with a reason naming the cell instead
+ * of guessing. Hex ("0x10") and exponent ("1e3") spellings are not
+ * accepted: no documented export uses them for weights/reps. */
 export function parseNumberCell(text: string): NumberCell {
-	const trimmed = text.trim().replace(/,/g, '');
-	if (trimmed === '') return { ok: true, value: null };
-	const value = Number(trimmed);
+	if (text.trim() === '') return { ok: true, value: null };
+	const normalized = normalizeNumberText(text);
+	if (normalized === null) return { ok: false, value: null };
+	const value = Number(normalized);
 	if (!Number.isFinite(value)) return { ok: false, value: null };
 	return { ok: true, value };
 }
@@ -73,13 +116,22 @@ export function parseIntCell(text: string): NumberCell {
 	return parsed;
 }
 
+/** Unicode-aware slug: NFKD splits accented letters ("é" -> "e" +
+ * combining mark, stripped below), and letters/digits from every
+ * script (\p{L}/\p{N}) are kept, so distinct non-Latin names stay
+ * distinct instead of collapsing to one slug. A name with no letters
+ * or digits at all (emoji/symbols only) falls back to a hash of the
+ * original text, so two different such names still differ. */
 export function slugify(text: string): string {
 	const slug = text
+		.normalize('NFKD')
 		.toLowerCase()
-		.replace(/[^a-z0-9]+/g, '-')
+		.replace(/\p{M}/gu, '')
+		.replace(/[^\p{L}\p{N}]+/gu, '-')
 		.replace(/^-+/, '')
 		.replace(/-+$/, '');
-	return slug.length > 0 ? slug : 'exercise';
+	if (slug.length > 0) return slug;
+	return 'exercise-' + fnv1a32(text, 0x811c9dc5, 0x01000193).toString(16).padStart(8, '0');
 }
 
 const MONTHS: Record<string, number> = {
@@ -96,9 +148,22 @@ function isValidDateParts(year: number, month: number, day: number): boolean {
 	return v.safeParse(IsoDateSchema, String(year) + '-' + pad2(month) + '-' + pad2(day)).success;
 }
 
+export type SourceDateOrder = 'day-first' | 'month-first';
+
+export interface SourceDateParseOptions {
+	/** How numeric a/b/yyyy (and a-b-yyyy) dates read for this source.
+	 * Each adapter passes its own documented order; without one the
+	 * historical defaults apply (dash = day-first, slash = month-first). */
+	dateOrder?: SourceDateOrder;
+}
+
 export interface ParsedSourceDateTime {
 	date: string;
 	iso: string | null;
+	/** True when both day/month readings were valid calendar dates and
+	 * differ, so the adapter's date order decided the result. Adapters
+	 * surface this in the import report instead of swapping silently. */
+	ambiguous?: boolean;
 }
 
 function buildParsed(
@@ -131,7 +196,46 @@ function buildParsed(
  * Naive times are treated as UTC wall time, which keeps the stored
  * date equal to the date the source shows.
  */
-export function parseSourceDateTime(raw: string): ParsedSourceDateTime | null {
+function buildNumericParsed(
+	year: number,
+	first: number,
+	second: number,
+	layout: 'dash' | 'slash',
+	order: SourceDateOrder | undefined,
+	hour: number | null,
+	minute: number | null,
+	secondValue: number | null
+): ParsedSourceDateTime | null {
+	const dayFirstValid = isValidDateParts(year, second, first);
+	const monthFirstValid = isValidDateParts(year, first, second);
+	const fallback: SourceDateOrder = layout === 'dash' ? 'day-first' : 'month-first';
+	const chosen: SourceDateOrder =
+		order ?? fallback;
+	let useDayFirst: boolean;
+	let ambiguous = false;
+	if (dayFirstValid && monthFirstValid) {
+		ambiguous = first !== second;
+		useDayFirst = chosen === 'day-first';
+	} else if (dayFirstValid) {
+		useDayFirst = true;
+	} else if (monthFirstValid) {
+		useDayFirst = false;
+	} else {
+		useDayFirst = chosen === 'day-first';
+	}
+	const month = useDayFirst ? second : first;
+	const day = useDayFirst ? first : second;
+	const parsed = buildParsed(year, month, day, hour, minute, secondValue);
+	if (parsed === null) return null;
+	return ambiguous ? { ...parsed, ambiguous: true } : parsed;
+}
+
+export function parseSourceDateTime(
+	raw: string,
+	options?: SourceDateParseOptions | SourceDateOrder
+): ParsedSourceDateTime | null {
+	const dateOrder: SourceDateOrder | undefined =
+		typeof options === 'string' ? options : options?.dateOrder;
 	const value = raw.trim();
 	if (value === '') return null;
 
@@ -175,23 +279,23 @@ export function parseSourceDateTime(raw: string): ParsedSourceDateTime | null {
 		);
 	}
 
-	const dayFirstDash = /^(\d{1,2})-(\d{1,2})-(\d{4})(?:[ ](\d{1,2}):(\d{2})(?::(\d{2}))?)?/.exec(value);
-	if (dayFirstDash !== null) {
-		return buildParsed(
-			Number(dayFirstDash[3]), Number(dayFirstDash[2]), Number(dayFirstDash[1]),
-			dayFirstDash[4] === undefined ? null : Number(dayFirstDash[4]),
-			dayFirstDash[5] === undefined ? null : Number(dayFirstDash[5]),
-			dayFirstDash[6] === undefined ? null : Number(dayFirstDash[6])
+	const numericDash = /^(\d{1,2})-(\d{1,2})-(\d{4})(?:[ ](\d{1,2}):(\d{2})(?::(\d{2}))?)?/.exec(value);
+	if (numericDash !== null) {
+		return buildNumericParsed(
+			Number(numericDash[3]), Number(numericDash[1]), Number(numericDash[2]), 'dash', dateOrder,
+			numericDash[4] === undefined ? null : Number(numericDash[4]),
+			numericDash[5] === undefined ? null : Number(numericDash[5]),
+			numericDash[6] === undefined ? null : Number(numericDash[6])
 		);
 	}
 
-	const monthFirstSlash = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[ ](\d{1,2}):(\d{2})(?::(\d{2}))?)?/.exec(value);
-	if (monthFirstSlash !== null) {
-		return buildParsed(
-			Number(monthFirstSlash[3]), Number(monthFirstSlash[1]), Number(monthFirstSlash[2]),
-			monthFirstSlash[4] === undefined ? null : Number(monthFirstSlash[4]),
-			monthFirstSlash[5] === undefined ? null : Number(monthFirstSlash[5]),
-			monthFirstSlash[6] === undefined ? null : Number(monthFirstSlash[6])
+	const numericSlash = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[ ](\d{1,2}):(\d{2})(?::(\d{2}))?)?/.exec(value);
+	if (numericSlash !== null) {
+		return buildNumericParsed(
+			Number(numericSlash[3]), Number(numericSlash[1]), Number(numericSlash[2]), 'slash', dateOrder,
+			numericSlash[4] === undefined ? null : Number(numericSlash[4]),
+			numericSlash[5] === undefined ? null : Number(numericSlash[5]),
+			numericSlash[6] === undefined ? null : Number(numericSlash[6])
 		);
 	}
 
@@ -240,9 +344,11 @@ export function parseHumanDuration(text: string): number | null {
  * becomes "bench press"), punctuation become spaces. */
 export function normalizeExerciseKey(name: string): string {
 	return name
+		.normalize('NFKD')
 		.toLowerCase()
+		.replace(/\p{M}/gu, '')
 		.replace(/\([^)]*\)/g, ' ')
-		.replace(/[^a-z0-9]+/g, ' ')
+		.replace(/[^\p{L}\p{N}]+/gu, ' ')
 		.trim()
 		.replace(/\s+/g, ' ');
 }
@@ -502,6 +608,11 @@ export class ImportBuilder {
 		for (const group of groups.values()) {
 			const resolvedByName = new Map<string, ResolvedExercise>();
 			const exerciseIdsInOrder: string[] = [];
+			// Custom candidates for this group only. They become records
+			// below, and only once this group's workout and at least one
+			// set referencing them have landed, so a dropped workout or
+			// dropped sets never leave orphan customs counted as imported.
+			const pendingCustoms = new Map<string, { custom: CustomExercise; firstRow: BuilderRow }>();
 			for (const row of group.rows) {
 				let resolved = resolvedByName.get(row.exerciseName);
 				if (resolved === undefined) {
@@ -512,7 +623,7 @@ export class ImportBuilder {
 					exerciseIdsInOrder.push(resolved.exerciseId);
 				}
 				if (resolved.customSlug !== null && resolved.customName !== null) {
-					if (!customBySlug.has(resolved.customSlug)) {
+					if (!customBySlug.has(resolved.customSlug) && !pendingCustoms.has(resolved.customSlug)) {
 						const firstRow = row;
 						const custom: CustomExercise = {
 							id: deterministicUuid('custom-exercise|' + resolved.customSlug),
@@ -533,8 +644,7 @@ export class ImportBuilder {
 							tips: [],
 							mediaRefs: []
 						};
-						customBySlug.set(resolved.customSlug, custom);
-						customs.push(custom);
+						pendingCustoms.set(resolved.customSlug, { custom, firstRow });
 					}
 				}
 			}
@@ -608,7 +718,7 @@ export class ImportBuilder {
 					rpe: row.rpe,
 					rir: null,
 					restSec: row.restSec,
-					completed: true
+					completed: row.completed ?? true
 				};
 				const parsedSet = v.safeParse(WorkoutSetSchema, setRecord);
 				if (!parsedSet.success) {
@@ -624,6 +734,29 @@ export class ImportBuilder {
 				continue;
 			}
 
+			// The workout and its sets landed: customs these sets use
+			// become records now. A custom that fails its check is
+			// dropped with a skip on the first row that used it; its
+			// sets still land under the slug (the exercise name).
+			const landedExerciseIds = new Set(groupSets.map((set) => set.exerciseId));
+			for (const [slug, pending] of pendingCustoms) {
+				if (!landedExerciseIds.has(slug) || customBySlug.has(slug)) continue;
+				const parsedCustom = v.safeParse(CustomExerciseSchema, pending.custom);
+				if (!parsedCustom.success) {
+					this.skip(
+						pending.firstRow.row,
+						'Custom exercise "' +
+							pending.custom.name +
+							'" failed its check: ' +
+							firstIssueMessage(parsedCustom.issues) +
+							'. Its sets were still imported under that name.'
+					);
+					continue;
+				}
+				customBySlug.set(slug, parsedCustom.output);
+				customs.push(parsedCustom.output);
+			}
+
 			workouts.push(parsedWorkout.output);
 			sets.push(...groupSets);
 			if (specimens.length < 3) {
@@ -636,13 +769,15 @@ export class ImportBuilder {
 			}
 		}
 
-		// Customs the validation net rejected are dropped with a skip on
-		// the first row that used them; sets referencing a dropped custom
-		// keep its slug, which still reads as the exercise name.
-		const validCustoms: CustomExercise[] = [];
-		for (const custom of customs) {
-			const parsed = v.safeParse(CustomExerciseSchema, custom);
-			if (parsed.success) validCustoms.push(parsed.output);
+		const validCustoms = customs;
+		const ambiguousDateRows = this.rows.filter((row) => row.dateAmbiguous === true).length;
+		if (ambiguousDateRows > 0) {
+			this.addNote(
+				String(ambiguousDateRows) +
+					' date(s) in this file were ambiguous (both the day-first and month-first readings are real calendar dates), so the ' +
+					this.label +
+					' date order was used. Check those workouts if the days look swapped.'
+			);
 		}
 
 		const skipped = [...this.skipped].sort((a, b) => a.row - b.row);

@@ -45,7 +45,7 @@ export const strongliftsAdapter: ImportAdapter = {
 
 		for (const row of table.rows) {
 			const dateText = field(row, 'date');
-			const parsedDate = parseSourceDateTime(dateText);
+			const parsedDate = parseSourceDateTime(dateText, 'month-first');
 			if (parsedDate === null) {
 				builder.skip(row.row, 'Date "' + dateText + '" could not be read.');
 				continue;
@@ -63,8 +63,8 @@ export const strongliftsAdapter: ImportAdapter = {
 						: field(row, 'day').trim() !== ''
 							? field(row, 'day').trim()
 							: 'Imported workout';
-			const startParsed = parseSourceDateTime(field(row, 'start time', 'start date'));
-			const endParsed = parseSourceDateTime(field(row, 'end time', 'end date'));
+			const startParsed = parseSourceDateTime(field(row, 'start time', 'start date'), 'month-first');
+			const endParsed = parseSourceDateTime(field(row, 'end time', 'end date'), 'month-first');
 
 			for (const setIndex of setIndexes) {
 				const repsCell = row.fields['set ' + String(setIndex) + ' (reps)'] ?? '';
@@ -117,6 +117,7 @@ export const strongliftsAdapter: ImportAdapter = {
 					durationSec: null,
 					rpe: null,
 					restSec: null,
+					dateAmbiguous: parsedDate.ambiguous === true,
 					exerciseNote: field(row, 'notes')
 				};
 				builder.addRow(builderRow);

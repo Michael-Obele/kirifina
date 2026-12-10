@@ -1,7 +1,7 @@
 import { field, hasAllHeaders, parseCsv } from '../csv';
 import { ImportBuilder, parseIntCell, parseNumberCell, parseSourceDateTime, toKg } from '../builder';
 import type { BuilderRow, ImportAdapter } from '../types';
-import { emptyTableError } from './generic';
+import { emptyTableError, weightUnitOfCell } from './generic';
 
 /**
  * Liftosaur history CSV (Settings > Export history to CSV file), one
@@ -12,8 +12,10 @@ import { emptyTableError } from './generic';
  * Weight Unit, Ask Weight?, Completed Reps Time, Target Muscles,
  * Synergist Muscles, Notes.
  *
- * Completed values are what was actually done and win; Required values
- * are used only when the completed cell is empty. Completed RPE is
+ * Only Completed values are imported: Required reps/weight are
+ * targets the program asked for, not results the user performed, so
+ * they are never imported as results. A row with no completed reps,
+ * duration, or weight is skipped with a reason. Completed RPE is
  * used as-is (a required RPE is a target, not a result). Completed
  * Reps Time is the duration for timed sets. The Liftosaur JSON backup
  * is a different, program-bearing shape and is not read here: the
@@ -48,7 +50,7 @@ export const liftosaurAdapter: ImportAdapter = {
 
 		for (const row of table.rows) {
 			const dateText = field(row, 'workout datetime');
-			const parsedDate = parseSourceDateTime(dateText);
+			const parsedDate = parseSourceDateTime(dateText, 'month-first');
 			if (parsedDate === null) {
 				builder.skip(row.row, 'Workout DateTime "' + dateText + '" could not be read.');
 				continue;
@@ -59,7 +61,7 @@ export const liftosaurAdapter: ImportAdapter = {
 				continue;
 			}
 
-			const repsCell = field(row, 'completed reps') !== '' ? field(row, 'completed reps') : field(row, 'required reps');
+			const repsCell = field(row, 'completed reps');
 			const repsParsed = parseIntCell(repsCell);
 			if (!repsParsed.ok) {
 				builder.skip(row.row, 'Reps "' + repsCell + '" is not a whole number.');
@@ -75,13 +77,8 @@ export const liftosaurAdapter: ImportAdapter = {
 			}
 			if (reps !== null && durationSec !== null) durationSec = null;
 
-			const useCompletedWeight = field(row, 'completed weight value') !== '';
-			const weightCell = useCompletedWeight
-				? field(row, 'completed weight value')
-				: field(row, 'required weight value');
-			const unitCell = useCompletedWeight
-				? field(row, 'completed weight unit')
-				: field(row, 'required weight unit');
+			const weightCell = field(row, 'completed weight value');
+			const unitCell = field(row, 'completed weight unit');
 			let loadKg: number | null = null;
 			if (weightCell !== '') {
 				const weightParsed = parseNumberCell(weightCell);
@@ -90,13 +87,24 @@ export const liftosaurAdapter: ImportAdapter = {
 					continue;
 				}
 				if (weightParsed.value > 0) {
-					const unit = unitCell.trim().toLowerCase();
-					const isLb = unit === 'lb' || unit === 'lbs';
-					loadKg = isLb ? toKg(weightParsed.value, 'lb') : weightParsed.value;
+					const unit = weightUnitOfCell(unitCell);
+					if (unit === null) {
+						builder.skip(
+							row.row,
+							'Completed weight unit "' +
+								unitCell.trim() +
+								'" could not be read as kg or lb, so this weight was not imported.'
+						);
+						continue;
+					}
+					loadKg = toKg(weightParsed.value, unit);
 				}
 			}
 			if (reps === null && durationSec === null && loadKg === null) {
-				builder.skip(row.row, 'No completed reps, duration, or weight to import.');
+				builder.skip(
+					row.row,
+					'No completed reps, duration, or weight in this row. Required/target values are not a performed result, so nothing was imported from it.'
+				);
 				continue;
 			}
 
@@ -130,6 +138,8 @@ export const liftosaurAdapter: ImportAdapter = {
 				durationSec,
 				rpe,
 				restSec: null,
+				completed: true,
+				dateAmbiguous: parsedDate.ambiguous === true,
 				exerciseNote: field(row, 'notes')
 			};
 			builder.addRow(builderRow);

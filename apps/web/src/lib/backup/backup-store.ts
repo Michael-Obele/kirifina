@@ -30,12 +30,15 @@ import {
 } from '#lib/data/repository.ts';
 import { localMedia, type MediaBlobRecord, type MediaKind } from '$lib/body/media-store';
 import { BACKUP_ENTITIES, type BackupEntityName } from './entities';
-import type {
-	BackupMediaFile,
-	BackupMediaInput,
-	BackupSnapshot,
-	DecodedBackup,
-	RestoreWriter
+import {
+	BACKUP_MAX_MEDIA_TOTAL_BYTES,
+	BackupError,
+	formatByteSize,
+	type BackupMediaFile,
+	type BackupMediaInput,
+	type BackupSnapshot,
+	type DecodedBackup,
+	type RestoreWriter
 } from './backup';
 
 /**
@@ -82,6 +85,15 @@ export interface LoadedBackup {
 	snapshot: BackupSnapshot;
 	corruptCount: number;
 	mediaCount: number;
+	/** Total bytes of local media binaries, from Blob sizes alone (no
+	 * binary is read to compute this), so the export screen can warn
+	 * by size before anything is loaded into memory. */
+	mediaBytes: number;
+}
+
+export interface MediaForBackupSummary {
+	count: number;
+	totalBytes: number;
 }
 
 /** Read the whole live device copy: one list() per entity plus the
@@ -133,7 +145,8 @@ export async function loadBackupSnapshot(): Promise<LoadedBackup> {
 			aiPlanDrafts: lists[11].records
 		},
 		corruptCount,
-		mediaCount: lists[12].records.length
+		mediaCount: lists[12].records.length,
+		mediaBytes: lists[12].records.reduce((sum, record) => sum + record.blob.size, 0)
 	};
 }
 
@@ -149,13 +162,58 @@ function toMediaInput(record: MediaBlobRecord, data: Uint8Array): BackupMediaInp
 	};
 }
 
-/** Read every local media binary for a backup the user asked to
- * include media in. Called only on that explicit choice. */
-export async function loadMediaForBackup(): Promise<BackupMediaInput[]> {
+/** Sizes of the local media binaries for a backup, without reading
+ * any binary into memory. The export screen uses this to warn by
+ * total size before loadMediaForBackup runs. */
+export async function summarizeMediaForBackup(): Promise<MediaForBackupSummary> {
 	const { records } = await localMedia.list();
+	return {
+		count: records.length,
+		totalBytes: records.reduce((sum, record) => sum + record.blob.size, 0)
+	};
+}
+
+export interface LoadMediaForBackupOptions {
+	/** Total media bytes ceiling. Defaults to
+	 * BACKUP_MAX_MEDIA_TOTAL_BYTES; tests pass a smaller cap. */
+	maxTotalBytes?: number;
+}
+
+/** Read every local media binary for a backup the user asked to
+ * include media in. Called only on that explicit choice.
+ *
+ * Guarded by total size: blob sizes are summed from the records
+ * before any binary is read, and an over-cap library is rejected
+ * here instead of being pulled whole into memory (and again into
+ * the ZIP) until the WebView runs out of memory. The running total
+ * is re-checked per blob in case a reported size was wrong. */
+export async function loadMediaForBackup(
+	options: LoadMediaForBackupOptions = {}
+): Promise<BackupMediaInput[]> {
+	const maxTotalBytes = options.maxTotalBytes ?? BACKUP_MAX_MEDIA_TOTAL_BYTES;
+	const { records } = await localMedia.list();
+	const declaredTotal = records.reduce((sum, record) => sum + record.blob.size, 0);
+	if (declaredTotal > maxTotalBytes) {
+		throw new BackupError(
+			'Photos and videos on this device total ' +
+				formatByteSize(declaredTotal) +
+				', over the ' +
+				formatByteSize(maxTotalBytes) +
+				' limit for one backup with media. Export the backup without media instead; the media files themselves stay on this device.'
+		);
+	}
 	const inputs: BackupMediaInput[] = [];
+	let loadedBytes = 0;
 	for (const record of records) {
 		const data = new Uint8Array(await record.blob.arrayBuffer());
+		loadedBytes += data.length;
+		if (loadedBytes > maxTotalBytes) {
+			throw new BackupError(
+				'Photos and videos on this device total more than ' +
+					formatByteSize(maxTotalBytes) +
+				', so the backup with media was stopped before it grew further. Export the backup without media instead.'
+			);
+		}
 		inputs.push(toMediaInput(record, data));
 	}
 	return inputs;

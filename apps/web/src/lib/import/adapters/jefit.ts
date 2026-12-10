@@ -21,6 +21,7 @@ interface JefitSession {
 	date: string;
 	startIso: string | null;
 	endIso: string | null;
+	dateAmbiguous?: boolean;
 }
 
 function sectionLines(lines: string[], marker: string): string[] | null {
@@ -68,7 +69,7 @@ export const jefitAdapter: ImportAdapter = {
 			const id = row.fields['_id'] ?? '';
 			if (id === '') continue;
 			const mydate = row.fields['mydate'] ?? '';
-			const parsed = parseSourceDateTime(mydate);
+			const parsed = parseSourceDateTime(mydate, 'day-first');
 			if (parsed === null) continue;
 			let startIso = parsed.iso;
 			let endIso: string | null = null;
@@ -84,7 +85,7 @@ export const jefitAdapter: ImportAdapter = {
 					}
 				}
 			}
-			sessions.set(id, { date: parsed.date, startIso, endIso });
+			sessions.set(id, { date: parsed.date, startIso, endIso, dateAmbiguous: parsed.ambiguous === true });
 		}
 
 		const logsTable = parseCsv(logsText.join('\n'));
@@ -143,6 +144,7 @@ export const jefitAdapter: ImportAdapter = {
 					durationSec: null,
 					rpe: null,
 					restSec: null,
+					dateAmbiguous: session.dateAmbiguous === true,
 					exerciseNote: ''
 				};
 				builder.addRow(builderRow);
