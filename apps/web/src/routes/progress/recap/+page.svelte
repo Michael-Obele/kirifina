@@ -13,11 +13,13 @@
 		sets as setsRepo,
 		workouts as workoutsRepo
 	} from '#lib/data/repository.ts';
+	import MonthlyRecapChart from '$lib/components/monthly-recap-chart.svelte';
 	import { localDateString } from '$lib/progress/progress';
 	import {
 		availableRecapMonths,
 		formatMonthlyRecap,
 		monthLabel,
+		monthlySeries,
 		summarizeMonth
 	} from '$lib/recap/recap';
 	import { renderRecapCardPng } from '$lib/recap/share-card';
@@ -55,6 +57,8 @@
 		formatMonthlyRecap(recap, { exerciseName, units })
 	);
 	const isEmptyMonth = $derived(status === 'ready' && recap.workoutCount === 0);
+	const monthlyPoints = $derived(monthlySeries(workouts, sets, effectiveMonth, 12));
+	const hasMonthlyData = $derived(monthlyPoints.some((point) => point.workoutCount > 0));
 
 	function exerciseName(exerciseId: string): string {
 		return customNamesById.get(exerciseId) ?? catalogueById.get(exerciseId) ?? exerciseId;
@@ -368,6 +372,23 @@
 					</Card.Header>
 				</Card.Root>
 			</div>
+
+			{#if hasMonthlyData}
+				<Card.Root class="mt-4 w-full">
+					<Card.Header>
+						<h2 class="font-heading text-2xl font-semibold uppercase tracking-wide">
+							Months at a glance
+						</h2>
+						<Card.Description class="text-base">
+							Volume or workouts per month for the 12 months ending {formatted.monthLabel}.
+							Switch the metric above the chart; the table under it carries every month.
+						</Card.Description>
+					</Card.Header>
+					<Card.Content>
+						<MonthlyRecapChart points={monthlyPoints} {units} />
+					</Card.Content>
+				</Card.Root>
+			{/if}
 
 			<Card.Root class="mt-4 w-full">
 				<Card.Header>

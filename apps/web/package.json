@@ -45,6 +45,7 @@
 		"@kirifina/shared": "workspace:*",
 		"@lucide/svelte": "^1.89.0",
 		"fflate": "^0.8.4",
+		"layerchart": "2.16.0",
 		"mode-watcher": "^1.1.0",
 		"svelte-idb": "^0.1.6",
 		"valibot": "^1.6.0"

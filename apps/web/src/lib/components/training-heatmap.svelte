@@ -1,4 +1,13 @@
 <script lang="ts">
+	// LayerChart Calendar was evaluated for this heatmap (M9) and rejected
+	// on evidence from its 2.16.0 source: Calendar lays days out Sunday-first
+	// (date.getDay() rows) while every Kirifina week runs Monday to Sunday,
+	// and its default cells are colour-only fills with pointer-only tooltips,
+	// no per-cell title and no pattern overlays. Reaching this heatmap's
+	// level patterns and per-day titles through Calendar's children snippet
+	// would mean hand-drawing the same rects again, so the accessible
+	// hand-built grid (with its daily and monthly tables) stays.
+
 	import type { UnitsPreference } from '@kirifina/shared';
 	import {
 		diffDays,

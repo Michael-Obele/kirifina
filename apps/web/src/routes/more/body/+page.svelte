@@ -3,6 +3,7 @@
 	import { ArrowLeft, Camera, Pencil, Plus, RotateCcw, Trash } from '@lucide/svelte';
 	import type { BodyRecord, BodyRecordKind, UnitsPreference } from '@kirifina/shared';
 	import * as AlertDialog from '$lib/components/ui/alert-dialog/index.js';
+	import BodyChart from '$lib/components/body-chart.svelte';
 	import { Badge } from '$lib/components/ui/badge/index.js';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import * as Card from '$lib/components/ui/card/index.js';
@@ -448,6 +449,21 @@
 				</form>
 			</Card.Content>
 		</Card.Root>
+
+		{#if trends.length > 0}
+			<section aria-labelledby="body-chart-heading" class="mt-10">
+				<h2 id="body-chart-heading" class="font-heading text-3xl font-semibold uppercase tracking-wide">
+					Over time
+				</h2>
+				<p class="mt-2 max-w-prose text-base leading-relaxed text-muted-foreground">
+					One metric at a time, oldest to newest. Pick another metric to redraw the line; the
+					data table under the chart lists every entry for the metric shown.
+				</p>
+				<div class="mt-4">
+					<BodyChart {records} {units} />
+				</div>
+			</section>
+		{/if}
 
 		{#if trends.length > 0}
 			<section aria-labelledby="body-trends-heading" class="mt-10">

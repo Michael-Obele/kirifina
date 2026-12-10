@@ -248,6 +248,27 @@ export function recordsForKind(
 		});
 }
 
+export interface BodySeriesPoint {
+	date: string;
+	/** Stored value (kg for weight, cm for measurements). */
+	canonicalValue: number;
+	/** Value in the reader's display units, ready to chart. */
+	displayValue: number;
+}
+
+/** One kind's records oldest first, converted for display; deleted rows never chart. */
+export function bodySeriesForKind(
+	records: readonly BodyRecord[],
+	kind: BodyRecordKind,
+	units: UnitsPreference
+): BodySeriesPoint[] {
+	return recordsForKind(records, kind).map((record) => ({
+		date: record.date,
+		canonicalValue: record.value,
+		displayValue: canonicalToDisplayValue(kind, record.value, units)
+	}));
+}
+
 export interface TrendDelta {
 	kind: BodyRecordKind;
 	latest: BodyRecord;

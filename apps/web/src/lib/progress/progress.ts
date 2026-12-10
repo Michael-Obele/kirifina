@@ -1,4 +1,4 @@
-import type { Workout, WorkoutSet } from '@kirifina/shared';
+import type { BodyRegion, Workout, WorkoutSet } from '@kirifina/shared';
 
 /**
  * Pure Progress derivations (M4-T1).
@@ -628,5 +628,152 @@ export function summarizeProgress(
 		completedSetCount: countable.length,
 		trainingDayCount: dates.length
 	};
+}
+
+
+export type MuscleRegionKey = BodyRegion | 'other';
+
+export interface MuscleDistributionSlice {
+	region: MuscleRegionKey;
+	completedSetCount: number;
+	/** Share of all region assignments (a set with two primary muscles counts once for each). */
+	share: number;
+}
+
+/**
+ * Completed sets per primary body region, all time. Exercises with no
+ * known primary muscles (resolver returns none) fall into 'other' so the
+ * slices always add up to every countable set's assignments.
+ */
+export function muscleDistribution(
+	workouts: readonly Workout[],
+	sets: readonly WorkoutSet[],
+	primaryMusclesOf: (exerciseId: string) => readonly BodyRegion[]
+): MuscleDistributionSlice[] {
+	const counts = new Map<MuscleRegionKey, number>();
+	for (const entry of countableSets(workouts, sets)) {
+		const regions = primaryMusclesOf(entry.set.exerciseId);
+		if (regions.length === 0) {
+			counts.set('other', (counts.get('other') ?? 0) + 1);
+			continue;
+		}
+		for (const region of new Set(regions)) {
+			counts.set(region, (counts.get(region) ?? 0) + 1);
+		}
+	}
+	const total = [...counts.values()].reduce((sum, value) => sum + value, 0);
+	if (total === 0) return [];
+	return [...counts.entries()]
+		.map(([region, completedSetCount]) => ({
+			region,
+			completedSetCount,
+			share: completedSetCount / total
+		}))
+		.sort((a, b) => {
+			if (a.completedSetCount !== b.completedSetCount) {
+				return b.completedSetCount - a.completedSetCount;
+			}
+			return a.region < b.region ? -1 : a.region > b.region ? 1 : 0;
+		});
+}
+
+export interface SetTypeWeekBucket {
+	weekStart: string;
+	weekEnd: string;
+	working: number;
+	warmup: number;
+	drop: number;
+	failure: number;
+	restPause: number;
+	cluster: number;
+	totalCompletedSetCount: number;
+}
+
+/** Completed sets per set type, grouped by the same Monday weeks as weekly volume. */
+export function setTypeWeeklySeries(
+	workouts: readonly Workout[],
+	sets: readonly WorkoutSet[],
+	today: string,
+	weekCount = 12
+): SetTypeWeekBucket[] {
+	const count = Math.max(1, Math.floor(weekCount) || 1);
+	const currentMonday = mondayOfWeek(today);
+	const buckets: SetTypeWeekBucket[] = [];
+	for (let i = count - 1; i >= 0; i -= 1) {
+		const weekStart = addDays(currentMonday, -7 * i);
+		buckets.push({
+			weekStart,
+			weekEnd: addDays(weekStart, 6),
+			working: 0,
+			warmup: 0,
+			drop: 0,
+			failure: 0,
+			restPause: 0,
+			cluster: 0,
+			totalCompletedSetCount: 0
+		});
+	}
+	const byStart = new Map(buckets.map((bucket) => [bucket.weekStart, bucket]));
+	for (const entry of countableSets(workouts, sets)) {
+		const bucket = byStart.get(mondayOfWeek(entry.date));
+		if (bucket === undefined) continue;
+		bucket.totalCompletedSetCount += 1;
+		switch (entry.set.setType) {
+			case 'working': bucket.working += 1; break;
+			case 'warmup': bucket.warmup += 1; break;
+			case 'drop': bucket.drop += 1; break;
+			case 'failure': bucket.failure += 1; break;
+			case 'rest-pause': bucket.restPause += 1; break;
+			case 'cluster': bucket.cluster += 1; break;
+		}
+	}
+	return buckets;
+}
+
+export interface WorkoutDurationPoint {
+	workoutId: string;
+	date: string;
+	durationSec: number;
+	durationMinutes: number;
+	completedSetCount: number;
+}
+
+/**
+ * One point per countable workout (finished, with a completed set) whose
+ * finish time is after its creation time. Duration is elapsed wall-clock
+ * time between those timestamps, the same value History shows; a zero or
+ * negative span (clock/import oddity) is excluded rather than charted.
+ */
+export function workoutDurations(
+	workouts: readonly Workout[],
+	sets: readonly WorkoutSet[]
+): WorkoutDurationPoint[] {
+	const byWorkout = new Map<string, { workout: Workout; completedSetCount: number }>();
+	for (const entry of countableSets(workouts, sets)) {
+		const current = byWorkout.get(entry.workout.id) ?? { workout: entry.workout, completedSetCount: 0 };
+		current.completedSetCount += 1;
+		byWorkout.set(entry.workout.id, current);
+	}
+	const points: WorkoutDurationPoint[] = [];
+	for (const item of byWorkout.values()) {
+		const workout = item.workout;
+		if (workout.finishedAt === null) continue;
+		const startMs = Date.parse(workout.createdAt);
+		const endMs = Date.parse(workout.finishedAt);
+		if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) continue;
+		const durationSec = Math.floor((endMs - startMs) / 1000);
+		if (durationSec <= 0) continue;
+		points.push({
+			workoutId: workout.id,
+			date: workout.date,
+			durationSec,
+			durationMinutes: durationSec / 60,
+			completedSetCount: item.completedSetCount
+		});
+	}
+	return points.sort((a, b) => {
+		if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+		return a.workoutId < b.workoutId ? -1 : a.workoutId > b.workoutId ? 1 : 0;
+	});
 }
 

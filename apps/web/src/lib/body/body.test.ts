@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { BodyRecord, JournalEntry, Profile } from '@kirifina/shared';
 import {
+	bodySeriesForKind,
 	bodyTrends,
 	buildBodyRecord,
 	buildDefaultProfile,
@@ -395,3 +396,21 @@ describe('profile units', () => {
 		expect(created.weeklyGoal).toBe(0);
 	});
 });
+
+describe('bodySeriesForKind', () => {
+	test('returns one kind oldest first in display units, skipping deleted rows', () => {
+		const later = bodyRecord({ date: '2026-12-08', value: 82 });
+		const earlier = bodyRecord({ date: '2026-12-01', value: 80 });
+		const deleted = bodyRecord({ date: '2026-12-05', value: 99, deletedAt: '2026-12-09T00:00:00.000Z' });
+		const chest = bodyRecord({ date: '2026-12-03', kind: 'chest', value: 100, unit: 'cm' });
+		const records = [later, deleted, chest, earlier];
+		expect(bodySeriesForKind(records, 'weight', 'metric')).toEqual([
+			{ date: '2026-12-01', canonicalValue: 80, displayValue: 80 },
+			{ date: '2026-12-08', canonicalValue: 82, displayValue: 82 }
+		]);
+		const imperial = bodySeriesForKind(records, 'weight', 'imperial');
+		expect(imperial[0]?.displayValue).toBeCloseTo(80 * 2.2046226218, 6);
+		expect(bodySeriesForKind(records, 'waist', 'metric')).toEqual([]);
+	});
+});
+

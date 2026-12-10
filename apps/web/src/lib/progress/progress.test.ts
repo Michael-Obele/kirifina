@@ -19,14 +19,17 @@ import {
 	localDateString,
 	longestStreak,
 	mondayOfWeek,
+	muscleDistribution,
 	oneRepMaxSeries,
 	personalRecords,
+	setTypeWeeklySeries,
 	resolveWeeklyGoal,
 	summarizeProgress,
 	sundayOfWeek,
 	totalVolumeKg,
 	weeklyGoalProgress,
 	weeklyVolumeSeries,
+	workoutDurations,
 	workoutsThisWeek
 } from './progress.ts';
 
@@ -431,3 +434,91 @@ describe('display units', () => {
 		expect(formatDisplayNumberCompact(500)).toBe('500');
 	});
 });
+
+describe('muscle distribution, set-type weeks and durations', () => {
+	test('muscleDistribution counts countable sets per primary region, unknown as other', () => {
+		const monday = workoutRecord({ date: '2026-12-07' });
+		const tuesday = workoutRecord({ date: '2026-12-08' });
+		const unfinished = workoutRecord({ date: '2026-12-08', finishedAt: null });
+		const workouts = [monday, tuesday, unfinished];
+		const sets = [
+			setRecord(monday.id, { reps: 10, loadKg: 60 }),
+			setRecord(monday.id, { reps: 8, loadKg: 60 }),
+			setRecord(monday.id, { exerciseId: 'exercise-squat', reps: 5, loadKg: 100 }),
+			setRecord(tuesday.id, { exerciseId: 'exercise-mystery', reps: 5, loadKg: 20 }),
+			setRecord(tuesday.id, { reps: 12, loadKg: 100, completed: false }),
+			setRecord(unfinished.id, { reps: 10, loadKg: 60 })
+		];
+		const regions = (exerciseId: string) =>
+			exerciseId === 'exercise-bench-press'
+				? (['chest'] as const)
+				: exerciseId === 'exercise-squat'
+					? (['quadriceps', 'glutes'] as const)
+					: ([] as const);
+		const slices = muscleDistribution(workouts, sets, regions);
+		expect(slices.map((slice) => slice.region)).toEqual(['chest', 'glutes', 'other', 'quadriceps']);
+		expect(slices[0]?.completedSetCount).toBe(2);
+		expect(slices[0]?.share).toBeCloseTo(2 / 5);
+		expect(slices.reduce((sum, slice) => sum + slice.share, 0)).toBeCloseTo(1);
+		expect(muscleDistribution([], [], regions)).toEqual([]);
+	});
+
+	test('setTypeWeeklySeries groups completed sets by Monday week and type', () => {
+		const priorWeek = workoutRecord({ date: '2026-12-02' });
+		const monday = workoutRecord({ date: '2026-12-07' });
+		const sets = [
+			setRecord(priorWeek.id, { setType: 'failure', reps: 5, loadKg: 40 }),
+			setRecord(monday.id, { setType: 'working', reps: 10, loadKg: 60 }),
+			setRecord(monday.id, { setType: 'working', reps: 8, loadKg: 60 }),
+			setRecord(monday.id, { setType: 'warmup', reps: 10, loadKg: 20 }),
+			setRecord(monday.id, { setType: 'rest-pause', reps: 12, loadKg: 50 }),
+			setRecord(monday.id, { setType: 'drop', reps: 10, loadKg: 60, completed: false })
+		];
+		const series = setTypeWeeklySeries([priorWeek, monday], sets, TODAY, 2);
+		expect(series.map((bucket) => bucket.weekStart)).toEqual(['2026-11-30', '2026-12-07']);
+		expect(series[0]).toMatchObject({ failure: 1, totalCompletedSetCount: 1 });
+		expect(series[1]).toMatchObject({
+			working: 2,
+			warmup: 1,
+			restPause: 1,
+			drop: 0,
+			totalCompletedSetCount: 4
+		});
+	});
+
+	test('workoutDurations keeps countable workouts with a positive elapsed span only', () => {
+		const hour = workoutRecord({
+			date: '2026-12-07',
+			createdAt: '2026-12-07T10:00:00.000Z',
+			finishedAt: '2026-12-07T11:00:00.000Z'
+		});
+		const zeroSpan = workoutRecord({
+			date: '2026-12-08',
+			createdAt: '2026-12-08T10:00:00.000Z',
+			finishedAt: '2026-12-08T10:00:00.000Z'
+		});
+		const unfinished = workoutRecord({ date: '2026-12-09', finishedAt: null });
+		const noCompleted = workoutRecord({
+			date: '2026-12-10',
+			createdAt: '2026-12-10T10:00:00.000Z',
+			finishedAt: '2026-12-10T11:30:00.000Z'
+		});
+		const workouts = [hour, zeroSpan, unfinished, noCompleted];
+		const sets = [
+			setRecord(hour.id, { reps: 10, loadKg: 60 }),
+			setRecord(zeroSpan.id, { reps: 10, loadKg: 60 }),
+			setRecord(unfinished.id, { reps: 10, loadKg: 60 }),
+			setRecord(noCompleted.id, { reps: 10, loadKg: 60, completed: false })
+		];
+		const points = workoutDurations(workouts, sets);
+		expect(points).toHaveLength(1);
+		expect(points[0]).toMatchObject({
+			workoutId: hour.id,
+			date: '2026-12-07',
+			durationSec: 3600,
+			completedSetCount: 1
+		});
+		expect(points[0]?.durationMinutes).toBe(60);
+	});
+});
+

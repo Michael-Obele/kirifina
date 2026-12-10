@@ -1,8 +1,11 @@
 <script lang="ts">
 	import { CalendarDays, ChartColumn, Flame, RotateCcw, Target, Trophy } from '@lucide/svelte';
-	import type { Profile, Workout, WorkoutSet } from '@kirifina/shared';
+	import type { BodyRegion, Profile, Workout, WorkoutSet } from '@kirifina/shared';
 	import EmptyState from '$lib/components/empty-state.svelte';
+	import MuscleDistributionChart from '$lib/components/muscle-distribution-chart.svelte';
 	import OneRepMaxChart from '$lib/components/one-rep-max-chart.svelte';
+	import SetTypeChart from '$lib/components/set-type-chart.svelte';
+	import WorkoutDurationChart from '$lib/components/workout-duration-chart.svelte';
 	import TrainingHeatmap from '$lib/components/training-heatmap.svelte';
 	import VolumeChart from '$lib/components/volume-chart.svelte';
 	import { Button } from '$lib/components/ui/button/index.js';
@@ -24,12 +27,15 @@
 		exercisesWithOneRepMaxData,
 		heatmapMonthSummaries,
 		localDateString,
+		muscleDistribution,
 		oneRepMaxSeries,
 		personalRecords,
 		resolveWeeklyGoal,
+		setTypeWeeklySeries,
 		summarizeProgress,
 		weeklyGoalProgress,
-		weeklyVolumeSeries
+		weeklyVolumeSeries,
+		workoutDurations
 	} from '$lib/progress/progress';
 	import { displayUnitLabel, formatDisplayWeight } from '$lib/body/units';
 
@@ -45,6 +51,7 @@
 	let sets = $state.raw<WorkoutSet[]>([]);
 	let profile = $state.raw<Profile | null>(null);
 	let catalogueById = $state.raw(new Map<string, string>());
+	let musclesById = $state.raw(new Map<string, readonly BodyRegion[]>());
 	let customNamesById = $state.raw(new Map<string, string>());
 	let catalogueError = $state<string | null>(null);
 	let errorMessage = $state<string | null>(null);
@@ -63,6 +70,12 @@
 	const records = $derived(personalRecords(workouts, sets));
 	const loadExerciseIds = $derived(exercisesWithOneRepMaxData(workouts, sets));
 	const heatmapDays = $derived(buildHeatmap(workouts, sets, today));
+	const muscleSlices = $derived(
+		muscleDistribution(workouts, sets, (exerciseId) => musclesById.get(exerciseId) ?? [])
+	);
+	const setTypeSeries = $derived(setTypeWeeklySeries(workouts, sets, today, 12));
+	const hasSetTypeData = $derived(setTypeSeries.some((bucket) => bucket.totalCompletedSetCount > 0));
+	const durationPoints = $derived(workoutDurations(workouts, sets));
 	const monthSummaries = $derived(heatmapMonthSummaries(heatmapDays));
 	// The chooser owns the user pick; the effective selection falls back to
 	// the most recently trained exercise with load data.
@@ -93,9 +106,11 @@
 		errorMessage = null;
 		corruptRowCount = 0;
 		try {
+			let catalogueMuscles = new Map<string, readonly BodyRegion[]>();
 			try {
 				const entries = loadCatalogue();
 				catalogueById = new Map(entries.map((entry) => [entry.id, entry.name]));
+				catalogueMuscles = new Map(entries.map((entry) => [entry.id, entry.primaryMuscles]));
 				catalogueError = null;
 			} catch (cause) {
 				catalogueById = new Map();
@@ -116,6 +131,10 @@
 			workouts = workoutResult.records;
 			sets = setResult.records;
 			customNamesById = new Map(customResult.records.map((exercise) => [exercise.id, exercise.name]));
+			musclesById = new Map([
+				...catalogueMuscles,
+				...customResult.records.map((exercise) => [exercise.id, exercise.primaryMuscles] as const)
+			]);
 			const sortedProfiles = [...profileResult.records].sort((a, b) =>
 				a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0
 			);
@@ -382,7 +401,7 @@
 						</h2>
 						<Card.Description class="text-base">
 							Volume from completed sets with reps and a load, grouped by Monday week. Last 12
-							weeks, in {unit}. Hatched bars carry their value label on top.
+							weeks, in {unit}. Hover a bar for its exact volume, or open the table below.
 						</Card.Description>
 					</Card.Header>
 					<Card.Content>
@@ -446,9 +465,9 @@
 							Estimated 1RM
 						</h2>
 						<Card.Description class="text-base">
-							Best set of each training day for the chosen exercise. Epley is the solid line with
-							filled circles; Brzycki is the dashed line with hollow squares. Both come from that
-							same best set.
+							Best set of each training day for the chosen exercise. Epley is the solid line and
+							Brzycki is the dashed line, both with filled markers and named in the legend. Both come
+							from that same best set.
 						</Card.Description>
 					</Card.Header>
 					<Card.Content>
@@ -547,6 +566,71 @@
 									</table>
 								</div>
 							</details>
+						{/if}
+					</Card.Content>
+				</Card.Root>
+
+				<Card.Root class="w-full">
+					<Card.Header>
+						<h2 class="font-heading text-2xl font-semibold uppercase tracking-wide">
+							Muscle distribution
+						</h2>
+						<Card.Description class="text-base">
+							Completed sets per primary muscle region, all time. A set with two primary muscles
+							counts once for each; exercises with no known primary muscle count as other.
+						</Card.Description>
+					</Card.Header>
+					<Card.Content>
+						{#if muscleSlices.length === 0}
+							<p class="text-base leading-relaxed text-muted-foreground">
+								No completed sets yet. Finish a workout and its completed sets will be counted here.
+							</p>
+						{:else}
+							<MuscleDistributionChart slices={muscleSlices} />
+						{/if}
+					</Card.Content>
+				</Card.Root>
+
+				<Card.Root class="w-full">
+					<Card.Header>
+						<h2 class="font-heading text-2xl font-semibold uppercase tracking-wide">
+							Set types per week
+						</h2>
+						<Card.Description class="text-base">
+							Completed sets stacked by set type, grouped by Monday week. Last 12 weeks. Tap a
+							legend item to show or hide that type.
+						</Card.Description>
+					</Card.Header>
+					<Card.Content>
+						{#if hasSetTypeData}
+							<SetTypeChart buckets={setTypeSeries} />
+						{:else}
+							<p class="text-base leading-relaxed text-muted-foreground">
+								No completed sets in the last 12 weeks. Finish a workout and its set types will
+								be stacked here by week.
+							</p>
+						{/if}
+					</Card.Content>
+				</Card.Root>
+
+				<Card.Root class="w-full">
+					<Card.Header>
+						<h2 class="font-heading text-2xl font-semibold uppercase tracking-wide">
+							Workout duration
+						</h2>
+						<Card.Description class="text-base">
+							Elapsed time from creating a workout to finishing it, in minutes, for finished
+							workouts with at least one completed set.
+						</Card.Description>
+					</Card.Header>
+					<Card.Content>
+						{#if durationPoints.length === 0}
+							<p class="text-base leading-relaxed text-muted-foreground">
+								No workout durations yet. Finish a workout and its elapsed time will be charted
+								here.
+							</p>
+						{:else}
+							<WorkoutDurationChart points={durationPoints} />
 						{/if}
 					</Card.Content>
 				</Card.Root>

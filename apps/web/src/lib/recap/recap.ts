@@ -452,3 +452,43 @@ export function formatMonthlyRecap(recap: MonthlyRecap, options: RecapFormatOpti
 		summaryText: summaryLines.join('\n')
 	};
 }
+
+export interface MonthlySeriesPoint {
+	month: string;
+	workoutCount: number;
+	completedSetCount: number;
+	volumeKg: number;
+}
+
+/**
+ * The last monthCount months ending at endMonth (inclusive), oldest
+ * first, reusing summarizeMonth so the monthly chart can never disagree
+ * with the recap numbers. Empty months stay in the series as zeroes.
+ */
+export function monthlySeries(
+	workouts: readonly Workout[],
+	sets: readonly WorkoutSet[],
+	endMonth: string,
+	monthCount = 12
+): MonthlySeriesPoint[] {
+	if (!isValidMonthKey(endMonth)) return [];
+	const count = Math.max(1, Math.floor(monthCount) || 1);
+	const endYear = Number(endMonth.slice(0, 4));
+	const endNumber = Number(endMonth.slice(5, 7));
+	const points: MonthlySeriesPoint[] = [];
+	for (let offset = count - 1; offset >= 0; offset -= 1) {
+		const monthIndex = endYear * 12 + (endNumber - 1) - offset;
+		const year = Math.floor(monthIndex / 12);
+		const monthNumber = (monthIndex % 12) + 1;
+		const month = String(year).padStart(4, '0') + '-' + String(monthNumber).padStart(2, '0');
+		const recap = summarizeMonth(workouts, sets, month);
+		points.push({
+			month,
+			workoutCount: recap.workoutCount,
+			completedSetCount: recap.completedSetCount,
+			volumeKg: recap.volumeKg
+		});
+	}
+	return points;
+}
+

@@ -50,6 +50,25 @@
 	--chart-3: #475569;
 	--chart-4: #C2410C;
 	--chart-5: #0F172A;
+	/* LayerChart series colours 6-12 (M9): each clears 4.5:1 on the
+	 * light card (#FFFFFF) and its dark partner clears 4.4:1 on the dark
+	 * card (#313742), measured with the WCAG relative-luminance formula:
+	 * light 6 #7E22CE 6.98, 7 #0F766E 5.47, 8 #BE185D 6.04, 9 #1D4ED8 6.70,
+	 * 10 #B45309 5.02, 11 #BE123C 6.29, 12 #0E7490 5.36; dark 6 #C084FC 4.53,
+	 * 7 #2DD4BF 6.43, 8 #F472B6 4.52, 9 #60A5FA 4.70, 10 #FBBF24 7.16,
+	 * 11 #FB7185 4.44, 12 #22D3EE 6.62. */
+	--chart-6: #7E22CE;
+	--chart-7: #0F766E;
+	--chart-8: #BE185D;
+	--chart-9: #1D4ED8;
+	--chart-10: #B45309;
+	--chart-11: #BE123C;
+	--chart-12: #0E7490;
+	/* LayerChart token aliases (its shadcn-svelte style sheet names). */
+	--color-primary: var(--primary);
+	--color-surface-100: var(--card);
+	--color-surface-200: var(--muted);
+	--color-surface-content: var(--card-foreground);
 	--sidebar: #FFFFFF;
 	--sidebar-foreground: #0F172A;
 	--sidebar-primary: #F97316;
@@ -100,6 +119,13 @@
 	--chart-3: #CBD5E1;
 	--chart-4: #F97316;
 	--chart-5: #F8FAFC;
+	--chart-6: #C084FC;
+	--chart-7: #2DD4BF;
+	--chart-8: #F472B6;
+	--chart-9: #60A5FA;
+	--chart-10: #FBBF24;
+	--chart-11: #FB7185;
+	--chart-12: #22D3EE;
 	--sidebar: #1F2937;
 	--sidebar-foreground: #F8FAFC;
 	--sidebar-primary: #F97316;
@@ -122,6 +148,13 @@
 	--color-sidebar-foreground: var(--sidebar-foreground);
 	--color-sidebar: var(--sidebar);
 	--color-chart-5: var(--chart-5);
+	--color-chart-6: var(--chart-6);
+	--color-chart-7: var(--chart-7);
+	--color-chart-8: var(--chart-8);
+	--color-chart-9: var(--chart-9);
+	--color-chart-10: var(--chart-10);
+	--color-chart-11: var(--chart-11);
+	--color-chart-12: var(--chart-12);
 	--color-chart-4: var(--chart-4);
 	--color-chart-3: var(--chart-3);
 	--color-chart-2: var(--chart-2);

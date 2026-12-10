@@ -6,6 +6,7 @@ import {
 	isValidMonthKey,
 	monthLabel,
 	monthRange,
+	monthlySeries,
 	summarizeMonth
 } from './recap.ts';
 
@@ -296,3 +297,25 @@ describe('formatted recap and summary text', () => {
 		expect(formatted.summaryText).toContain('Records broken: 0');
 	});
 });
+
+describe('monthlySeries', () => {
+	test('ends at the given month, oldest first, reusing the recap counts', () => {
+		const { workouts, sets } = decemberFixture();
+		const series = monthlySeries(workouts, sets, '2026-12', 3);
+		expect(series.map((point) => point.month)).toEqual(['2026-10', '2026-11', '2026-12']);
+		expect(series[0]).toEqual({ month: '2026-10', workoutCount: 0, completedSetCount: 0, volumeKg: 0 });
+		expect(series[1]).toEqual({ month: '2026-11', workoutCount: 1, completedSetCount: 1, volumeKg: 500 });
+		expect(series[2]).toEqual({ month: '2026-12', workoutCount: 5, completedSetCount: 7, volumeKg: 3250 });
+		expect(series[2]).toMatchObject({
+			workoutCount: summarizeMonth(workouts, sets, '2026-12').workoutCount,
+			volumeKg: summarizeMonth(workouts, sets, '2026-12').volumeKg
+		});
+	});
+
+	test('an invalid end month yields no series', () => {
+		const { workouts, sets } = decemberFixture();
+		expect(monthlySeries(workouts, sets, '2026-13')).toEqual([]);
+		expect(monthlySeries(workouts, sets, 'soon')).toEqual([]);
+	});
+});
+
