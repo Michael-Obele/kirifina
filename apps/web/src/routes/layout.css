@@ -51,6 +51,14 @@
 	--motion-slow: 300ms;
 }
 
+/* Dark destructive (#FECACA) re-measured 2026-12-10 (WCAG relative
+ * luminance): on dark card #313742 8.27:1, on dark background #1F2937
+ * 10.15:1, on card + destructive/10 6.44:1, on card + destructive/20
+ * 5.07:1 (the alert-dialog destructive action surface), foreground
+ * #0F172A on solid destructive 12.34:1. Previous #F87171 measured
+ * 4.32:1 on the dark card and 3.26:1 on card + destructive/20.
+ * Known limit: the transient dark hover blend (destructive/30) still
+ * measures under 4.5:1; no resting surface uses /30. */
 .dark {
 	color-scheme: dark;
 	--background: #1F2937;
@@ -69,7 +77,7 @@
 	--accent: #22C55E;
 	--accent-foreground: #0F172A;
 	--accent-text: #22C55E;
-	--destructive: #F87171;
+	--destructive: #FECACA;
 	--destructive-foreground: #0F172A;
 	--border: #4B5563;
 	--input: #4B5563;

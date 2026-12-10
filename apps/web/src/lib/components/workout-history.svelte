@@ -18,6 +18,7 @@
 	let summaries = $state<WorkoutSummary[]>([]);
 	let errorMessage = $state<string | null>(null);
 	let reloadCount = $state(0);
+	let corruptRowCount = $state(0);
 
 	const finished = $derived(summaries.filter((s) => s.workout.finishedAt !== null));
 	const inProgress = $derived(summaries.filter((s) => s.workout.finishedAt === null));
@@ -25,8 +26,10 @@
 	async function loadHistory(): Promise<void> {
 		status = 'loading';
 		errorMessage = null;
+		corruptRowCount = 0;
 		try {
 			const [workoutResult, setResult] = await Promise.all([workoutsRepo.list(), setsRepo.list()]);
+			corruptRowCount = workoutResult.corrupt.length + setResult.corrupt.length;
 			const setsByWorkout = new Map<string, typeof setResult.records>();
 			for (const set of setResult.records) {
 				const existing = setsByWorkout.get(set.workoutId) ?? [];
@@ -95,6 +98,28 @@
 		</Button>
 	</li>
 {/snippet}
+
+{#if corruptRowCount > 0}
+	<Card.Root class="mt-4 w-full" role="alert">
+		<Card.Header>
+			<Card.Title class="font-heading text-2xl uppercase tracking-wide">
+				Some saved workouts could not be read
+			</Card.Title>
+			<Card.Description class="text-base">
+				{corruptRowCount}
+				{corruptRowCount === 1 ? 'saved record' : 'saved records'} on this device failed its
+				check and {corruptRowCount === 1 ? 'is' : 'are'} not shown here, so counts below may
+				be incomplete. Those records were left untouched on this device, nothing was
+				deleted. Try reading again.
+			</Card.Description>
+		</Card.Header>
+		<Card.Footer>
+			<Button type="button" onclick={() => (reloadCount += 1)} class="min-h-11 px-4 text-base">
+				<RotateCcw aria-hidden="true" /> Try reading again
+			</Button>
+		</Card.Footer>
+	</Card.Root>
+{/if}
 
 {#if status === 'loading'}
 	<div aria-busy="true" aria-label="Loading workout history" class="mt-4">

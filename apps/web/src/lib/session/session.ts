@@ -22,12 +22,41 @@ export function setTypeLabel(setType: SetType): string {
 
 export type EffortMode = 'rpe' | 'rir';
 
-/** The effort field this set is logged with. A set with neither rating
- * defaults to RPE; the toggle switches modes and clears the other field. */
+/** Seed for a set's effort mode, from any stored rating. A set with neither
+ * rating seeds to RPE. This is only a seed: the chosen mode is UI state per
+ * set (see resolveEffortMode), because a fresh set with both fields null
+ * must be able to stay in RIR after the user toggles to it. */
 export function effortModeForSet(set: Pick<WorkoutSet, 'rpe' | 'rir'>): EffortMode {
 	if (set.rpe !== null) return 'rpe';
 	if (set.rir !== null) return 'rir';
 	return 'rpe';
+}
+
+/** The effort mode to show for a set: the mode the user chose for this set
+ * in UI state when there is one, otherwise the seed from its stored rating.
+ * Toggling a fresh (both-null) set to RIR therefore sticks, and entering an
+ * RIR value writes only the rir field. */
+export function resolveEffortMode(
+	set: Pick<WorkoutSet, 'rpe' | 'rir'>,
+	chosenMode: EffortMode | null | undefined
+): EffortMode {
+	return chosenMode ?? effortModeForSet(set);
+}
+
+/** Corrupt stored rows that belong to one workout. A row whose raw value
+ * carries no readable workoutId cannot be proved unrelated to this workout,
+ * so it counts too: hiding it behind a finish would lose it. Structural
+ * type only, so this stays free of the repository module. */
+export function corruptRowsForWorkout<T extends { raw: unknown }>(
+	rows: readonly T[],
+	workoutId: string
+): T[] {
+	return rows.filter((row) => {
+		const raw = row.raw;
+		if (typeof raw !== 'object' || raw === null) return true;
+		const owner = (raw as { workoutId?: unknown }).workoutId;
+		return owner === workoutId || typeof owner !== 'string';
+	});
 }
 
 /** Set a set effort rating in one mode only: the other field is cleared

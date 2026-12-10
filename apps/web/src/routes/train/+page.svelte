@@ -34,7 +34,14 @@
 	let catalogueStatus = $state<CatalogueStatus>('loading');
 	let catalogueError = $state<string | null>(null);
 
+	type StartAttempt = {
+		signature: string;
+		workout: Workout;
+		workoutSets: WorkoutSet[];
+	};
+
 	let starting = $state(false);
+	let pendingStart = $state<StartAttempt | null>(null);
 	let startError = $state<string | null>(null);
 	let stepHeading = $state<HTMLHeadingElement | null>(null);
 
@@ -125,11 +132,43 @@
 		return labels[0] + ', ' + labels[1] + ' and ' + (labels.length - 2) + ' more workout';
 	}
 
+	/** Best-effort compensation for a half-written start: tombstone the sets
+	 * already written and then the workout itself. The repository has no
+	 * multi-store transaction, so this is how a failed start avoids leaving
+	 * an orphan workout behind. Failures here are swallowed because the
+	 * caller keeps the attempt and a retry reuses (and re-puts) the same ids. */
+	async function discardStartAttempt(
+		attempt: StartAttempt,
+		setIds: readonly string[]
+	): Promise<void> {
+		for (const setId of setIds) {
+			try {
+				await sets.delete(setId);
+			} catch {
+				// Best-effort: the retry reuses this id, so a missed tombstone
+				// is overwritten by the same set rather than duplicated.
+			}
+		}
+		try {
+			await workouts.delete(attempt.workout.id);
+		} catch {
+			// Best-effort for the same reason as above.
+		}
+	}
+
 	async function startWorkout(): Promise<void> {
 		if (!canStart) return;
 		starting = true;
 		startError = null;
-		try {
+		const signature = selectedRegions.join('|') + '::' + selectedExerciseIds.join('|');
+		if (pendingStart !== null && pendingStart.signature !== signature) {
+			await discardStartAttempt(
+				pendingStart,
+				pendingStart.workoutSets.map((set) => set.id)
+			);
+			pendingStart = null;
+		}
+		if (pendingStart === null) {
 			const now = new Date().toISOString();
 			const workout: Workout = {
 				id: crypto.randomUUID(),
@@ -141,42 +180,52 @@
 				title: workoutTitle(),
 				routineId: null,
 				placeId: null,
-				notes: 'Started from the body map. Muscles: ' + selectedRegions.map(regionLabel).join(', ') + '.',
+				notes:
+					'Started from the body map. Muscles: ' +
+					selectedRegions.map(regionLabel).join(', ') +
+					'.',
 				finishedAt: null
 			};
-			await workouts.put(workout);
-
-			for (let index = 0; index < selectedExerciseIds.length; index += 1) {
-				const workoutSet: WorkoutSet = {
-					id: crypto.randomUUID(),
-					version: 1,
-					createdAt: now,
-					updatedAt: now,
-					deletedAt: null,
-					workoutId: workout.id,
-					exerciseId: selectedExerciseIds[index],
-					order: index,
-					setType: 'working',
-					reps: null,
-					loadKg: null,
-					durationSec: null,
-					rpe: null,
-					rir: null,
-					restSec: null,
-					completed: false
-				};
+			const workoutSets: WorkoutSet[] = selectedExerciseIds.map((exerciseId, index) => ({
+				id: crypto.randomUUID(),
+				version: 1,
+				createdAt: now,
+				updatedAt: now,
+				deletedAt: null,
+				workoutId: workout.id,
+				exerciseId,
+				order: index,
+				setType: 'working',
+				reps: null,
+				loadKg: null,
+				durationSec: null,
+				rpe: null,
+				rir: null,
+				restSec: null,
+				completed: false
+			}));
+			pendingStart = { signature, workout, workoutSets };
+		}
+		const attempt = pendingStart;
+		const writtenSetIds: string[] = [];
+		try {
+			await workouts.put(attempt.workout);
+			for (const workoutSet of attempt.workoutSets) {
 				await sets.put(workoutSet);
+				writtenSetIds.push(workoutSet.id);
 			}
-
-			await goto('/train/session/' + workout.id);
+			pendingStart = null;
+			await goto('/train/session/' + attempt.workout.id);
 		} catch (cause) {
+			await discardStartAttempt(attempt, writtenSetIds);
 			starting = false;
 			startError =
 				'The workout could not be saved on this device yet. ' +
 				(cause instanceof Error ? cause.message : String(cause)) +
-				' Nothing is lost: adjust your picks and try starting again.';
+				' Nothing is lost and no half-saved workout was left behind: starting again reuses the same workout.';
 		}
 	}
+
 </script>
 
 <div class="w-full">

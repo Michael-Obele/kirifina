@@ -40,6 +40,7 @@
 	let reducedMotion = $state(false);
 	let durationError = $state<string | null>(null);
 	let awayEndsAt = $state<number | null>(null);
+	let finishedOvershootSec = $state<number | null>(null);
 
 	const snapshot = $derived(
 		getRestSnapshot({ endsAt, durationSec, nowMs, pausedRemainingSec })
@@ -53,7 +54,9 @@
 		if (snapshot.status === 'paused') return 'Rest paused';
 		if (snapshot.status === 'finished') {
 			return finishedAway
-				? 'Rest finished while away · finished ' + formatCountdownSec(snapshot.overshootSec) + ' ago'
+				? 'Rest finished while away · finished ' +
+					formatCountdownSec(finishedOvershootSec ?? snapshot.overshootSec) +
+					' ago'
 				: 'Rest finished';
 		}
 		return 'Rest timer ready';
@@ -77,7 +80,11 @@
 	// Tick a quarter-second while a target exists. The display always derives
 	// from endsAt and the wall clock, so sleep or backgrounding cannot drift it.
 	$effect(() => {
-		if (endsAt === null && pausedRemainingSec === null) return;
+		// Tick only while running. The interval clears itself at the target,
+		// so a finished or paused timer never keeps announcing ticking copy.
+		if (endsAt === null || pausedRemainingSec !== null) return;
+		if (Date.now() >= endsAt) return;
+		const target = endsAt;
 		nowMs = Date.now();
 		const onVisible = () => {
 			nowMs = Date.now();
@@ -85,6 +92,7 @@
 		document.addEventListener('visibilitychange', onVisible);
 		const interval = window.setInterval(() => {
 			nowMs = Date.now();
+			if (Date.now() >= target) window.clearInterval(interval);
 		}, 250);
 		return () => {
 			window.clearInterval(interval);
@@ -115,6 +123,13 @@
 		}
 	}
 
+	// Freeze the finished overshoot the first time this target reads as
+	// finished, so the live status text stops changing after the transition.
+	$effect(() => {
+		if (snapshot.status !== 'finished' || endsAt === null) return;
+		if (finishedOvershootSec === null) finishedOvershootSec = snapshot.overshootSec;
+	});
+
 	// Fire sound/vibration exactly once when this target finishes.
 	$effect(() => {
 		if (snapshot.status !== 'finished' || endsAt === null) return;
@@ -139,6 +154,7 @@
 		pausedRemainingSec = null;
 		notifiedEndsAt = null;
 		awayEndsAt = null;
+		finishedOvershootSec = null;
 	}
 
 	function pauseRest(): void {
@@ -152,6 +168,7 @@
 		nowMs = now;
 		endsAt = resumeRestEndsAt(pausedRemainingSec, now);
 		pausedRemainingSec = null;
+		finishedOvershootSec = null;
 	}
 
 	function resetRest(): void {
@@ -159,11 +176,13 @@
 		pausedRemainingSec = null;
 		notifiedEndsAt = null;
 		awayEndsAt = null;
+		finishedOvershootSec = null;
 	}
 
 	function skipRest(): void {
 		endsAt = null;
 		pausedRemainingSec = null;
+		finishedOvershootSec = null;
 	}
 
 	function onDurationChange(event: Event): void {
@@ -188,6 +207,7 @@
 			endsAt = now + value * 1000;
 			notifiedEndsAt = null;
 			awayEndsAt = null;
+			finishedOvershootSec = null;
 		}
 	}
 </script>

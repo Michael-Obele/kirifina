@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { tick } from 'svelte';
 	import { page } from '$app/state';
 	import { ArrowLeft, Copy, Flag, Plus, Trash } from '@lucide/svelte';
 	import {
@@ -12,7 +13,7 @@
 	import RestTimer from '$lib/components/rest-timer.svelte';
 	import * as AlertDialog from '$lib/components/ui/alert-dialog/index.js';
 	import { Badge } from '$lib/components/ui/badge/index.js';
-	import { Button, buttonVariants } from '$lib/components/ui/button/index.js';
+	import { Button } from '$lib/components/ui/button/index.js';
 	import * as Card from '$lib/components/ui/card/index.js';
 	import { Checkbox } from '$lib/components/ui/checkbox/index.js';
 	import { Input } from '$lib/components/ui/input/index.js';
@@ -20,13 +21,14 @@
 	import * as NativeSelect from '$lib/components/ui/native-select/index.js';
 	import { loadCatalogue } from '$lib/catalogue/data';
 	import { equipmentLabel, regionLabel } from '$lib/catalogue/filter';
-	import { sets as setsRepo, workouts as workoutsRepo } from '$lib/data/repository';
+	import { sets as setsRepo, workouts as workoutsRepo, type CorruptRow } from '$lib/data/repository';
 	import {
 		applyEffort,
 		bumpSetVersion,
 		bumpWorkoutVersion,
 		canFinishWorkout,
 		completedSetCount,
+	corruptRowsForWorkout,
 		duplicateSourceFor,
 		effortModeForSet,
 		formatDurationSec,
@@ -37,6 +39,7 @@
 		parseNullableIntegerInput,
 		parseNullableNumberInput,
 		plannedSetFrom,
+	resolveEffortMode,
 		sessionVolumeKg,
 		setTypeLabel,
 		validateWorkoutSet,
@@ -59,6 +62,23 @@
 	let finishing = $state(false);
 	let showNoCompletedConfirm = $state(false);
 	let nowMs = $state(Date.now());
+	let effortModes = $state<Record<string, EffortMode>>({});
+	let corruptSets = $state<CorruptRow[]>([]);
+	let pendingWriteCount = $state(0);
+	let showDeleteConfirm = $state(false);
+	let pendingDeleteSet = $state<WorkoutSet | null>(null);
+	let pendingDeleteExerciseId = $state('');
+	let deleteSetIndex = $state(0);
+	let deleteAnnouncement = $state('');
+
+	// Write coordination (not reactive): one chain per set so writes land in
+	// order, the pending set so Finish can flush, and deleted ids so a late
+	// write can never resurrect a tombstoned set.
+	const writeChains = new Map<string, Promise<unknown>>();
+	const pendingWrites = new Set<Promise<unknown>>();
+	const deletedSetIds = new Set<string>();
+	let loadGeneration = 0;
+	const SET_DELETED = '__kirifina_set_deleted__';
 
 	let restDurationSec = $state(DEFAULT_REST_SEC);
 	let restEndsAt = $state<number | null>(null);
@@ -73,6 +93,8 @@
 	const completedCount = $derived(completedSetCount(allSets));
 	const volumeKg = $derived(sessionVolumeKg(allSets));
 	const canFinishCleanly = $derived(canFinishWorkout(allSets));
+	const isSaving = $derived(pendingWriteCount > 0);
+	const hasCorruptSets = $derived(corruptSets.length > 0);
 	const elapsedSec = $derived.by(() => {
 		if (workout === null) return 0;
 		if (workout.finishedAt !== null) {
@@ -165,31 +187,39 @@
 	});
 
 	async function loadSession(id: string): Promise<void> {
+		const generation = ++loadGeneration;
+		const isCurrent = () => generation === loadGeneration;
 		status = 'loading';
 		errorMessage = null;
 		saveError = null;
 		rowErrors = {};
 		workout = null;
 		allSets = [];
+		corruptSets = [];
 		restEndsAt = null;
 		restPausedRemainingSec = null;
 		restNotifiedEndsAt = null;
 		try {
 			catalogueById = new Map(loadCatalogue().map((entry) => [entry.id, entry]));
 			const record = await workoutsRepo.get(id);
+			if (!isCurrent()) return;
 			if (record === null) {
 				status = 'not-found';
 				return;
 			}
 			const setResult = await setsRepo.list();
+			if (!isCurrent()) return;
 			workout = record;
 			allSets = setResult.records
 				.filter((set) => set.workoutId === id)
 				.sort((a, b) => a.order - b.order);
+			corruptSets = corruptRowsForWorkout(setResult.corrupt, id);
+			seedEffortModes(allSets);
 			nowMs = Date.now();
 			loadRestState(id);
 			status = 'ready';
 		} catch (cause) {
+			if (!isCurrent()) return;
 			status = 'error';
 			errorMessage = cause instanceof Error ? cause.message : String(cause);
 		}
@@ -217,9 +247,57 @@
 		return cause instanceof Error ? cause.message : String(cause);
 	}
 
-	/** Optimistic persist: the row updates on tap, the repository write follows.
-	 * Returns false (and rolls back) when the device write fails. */
+	/** Track a device write so Finish can wait for it and disable itself
+	 * while one is in flight. */
+	function trackWrite<T>(promise: Promise<T>): Promise<T> {
+		pendingWrites.add(promise);
+		pendingWriteCount += 1;
+		const done = () => {
+			pendingWrites.delete(promise);
+			pendingWriteCount -= 1;
+		};
+		void promise.then(done, done);
+		return promise;
+	}
+
+	/** Run write tasks for one set strictly in call order: a slower earlier
+	 * put can no longer land after (and overwrite) a newer edit. */
+	function enqueueSetWrite<T>(setId: string, task: () => Promise<T>): Promise<T> {
+		const previous = writeChains.get(setId) ?? Promise.resolve();
+		const run = previous.then(task, task);
+		writeChains.set(setId, run);
+		const cleanup = () => {
+			if (writeChains.get(setId) === run) writeChains.delete(setId);
+		};
+		void run.then(cleanup, cleanup);
+		return trackWrite(run);
+	}
+
+	/** Seed the per-set effort mode from any stored rating, once per set.
+	 * Later toggles live in effortModes and are never re-derived from nulls. */
+	function seedEffortModes(setsToSeed: readonly WorkoutSet[]): void {
+		const next = { ...effortModes };
+		let changed = false;
+		for (const set of setsToSeed) {
+			if (!(set.id in next)) {
+				next[set.id] = effortModeForSet(set);
+				changed = true;
+			}
+		}
+		if (changed) effortModes = next;
+	}
+
+	function effortModeFor(set: WorkoutSet): EffortMode {
+		return resolveEffortMode(set, effortModes[set.id]);
+	}
+
+	/** Optimistic persist: the row updates on tap, the repository write follows
+	 * serialized per set. A saved or rolled-back result is only applied while
+	 * it is still the latest version on screen, so a stale completion cannot
+	 * overwrite a newer edit or resurrect a deleted set. Returns false (and
+	 * rolls back) when the device write fails. */
 	async function persistSet(candidate: WorkoutSet, previous: WorkoutSet): Promise<boolean> {
+		if (deletedSetIds.has(candidate.id)) return false;
 		const checked = validateWorkoutSet(candidate);
 		if (!checked.success) {
 			saveError = 'That set could not be saved: ' + checked.issues.join('; ');
@@ -227,13 +305,26 @@
 		}
 		allSets = allSets.map((set) => (set.id === candidate.id ? checked.data : set));
 		try {
-			const saved = await setsRepo.put(checked.data);
-			allSets = allSets.map((set) => (set.id === saved.id ? saved : set));
-			saveError = null;
+			const saved = await enqueueSetWrite(candidate.id, async () => {
+				if (deletedSetIds.has(candidate.id)) throw new Error(SET_DELETED);
+				return setsRepo.put(checked.data);
+			});
+			const stillLatest = allSets.some(
+				(set) => set.id === saved.id && set.version === saved.version
+			);
+			if (stillLatest) {
+				allSets = allSets.map((set) => (set.id === saved.id ? saved : set));
+				saveError = null;
+			}
 			return true;
 		} catch (cause) {
-			allSets = allSets.map((set) => (set.id === previous.id ? previous : set));
-			saveError = 'Could not save on this device. Your last saved values are still shown. ' + describeSaveError(cause);
+			if (deletedSetIds.has(candidate.id)) return false;
+			allSets = allSets.map((set) =>
+				set.id === previous.id && set.version === checked.data.version ? previous : set
+			);
+			saveError =
+				'Could not save on this device. Your last saved values are still shown. ' +
+				describeSaveError(cause);
 			return false;
 		}
 	}
@@ -243,12 +334,16 @@
 			for (const row of rowsToSave) {
 				const checked = validateWorkoutSet(row);
 				if (!checked.success) throw new Error(checked.issues.join('; '));
-				await setsRepo.put(checked.data);
+				if (deletedSetIds.has(row.id)) continue;
+				await enqueueSetWrite(row.id, () => setsRepo.put(checked.data));
 			}
 			return true;
 		} catch (cause) {
-			saveError = 'Could not save on this device. Reloading the saved workout. ' + describeSaveError(cause);
+			const message =
+				'Could not save on this device. Reloading the saved workout. ' +
+				describeSaveError(cause);
 			if (workout) await loadSession(workout.id);
+			saveError = message;
 			return false;
 		}
 	}
@@ -286,14 +381,22 @@
 	}
 
 	function setEffortMode(set: WorkoutSet, mode: EffortMode): void {
-		if (effortModeForSet(set) === mode && set.rpe !== null === (mode === 'rpe')) return;
+		const currentMode = effortModeFor(set);
+		effortModes = { ...effortModes, [set.id]: mode };
+		if (currentMode === mode) return;
+		// Switching mode clears the other rating, so a set that actually holds
+		// a rating in the old mode needs a write. A fresh set with no rating
+		// either way needs none: its chosen mode is UI state only, and this
+		// toggle must not bump its version.
+		const hasRatingToClear = mode === 'rpe' ? set.rir !== null : set.rpe !== null;
+		if (!hasRatingToClear) return;
 		const candidate = bumpSetVersion(applyEffort(set, mode, null), new Date().toISOString());
 		void persistSet(candidate, set);
 	}
 
 	function onEffortChange(event: Event, set: WorkoutSet): void {
 		const target = event.currentTarget as HTMLInputElement;
-		const mode = effortModeForSet(set);
+		const mode = effortModeFor(set);
 		const label = mode === 'rpe' ? 'RPE' : 'RIR';
 		const parsed = parseNullableNumberInput(target.value, label, {
 			min: mode === 'rpe' ? 1 : 0,
@@ -306,6 +409,8 @@
 			return;
 		}
 		setRowError(set.id, 'effort', null);
+		const currentValue = mode === 'rpe' ? set.rpe : set.rir;
+		if (parsed.value === currentValue) return;
 		const candidate = bumpSetVersion(applyEffort(set, mode, parsed.value), new Date().toISOString());
 		void persistSet(candidate, set);
 	}
@@ -353,12 +458,14 @@
 			return;
 		}
 		allSets = [...allSets, checked.data].sort((a, b) => a.order - b.order);
+		seedEffortModes([checked.data]);
 		try {
-			await setsRepo.put(checked.data);
+			await enqueueSetWrite(checked.data.id, () => setsRepo.put(checked.data));
 			saveError = null;
 		} catch (cause) {
+			const message = 'New set could not be saved on this device. ' + describeSaveError(cause);
 			await loadSession(workout.id);
-			saveError = 'New set could not be saved on this device. ' + describeSaveError(cause);
+			saveError = message;
 		}
 	}
 
@@ -383,26 +490,95 @@
 			return row;
 		});
 		allSets = prepared;
-		await persistRows(prepared.filter((row) => row.id === fresh.id || byId.get(row.id)?.order !== row.order));
+		effortModes = { ...effortModes, [fresh.id]: effortModeFor(source) };
+		await persistRows(
+			prepared.filter((row) => row.id === fresh.id || byId.get(row.id)?.order !== row.order)
+		);
 	}
 
-	async function deleteSet(set: WorkoutSet): Promise<void> {
+	function requestDeleteSet(set: WorkoutSet, index: number, exerciseId: string): void {
+		if (readOnly) return;
+		pendingDeleteSet = set;
+		pendingDeleteExerciseId = exerciseId;
+		deleteSetIndex = index;
+		showDeleteConfirm = true;
+	}
+
+	async function cancelDeleteSet(): Promise<void> {
+		const setId = pendingDeleteSet?.id;
+		pendingDeleteSet = null;
+		await tick();
+		if (setId) {
+			document.querySelector<HTMLElement>('[data-delete-set="' + setId + '"]')?.focus();
+		}
+	}
+
+	async function confirmDeleteSet(): Promise<void> {
+		const set = pendingDeleteSet;
+		if (!set) return;
+		showDeleteConfirm = false;
+		pendingDeleteSet = null;
+		await deleteSet(set, deleteSetIndex, pendingDeleteExerciseId);
+	}
+
+	async function deleteSet(set: WorkoutSet, index: number, exerciseId: string): Promise<void> {
 		if (readOnly) return;
 		const previous = allSets;
+		const groupBefore = groupSetsByExercise(previous).find(
+			(group) => group.exerciseId === exerciseId
+		);
+		const remainingInGroup = (groupBefore?.sets ?? []).filter((row) => row.id !== set.id);
+		const focusTarget =
+			remainingInGroup.length === 0
+				? null
+				: remainingInGroup[Math.min(index, remainingInGroup.length - 1)];
+		deletedSetIds.add(set.id);
 		allSets = allSets.filter((row) => row.id !== set.id);
 		try {
-			await setsRepo.delete(set.id);
+			await enqueueSetWrite(set.id, () => setsRepo.delete(set.id));
 			saveError = null;
+			deleteAnnouncement = 'Set ' + (index + 1) + ' deleted.';
+			await tick();
+			const targetId = focusTarget
+				? 'set-' + focusTarget.id + '-heading'
+				: 'exercise-' + exerciseId + '-heading';
+			document.getElementById(targetId)?.focus();
 		} catch (cause) {
+			deletedSetIds.delete(set.id);
 			allSets = previous;
 			saveError = 'Set could not be deleted on this device. ' + describeSaveError(cause);
+			await tick();
+			document.getElementById('set-' + set.id + '-heading')?.focus();
 		}
+	}
+
+	/** Wait until every in-flight device write has settled (writes made while
+	 * waiting join the flush). False when a save error is showing. */
+	async function flushPendingWrites(): Promise<boolean> {
+		while (pendingWrites.size > 0) {
+			await Promise.allSettled([...pendingWrites]);
+		}
+		return saveError === null;
 	}
 
 	async function finishWorkout(): Promise<void> {
 		if (workout === null || readOnly || finishing) return;
+		if (corruptSets.length > 0) {
+			saveError =
+				'This workout has saved sets that could not be read, so it cannot be finished while they are hidden.';
+			return;
+		}
 		finishing = true;
 		showNoCompletedConfirm = false;
+		const flushed = await flushPendingWrites();
+		if (!flushed) {
+			finishing = false;
+			return;
+		}
+		if (workout === null || corruptSets.length > 0) {
+			finishing = false;
+			return;
+		}
 		saveError = null;
 		const nowIso = new Date().toISOString();
 		const candidate = bumpWorkoutVersion({ ...workout, finishedAt: nowIso }, nowIso);
@@ -416,18 +592,26 @@
 			await goto('/history');
 		} catch (cause) {
 			finishing = false;
-			saveError = 'Workout could not be finished on this device. Nothing was lost; try again. ' + describeSaveError(cause);
+			saveError =
+				'Workout could not be finished on this device. Nothing was lost; try again. ' +
+				describeSaveError(cause);
 		}
 	}
 
 	function onFinishClick(): void {
 		if (workout === null || readOnly || finishing) return;
+		if (corruptSets.length > 0) {
+			saveError =
+				'This workout has saved sets that could not be read, so it cannot be finished while they are hidden.';
+			return;
+		}
 		if (!canFinishCleanly) {
 			showNoCompletedConfirm = true;
 			return;
 		}
 		void finishWorkout();
 	}
+
 </script>
 
 <div class="w-full">
@@ -506,12 +690,12 @@
 				{:else}
 					<Button
 						type="button"
-						disabled={finishing}
+						disabled={finishing || isSaving || hasCorruptSets}
 						onclick={onFinishClick}
 						class="min-h-11 min-w-11 px-5 text-base"
 					>
 						<Flag aria-hidden="true" />
-						{finishing ? 'Finishing…' : 'Finish workout'}
+						{finishing ? 'Finishing…' : isSaving ? 'Saving…' : 'Finish workout'}
 					</Button>
 					<Button href="/history" variant="outline" class="min-h-11 px-4 text-base">
 						<ArrowLeft aria-hidden="true" /> History
@@ -545,6 +729,48 @@
 			<p role="alert" class="mt-4 rounded-lg border border-destructive bg-destructive/10 px-4 py-3 text-base text-destructive">
 				{saveError}
 			</p>
+		{/if}
+
+		<p class="sr-only" role="status" aria-live="polite">{deleteAnnouncement}</p>
+
+		{#if corruptSets.length > 0}
+			<Card.Root class="mt-4 w-full" role="alert">
+				<Card.Header>
+					<Card.Title class="font-heading text-2xl uppercase tracking-wide">
+						Some saved sets could not be read
+					</Card.Title>
+					<Card.Description class="text-base">
+						{corruptSets.length}
+						{corruptSets.length === 1 ? 'saved set' : 'saved sets'} on this device failed its
+						check and {corruptSets.length === 1 ? 'is' : 'are'} not shown
+						on this page. They have been left untouched on this device, nothing was deleted,
+						but this workout cannot be finished while they are hidden, so its totals cannot
+						silently skip them. Try reading again; if a set stays unreadable it remains
+						saved untouched rather than being finished over.
+					</Card.Description>
+				</Card.Header>
+				<Card.Content>
+					<ul class="list-none space-y-1 p-0 text-sm leading-snug" aria-label="Unreadable saved sets">
+						{#each corruptSets.slice(0, 3) as row, rowIndex (rowIndex)}
+							<li>{row.issues.join('; ')}</li>
+						{/each}
+					</ul>
+					{#if corruptSets.length > 3}
+						<p class="mt-1 text-sm text-muted-foreground">
+							and {corruptSets.length - 3} more unreadable saved set{corruptSets.length === 4 ? '' : 's'}.
+						</p>
+					{/if}
+				</Card.Content>
+				<Card.Footer>
+					<Button
+						type="button"
+						onclick={() => { const id = workout?.id; if (id) void loadSession(id); }}
+						class="min-h-11 w-full px-4 text-base sm:w-auto"
+					>
+						Try reading again
+					</Button>
+				</Card.Footer>
+			</Card.Root>
 		{/if}
 
 		{#if readOnly}
@@ -607,6 +833,7 @@
 								<h2
 									id={'exercise-' + group.exerciseId + '-heading'}
 									title={exercise.name}
+								tabindex="-1"
 									class="truncate font-heading text-2xl font-semibold uppercase leading-tight tracking-wide"
 								>
 									{exercise.name}
@@ -623,6 +850,7 @@
 								<h2
 									id={'exercise-' + group.exerciseId + '-heading'}
 									title={group.exerciseId}
+								tabindex="-1"
 									class="truncate font-heading text-2xl font-semibold uppercase leading-tight tracking-wide"
 								>
 									{group.exerciseId}
@@ -636,11 +864,11 @@
 
 					<ul class="mt-4 list-none space-y-3 p-0" aria-label={'Sets for ' + (exercise?.name ?? group.exerciseId)}>
 						{#each group.sets as set, setIndex (set.id)}
-							{@const effortMode = effortModeForSet(set)}
+							{@const effortMode = effortModeFor(set)}
 							{@const effortValue = effortMode === 'rpe' ? set.rpe : set.rir}
 							<li class="rounded-lg border border-border bg-card p-3 sm:p-4">
 								<div class="flex flex-wrap items-center gap-2">
-									<h3 class="text-base font-semibold">Set {setIndex + 1}</h3>
+									<h3 id={'set-' + set.id + '-heading'} tabindex="-1" class="text-base font-semibold">Set {setIndex + 1}</h3>
 									{#if set.completed}
 										<Badge variant="secondary">Completed</Badge>
 									{:else}
@@ -662,7 +890,7 @@
 												type="button"
 												variant="ghost"
 												aria-label={'Delete set ' + (setIndex + 1)}
-												onclick={() => void deleteSet(set)}
+												data-delete-set={set.id} onclick={() => requestDeleteSet(set, setIndex, group.exerciseId)}
 												class="min-h-11 min-w-11 shrink-0 px-3 text-base text-destructive"
 											>
 												<Trash aria-hidden="true" />
@@ -695,7 +923,7 @@
 											onchange={(event: Event) => onSetTypeChange(event, set)}
 											aria-invalid={rowError(set.id, 'setType') !== undefined}
 											aria-describedby={rowError(set.id, 'setType') ? 'set-' + set.id + '-type-error' : undefined}
-											class="mt-2 w-full"
+											class="mt-2 min-h-11 w-full [&_select]:h-11 [&_select]:min-h-11"
 										>
 											{#each SetTypes as setType (setType)}
 												<NativeSelect.Option value={setType}>{setTypeLabel(setType)}</NativeSelect.Option>
@@ -854,8 +1082,8 @@
 				<ArrowLeft aria-hidden="true" /> Back to Train
 			</Button>
 			{#if !readOnly}
-				<Button type="button" disabled={finishing} onclick={onFinishClick} class="min-h-11 px-5 text-base">
-					<Flag aria-hidden="true" /> {finishing ? 'Finishing…' : 'Finish workout'}
+				<Button type="button" disabled={finishing || isSaving || hasCorruptSets} onclick={onFinishClick} class="min-h-11 px-5 text-base">
+					<Flag aria-hidden="true" /> {finishing ? 'Finishing…' : isSaving ? 'Saving…' : 'Finish workout'}
 				</Button>
 			{/if}
 		</div>
@@ -872,9 +1100,29 @@
 			</AlertDialog.Description>
 		</AlertDialog.Header>
 		<AlertDialog.Footer>
-			<AlertDialog.Cancel class={buttonVariants({ variant: 'outline' })}>Keep editing</AlertDialog.Cancel>
-			<AlertDialog.Action class={buttonVariants({ variant: 'destructive' })} onclick={() => void finishWorkout()}>
+			<AlertDialog.Cancel variant="outline" class="min-h-11 px-5 text-base">Keep editing</AlertDialog.Cancel>
+			<AlertDialog.Action variant="destructive" class="min-h-11 px-5 text-base" onclick={() => void finishWorkout()}>
 				Finish anyway
+			</AlertDialog.Action>
+		</AlertDialog.Footer>
+	</AlertDialog.Content>
+</AlertDialog.Root>
+
+<AlertDialog.Root bind:open={showDeleteConfirm}>
+	<AlertDialog.Content>
+		<AlertDialog.Header>
+			<AlertDialog.Title>Delete this set?</AlertDialog.Title>
+			<AlertDialog.Description>
+				Set {deleteSetIndex + 1} will be removed from this workout. This clears its logged
+				values from this device; the other sets keep their order.
+			</AlertDialog.Description>
+		</AlertDialog.Header>
+		<AlertDialog.Footer>
+			<AlertDialog.Cancel variant="outline" class="min-h-11 px-5 text-base" onclick={cancelDeleteSet}>
+				Keep set
+			</AlertDialog.Cancel>
+			<AlertDialog.Action variant="destructive" class="min-h-11 px-5 text-base" onclick={() => void confirmDeleteSet()}>
+				Delete set
 			</AlertDialog.Action>
 		</AlertDialog.Footer>
 	</AlertDialog.Content>

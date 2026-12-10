@@ -5,6 +5,7 @@ import {
 	bumpSetVersion,
 	canFinishWorkout,
 	completedSetCount,
+	corruptRowsForWorkout,
 	duplicateSourceFor,
 	effortModeForSet,
 	elapsedSecBetween,
@@ -17,6 +18,7 @@ import {
 	parseNullableIntegerInput,
 	parseNullableNumberInput,
 	plannedSetFrom,
+	resolveEffortMode,
 	sessionVolumeKg,
 	setTypeLabel,
 	sortWorkoutsNewestFirst,
@@ -135,6 +137,27 @@ describe('effort toggle', () => {
 		expect(effortModeForSet(setRecord())).toBe('rpe');
 		expect(effortModeForSet(setRecord({ rir: 3 }))).toBe('rir');
 		expect(effortModeForSet(setRecord({ rpe: 7 }))).toBe('rpe');
+	});
+
+	test('resolveEffortMode keeps a toggled RIR choice on a fresh both-null set', () => {
+		const fresh = setRecord();
+		expect(resolveEffortMode(fresh, 'rir')).toBe('rir');
+		expect(resolveEffortMode(fresh, null)).toBe('rpe');
+		expect(resolveEffortMode(fresh, undefined)).toBe('rpe');
+		expect(resolveEffortMode(setRecord({ rir: 2 }), null)).toBe('rir');
+		expect(resolveEffortMode(setRecord({ rpe: 8 }), 'rir')).toBe('rir');
+	});
+
+	test('corruptRowsForWorkout keeps this workout rows and unattributable rows', () => {
+		const rows = [
+			{ raw: { workoutId: 'w-1' } },
+			{ raw: { workoutId: 'w-2' } },
+			{ raw: { reps: 'eight' } },
+			{ raw: 'not-an-object' }
+		];
+		expect(corruptRowsForWorkout(rows, 'w-1')).toEqual([rows[0], rows[2], rows[3]]);
+		expect(corruptRowsForWorkout(rows, 'w-2')).toEqual([rows[1], rows[2], rows[3]]);
+		expect(corruptRowsForWorkout([], 'w-1')).toEqual([]);
 	});
 });
 

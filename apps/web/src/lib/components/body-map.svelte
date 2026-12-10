@@ -58,8 +58,8 @@
 	</p>
 
 	<svg
-		viewBox="0 0 440 470"
-		class="mx-auto mt-4 w-full max-w-xl"
+		viewBox="20 2 400 464"
+		class="relative left-1/2 mt-4 block w-[calc(100%_+_3rem)] max-w-xl -translate-x-1/2"
 		role="group"
 		aria-label="Body map, front and back views"
 		aria-describedby="body-map-hint"
@@ -87,8 +87,9 @@
 			<circle cx="374" cy="192" r="9" class="base-shape" />
 		</g>
 
-		<!-- Full body: a halo around both figures. Selecting it picks the
-		     full-body region without covering the other regions. -->
+		<!-- Full body: a halo around both figures. The dashed shape is the
+		     visual; a thick transparent stroke under it is the hit area, so
+		     the target is far wider than the 3-unit visible line. -->
 		<g
 			class="body-region"
 			role="button"
@@ -98,7 +99,8 @@
 			onclick={() => onToggle('full-body')}
 			onkeydown={(event) => handleKeydown(event, 'full-body')}
 		>
-			<rect x="16" y="10" width="408" height="420" rx="28" class={fullBodyClass()} />
+			<rect x="30" y="8" width="380" height="424" rx="28" class="full-body-hit" data-hit-region="full-body" />
+			<rect x="30" y="8" width="380" height="424" rx="28" class={fullBodyClass()} />
 			<text x="220" y="32" text-anchor="middle" class="svg-label svg-label-full">Full body</text>
 		</g>
 
@@ -111,7 +113,8 @@
 			onclick={() => onToggle('chest')}
 			onkeydown={(event) => handleKeydown(event, 'chest')}
 		>
-			<rect x="70" y="78" width="80" height="54" rx="10" class={shapeClass('chest')} />
+			<rect x="62" y="70" width="96" height="68" class="region-hit" data-hit-region="chest" />
+			<rect x="68" y="76" width="84" height="56" rx="10" class={shapeClass('chest')} />
 		</g>
 
 		<g
@@ -123,7 +126,8 @@
 			onclick={() => onToggle('core')}
 			onkeydown={(event) => handleKeydown(event, 'core')}
 		>
-			<rect x="76" y="136" width="68" height="60" rx="10" class={shapeClass('core')} />
+			<rect x="66" y="134" width="88" height="74" class="region-hit" data-hit-region="core" />
+			<rect x="74" y="140" width="72" height="62" rx="10" class={shapeClass('core')} />
 		</g>
 
 		<g
@@ -135,7 +139,8 @@
 			onclick={() => onToggle('back')}
 			onkeydown={(event) => handleKeydown(event, 'back')}
 		>
-			<rect x="290" y="78" width="80" height="70" rx="10" class={shapeClass('back')} />
+			<rect x="282" y="70" width="96" height="84" class="region-hit" data-hit-region="back" />
+			<rect x="288" y="76" width="84" height="72" rx="10" class={shapeClass('back')} />
 		</g>
 
 		<g
@@ -147,8 +152,9 @@
 			onclick={() => onToggle('glutes')}
 			onkeydown={(event) => handleKeydown(event, 'glutes')}
 		>
-			<rect x="292" y="152" width="76" height="60" rx="10" class={shapeClass('glutes')} />
-			<path d="M330 160 V204" class="detail-line" />
+			<rect x="284" y="148" width="92" height="74" class="region-hit" data-hit-region="glutes" />
+			<rect x="290" y="154" width="80" height="62" rx="10" class={shapeClass('glutes')} />
+			<path d="M330 162 V208" class="detail-line" />
 		</g>
 
 		<g
@@ -160,10 +166,9 @@
 			onclick={() => onToggle('quadriceps')}
 			onkeydown={(event) => handleKeydown(event, 'quadriceps')}
 		>
-			<rect x="70" y="218" width="36" height="88" class="region-hit" />
-			<rect x="114" y="218" width="36" height="88" class="region-hit" />
-			<rect x="74" y="222" width="28" height="82" rx="12" class={shapeClass('quadriceps')} />
-			<rect x="118" y="222" width="28" height="82" rx="12" class={shapeClass('quadriceps')} />
+			<rect x="62" y="214" width="100" height="100" class="region-hit" data-hit-region="quadriceps" />
+			<rect x="72" y="222" width="34" height="84" rx="14" class={shapeClass('quadriceps')} />
+			<rect x="116" y="222" width="34" height="84" rx="14" class={shapeClass('quadriceps')} />
 		</g>
 
 		<g
@@ -175,10 +180,9 @@
 			onclick={() => onToggle('hamstrings')}
 			onkeydown={(event) => handleKeydown(event, 'hamstrings')}
 		>
-			<rect x="290" y="212" width="36" height="90" class="region-hit" />
-			<rect x="334" y="212" width="36" height="90" class="region-hit" />
-			<rect x="294" y="216" width="28" height="82" rx="12" class={shapeClass('hamstrings')} />
-			<rect x="338" y="216" width="28" height="82" rx="12" class={shapeClass('hamstrings')} />
+			<rect x="282" y="208" width="100" height="102" class="region-hit" data-hit-region="hamstrings" />
+			<rect x="292" y="216" width="34" height="84" rx="14" class={shapeClass('hamstrings')} />
+			<rect x="336" y="216" width="34" height="84" rx="14" class={shapeClass('hamstrings')} />
 		</g>
 
 		<g
@@ -190,10 +194,9 @@
 			onclick={() => onToggle('calves')}
 			onkeydown={(event) => handleKeydown(event, 'calves')}
 		>
-			<rect x="292" y="300" width="32" height="86" class="region-hit" />
-			<rect x="336" y="300" width="32" height="86" class="region-hit" />
-			<rect x="296" y="304" width="24" height="80" rx="10" class={shapeClass('calves')} />
-			<rect x="340" y="304" width="24" height="80" rx="10" class={shapeClass('calves')} />
+			<rect x="284" y="298" width="100" height="96" class="region-hit" data-hit-region="calves" />
+			<rect x="294" y="304" width="30" height="82" rx="12" class={shapeClass('calves')} />
+			<rect x="338" y="304" width="30" height="82" rx="12" class={shapeClass('calves')} />
 		</g>
 
 		<g
@@ -205,10 +208,10 @@
 			onclick={() => onToggle('biceps')}
 			onkeydown={(event) => handleKeydown(event, 'biceps')}
 		>
-			<rect x="40" y="80" width="34" height="56" class="region-hit" transform="rotate(6 57 108)" />
-			<rect x="146" y="80" width="34" height="56" class="region-hit" transform="rotate(-6 163 108)" />
-			<rect x="46" y="86" width="22" height="46" rx="11" class={shapeClass('biceps')} transform="rotate(6 57 109)" />
-			<rect x="152" y="86" width="22" height="46" rx="11" class={shapeClass('biceps')} transform="rotate(-6 163 109)" />
+			<rect x="22" y="80" width="66" height="72" class="region-hit" data-hit-region="biceps" transform="rotate(6 55 116)" />
+			<rect x="132" y="80" width="66" height="72" class="region-hit" data-hit-region="biceps" transform="rotate(-6 165 116)" />
+			<rect x="38" y="92" width="34" height="48" rx="15" class={shapeClass('biceps')} transform="rotate(6 55 116)" />
+			<rect x="148" y="92" width="34" height="48" rx="15" class={shapeClass('biceps')} transform="rotate(-6 165 116)" />
 		</g>
 
 		<g
@@ -220,10 +223,10 @@
 			onclick={() => onToggle('triceps')}
 			onkeydown={(event) => handleKeydown(event, 'triceps')}
 		>
-			<rect x="260" y="80" width="34" height="56" class="region-hit" transform="rotate(6 277 108)" />
-			<rect x="346" y="80" width="34" height="56" class="region-hit" transform="rotate(-6 363 108)" />
-			<rect x="266" y="86" width="22" height="46" rx="11" class={shapeClass('triceps')} transform="rotate(6 277 109)" />
-			<rect x="352" y="86" width="22" height="46" rx="11" class={shapeClass('triceps')} transform="rotate(-6 363 109)" />
+			<rect x="240" y="80" width="70" height="72" class="region-hit" data-hit-region="triceps" transform="rotate(6 275 116)" />
+			<rect x="328" y="80" width="70" height="72" class="region-hit" data-hit-region="triceps" transform="rotate(-6 363 116)" />
+			<rect x="258" y="92" width="36" height="48" rx="15" class={shapeClass('triceps')} transform="rotate(6 276 116)" />
+			<rect x="345" y="92" width="36" height="48" rx="15" class={shapeClass('triceps')} transform="rotate(-6 363 116)" />
 		</g>
 
 		<g
@@ -235,14 +238,14 @@
 			onclick={() => onToggle('forearms')}
 			onkeydown={(event) => handleKeydown(event, 'forearms')}
 		>
-			<rect x="38" y="134" width="32" height="54" class="region-hit" transform="rotate(4 54 161)" />
-			<rect x="150" y="134" width="32" height="54" class="region-hit" transform="rotate(-4 166 161)" />
-			<rect x="258" y="134" width="32" height="54" class="region-hit" transform="rotate(4 274 161)" />
-			<rect x="350" y="134" width="32" height="54" class="region-hit" transform="rotate(-4 366 161)" />
-			<rect x="44" y="136" width="20" height="46" rx="10" class={shapeClass('forearms')} transform="rotate(4 54 159)" />
-			<rect x="156" y="136" width="20" height="46" rx="10" class={shapeClass('forearms')} transform="rotate(-4 166 159)" />
-			<rect x="264" y="136" width="20" height="46" rx="10" class={shapeClass('forearms')} transform="rotate(4 274 159)" />
-			<rect x="356" y="136" width="20" height="46" rx="10" class={shapeClass('forearms')} transform="rotate(-4 366 159)" />
+			<rect x="20" y="136" width="68" height="68" class="region-hit" data-hit-region="forearms" transform="rotate(4 54 170)" />
+			<rect x="132" y="136" width="68" height="68" class="region-hit" data-hit-region="forearms" transform="rotate(-4 166 170)" />
+			<rect x="240" y="136" width="68" height="68" class="region-hit" data-hit-region="forearms" transform="rotate(4 274 170)" />
+			<rect x="332" y="136" width="68" height="68" class="region-hit" data-hit-region="forearms" transform="rotate(-4 366 170)" />
+			<rect x="40" y="144" width="28" height="48" rx="13" class={shapeClass('forearms')} transform="rotate(4 54 168)" />
+			<rect x="152" y="144" width="28" height="48" rx="13" class={shapeClass('forearms')} transform="rotate(-4 166 168)" />
+			<rect x="260" y="144" width="28" height="48" rx="13" class={shapeClass('forearms')} transform="rotate(4 274 168)" />
+			<rect x="352" y="144" width="28" height="48" rx="13" class={shapeClass('forearms')} transform="rotate(-4 366 168)" />
 		</g>
 
 		<g
@@ -254,23 +257,27 @@
 			onclick={() => onToggle('shoulders')}
 			onkeydown={(event) => handleKeydown(event, 'shoulders')}
 		>
-			<ellipse cx="67" cy="84" rx="17" ry="13" class={shapeClass('shoulders')} />
-			<ellipse cx="153" cy="84" rx="17" ry="13" class={shapeClass('shoulders')} />
-			<ellipse cx="287" cy="84" rx="17" ry="13" class={shapeClass('shoulders')} />
-			<ellipse cx="353" cy="84" rx="17" ry="13" class={shapeClass('shoulders')} />
+			<ellipse cx="60" cy="68" rx="33" ry="32" class="region-hit" data-hit-region="shoulders" />
+			<ellipse cx="160" cy="68" rx="33" ry="32" class="region-hit" data-hit-region="shoulders" />
+			<ellipse cx="280" cy="68" rx="33" ry="32" class="region-hit" data-hit-region="shoulders" />
+			<ellipse cx="360" cy="68" rx="33" ry="32" class="region-hit" data-hit-region="shoulders" />
+			<ellipse cx="60" cy="68" rx="26" ry="20" class={shapeClass('shoulders')} />
+			<ellipse cx="160" cy="68" rx="26" ry="20" class={shapeClass('shoulders')} />
+			<ellipse cx="280" cy="68" rx="26" ry="20" class={shapeClass('shoulders')} />
+			<ellipse cx="360" cy="68" rx="26" ry="20" class={shapeClass('shoulders')} />
 		</g>
 
-		{@render checkMarker(110, 105, 'chest')}
-		{@render checkMarker(330, 113, 'back')}
-		{@render checkMarker(153, 84, 'shoulders')}
-		{@render checkMarker(57, 109, 'biceps')}
-		{@render checkMarker(277, 109, 'triceps')}
-		{@render checkMarker(54, 159, 'forearms')}
-		{@render checkMarker(110, 166, 'core')}
-		{@render checkMarker(330, 182, 'glutes')}
-		{@render checkMarker(88, 263, 'quadriceps')}
-		{@render checkMarker(308, 257, 'hamstrings')}
-		{@render checkMarker(308, 344, 'calves')}
+		{@render checkMarker(110, 104, 'chest')}
+		{@render checkMarker(330, 112, 'back')}
+		{@render checkMarker(160, 68, 'shoulders')}
+		{@render checkMarker(55, 116, 'biceps')}
+		{@render checkMarker(276, 116, 'triceps')}
+		{@render checkMarker(54, 168, 'forearms')}
+		{@render checkMarker(110, 171, 'core')}
+		{@render checkMarker(330, 185, 'glutes')}
+		{@render checkMarker(88, 264, 'quadriceps')}
+		{@render checkMarker(308, 258, 'hamstrings')}
+		{@render checkMarker(308, 345, 'calves')}
 		{@render checkMarker(404, 30, 'full-body')}
 
 		<text x="110" y="458" text-anchor="middle" class="svg-label" aria-hidden="true">Front</text>
@@ -359,6 +366,12 @@
 	.body-region:focus-visible .full-body-shape {
 		stroke: var(--ring);
 		stroke-width: 7;
+	}
+	.full-body-hit {
+		fill: none;
+		stroke: transparent;
+		stroke-width: 40;
+		pointer-events: stroke;
 	}
 	.region-hit {
 		fill: transparent;
