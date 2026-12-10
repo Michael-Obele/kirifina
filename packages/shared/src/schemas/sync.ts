@@ -1,5 +1,5 @@
 import * as v from 'valibot';
-import { UuidSchema } from './common.ts';
+import { NonEmptyStringSchema, UuidSchema } from './common.ts';
 import {
   AIPlanDraftRecordSchema,
   BodyRecordSchema,
@@ -33,8 +33,11 @@ export const SyncRecordSchema = v.union([
 ]);
 export type SyncRecord = v.InferOutput<typeof SyncRecordSchema>;
 
+/** ownerId is the account id from the auth provider (Better Auth
+ * text ids), so it is a non-empty string, not a UUID: client
+ * records carry UUIDs, account ids do not necessarily. */
 export const ServerRecordSchema = v.strictObject({
-  ownerId: UuidSchema,
+  ownerId: NonEmptyStringSchema,
   sequence: v.pipe(v.number(), v.integer(), v.minValue(1)),
   record: SyncRecordSchema,
 });
@@ -60,10 +63,31 @@ export const PushConflictSchema = v.pipe(
 );
 export type PushConflict = v.InferOutput<typeof PushConflictSchema>;
 
-export const PushResponseSchema = v.strictObject({
-  acceptedIds: v.array(UuidSchema),
-  conflicts: v.array(PushConflictSchema),
+/** One accepted write with the server-stamped version and sequence the
+ * client must adopt, so it can advance its pull cursor and rebase
+ * later writes on the stored version. */
+export const PushAcceptedSchema = v.strictObject({
+  id: UuidSchema,
+  version: v.pipe(v.number(), v.integer(), v.minValue(1)),
+  sequence: v.pipe(v.number(), v.integer(), v.minValue(1)),
 });
+export type PushAccepted = v.InferOutput<typeof PushAcceptedSchema>;
+
+export const PushResponseSchema = v.pipe(
+  v.strictObject({
+    acceptedIds: v.array(UuidSchema),
+    accepted: v.array(PushAcceptedSchema),
+    conflicts: v.array(PushConflictSchema),
+  }),
+  v.check(
+    (response) =>
+      response.acceptedIds.length === response.accepted.length &&
+      response.acceptedIds.every(
+        (id, index) => response.accepted[index]?.id === id,
+      ),
+    'PushResponse.acceptedIds must match the accepted entries in order',
+  ),
+);
 export type PushResponse = v.InferOutput<typeof PushResponseSchema>;
 
 /** Changes in strictly increasing server sequence order. nextSequence is

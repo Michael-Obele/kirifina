@@ -38,16 +38,60 @@ auth cookie endpoints require.
 - `multi`: sign-up stays open. Every record carries an owner id and
   every query is owner-scoped server-side in both modes.
 
-## Endpoints in this foundation
+## Endpoints
 
 | Route | Job |
 | --- | --- |
 | `GET /health` | DB ping plus applied schema version; 503 when the DB is down |
 | `/api/auth/*` | Better Auth: sign-up, sign-in, sign-out, session, password reset (stub delivery, see below) |
 | `GET /api/me` | The signed-in account (protected; structured 401 without a session) |
+| `POST /api/sync/push` | Validated outbox batch; per-record verdicts (see Sync below) |
+| `GET /api/sync/pull?since=<sequence>` | Changes after the sequence, in sequence order, tombstones included |
+| `GET /api/me/export` | Owner-scoped ZIP backup in the device backup shape |
+| `DELETE /api/me` | Delete the account and cascade every server record; returns `{ "deleted": true }` |
 
-Sync push/pull, export and account deletion land in the next task on
-top of the owner-scoped helpers in `src/db/records.ts`.
+### Sync semantics
+
+- Owner comes from the session only; a client-supplied owner is
+  rejected by the strict shared schemas. Every query is
+  owner-scoped in both modes.
+- Push runs the whole batch in one transaction, in batch order,
+  stamped from the shared server sequence. A record id owned by
+  another account (or already used by a different entity kind) is
+  silently not accepted and never returned, so one account cannot
+  learn about or touch another's records.
+- Replaying an identical record (same version, same payload) is
+  accepted again with the stored version/sequence and no write:
+  a resent batch returns the same verdicts and never duplicates.
+- A lower version is stale and rejected with the server record,
+  however new its client timestamp claims to be. Equal versions
+  with different payloads are divergent edits of one base and are
+  also rejected with the server record, pointing the client at a
+  rebase onto the server version as a new versioned write.
+  Advancing versions win field-by-field last-write-wins by
+  `updatedAt` (strictly newer wins; a tie keeps the server copy):
+  fields present in the incoming record win, fields it omits keep
+  the server value, and id/createdAt always keep the server copy.
+  Tombstones follow the same rule: a newer tombstone wins, a
+  newer edit over a tombstone resurrects it with the tombstone
+  cleared.
+- The push response carries `acceptedIds` plus `accepted`
+  entries (`id`, `version`, `sequence`) for every accepted
+  write, and `conflicts` with the server-winning record for
+  every rejected write of the owner's own records.
+- Pull returns each changed record once at its latest sequence,
+  strictly increasing, plus `nextSequence` (the last change, or
+  the requested `since` when nothing changed). Absent `since`
+  means a full pull (0); a non-integer `since` is a structured
+  400. Client timestamps are untrusted ordering hints only:
+  sequence decides pull order and the version guard decides
+  staleness, so a wrong phone clock cannot reorder history.
+- Export excludes tombstones, exactly as the device backup holds
+  the live copy; the manifest lists every entity file with its
+  SHA-256 and byte size, and media is always empty (the server
+  stores no binaries). Account deletion runs in one transaction
+  and verifies, before committing, that no entity rows remain
+  for the owner and the account row is gone.
 
 Password reset: the endpoint exists, but no mailer is configured yet,
 so reset email is not delivered. The stub logs nothing (never the

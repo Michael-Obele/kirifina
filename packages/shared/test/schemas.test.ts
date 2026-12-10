@@ -274,6 +274,7 @@ const serverSet = {
 
 const pushResponse = {
   acceptedIds: [workoutId],
+  accepted: [{ id: workoutId, version: 1, sequence: 41 }],
   conflicts: [
     { id: setId, serverVersion: 3, serverRecord: serverSet },
   ],
@@ -412,9 +413,17 @@ describe('sync', () => {
   test('rejects a conflict whose serverVersion disagrees with the server record', () => {
     const mismatched = {
       acceptedIds: [],
+      accepted: [],
       conflicts: [{ id: setId, serverVersion: 2, serverRecord: serverSet }],
     };
     expect(v.safeParse(PushResponseSchema, mismatched).success).toBe(false);
+    expect(
+      v.safeParse(PushResponseSchema, {
+        acceptedIds: [workoutId],
+        accepted: [],
+        conflicts: [],
+      }).success,
+    ).toBe(false);
   });
 
   test('rejects out-of-order or duplicate pull sequences', () => {

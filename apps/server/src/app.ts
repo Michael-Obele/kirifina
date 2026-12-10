@@ -1,10 +1,14 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { sql } from "drizzle-orm";
+import { PushRequestSchema, type PushRequest } from "@kirifina/shared";
 import type { ServerConfig } from "./config.ts";
 import type { Db } from "./db/client.ts";
 import type { Auth } from "./auth.ts";
-import { HttpError, toErrorResponse } from "./http.ts";
+import { HttpError, parseJsonBody, toErrorResponse } from "./http.ts";
+import { syncPull, syncPush, parseSince } from "./sync.ts";
+import { buildBackupZip } from "./backup-export.ts";
+import { deleteAccount } from "./account.ts";
 import pkg from "../package.json" with { type: "json" };
 
 export interface AppDeps {
@@ -107,7 +111,47 @@ export function createApp(deps: AppDeps) {
       return deps.auth.handler(req);
     }
 
+    if (path === "/api/sync/push") {
+      if (req.method !== "POST") throw new HttpError(405, "method_not_allowed", "Method not allowed.");
+      const user = await requireSession(req);
+      const body = (await parseJsonBody(req, PushRequestSchema)) as PushRequest;
+      const result = await syncPush(deps.db, user.id, body.records);
+      return Response.json(result);
+    }
+
+    if (path === "/api/sync/pull") {
+      if (req.method !== "GET") throw new HttpError(405, "method_not_allowed", "Method not allowed.");
+      const user = await requireSession(req);
+      const since = parseSince(url.searchParams.get("since"));
+      if (since < 0) {
+        throw new HttpError(400, "validation_failed", "Request failed validation.", [
+          { path: "since", reason: "invalid_sequence" },
+        ]);
+      }
+      const result = await syncPull(deps.db, user.id, since);
+      return Response.json(result);
+    }
+
+    if (path === "/api/me/export") {
+      if (req.method !== "GET") throw new HttpError(405, "method_not_allowed", "Method not allowed.");
+      const user = await requireSession(req);
+      const exportedAt = new Date().toISOString();
+      const zip = await buildBackupZip(deps.db, user.id, exportedAt);
+      return new Response(zip, {
+        headers: {
+          "Content-Type": "application/zip",
+          "Content-Disposition":
+            "attachment; filename=\"kirifina-backup-" + exportedAt.slice(0, 10) + ".zip\"",
+        },
+      });
+    }
+
     if (path === "/api/me") {
+      if (req.method === "DELETE") {
+        const user = await requireSession(req);
+        await deleteAccount(deps.db, user.id, user.email ?? "");
+        return Response.json({ deleted: true });
+      }
       if (req.method !== "GET") throw new HttpError(405, "method_not_allowed", "Method not allowed.");
       const user = await requireSession(req);
       return Response.json({ id: user.id, email: user.email, name: user.name });

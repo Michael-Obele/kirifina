@@ -115,3 +115,21 @@ export function authedGet(app: ReturnType<typeof createApp>, path: string, cooki
     }),
   );
 }
+export function authedFetch(
+  app: ReturnType<typeof createApp>,
+  method: string,
+  path: string,
+  cookie: string,
+  body?: unknown,
+) {
+  return app.fetch(
+    new Request("http://localhost" + path, {
+      method,
+      headers: {
+        ...(cookie ? { cookie } : {}),
+        ...(body !== undefined ? { "content-type": "application/json" } : {}),
+      },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    }),
+  );
+}
