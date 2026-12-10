@@ -27,6 +27,9 @@
 	},
 	"dependencies": {
 		"@capacitor/android": "^9.1.1",
-		"@capacitor/core": "^9.1.1"
+		"@capacitor/core": "^9.1.1",
+		"@kirifina/shared": "workspace:*",
+		"svelte-idb": "^0.1.6",
+		"valibot": "^1.6.0"
 	}
 }
