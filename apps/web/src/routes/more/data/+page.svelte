@@ -31,6 +31,7 @@
 	} from '$lib/backup/backup-store';
 	import { CSV_COLUMNS, CSV_UNITS_NOTE, createCsvZip, csvFileName, entityToCsv } from '$lib/backup/csv';
 	import { encodeWorkoutFit, finishedWorkouts, workoutDurationSec } from '$lib/backup/fit';
+	import ImportPanel from '$lib/import/import-panel.svelte';
 
 	type DataStatus = 'loading' | 'ready' | 'error';
 	type BusyAction =
@@ -144,6 +145,19 @@
 		void reloadCount;
 		void loadData();
 	});
+
+	// Refresh counts after an import without flipping the page back to
+	// its loading skeleton (the import panel keeps its own state).
+	async function refreshSnapshot(): Promise<void> {
+		try {
+			const loaded = await loadBackupSnapshot();
+			snapshot = loaded.snapshot;
+			corruptCount = loaded.corruptCount;
+			mediaCount = loaded.mediaCount;
+		} catch {
+			// Counts refresh on the next visit; the import report stands.
+		}
+	}
 
 	function todayStamp(): string {
 		return new Date().toISOString().slice(0, 10);
@@ -435,7 +449,7 @@
 	<p class="mt-4 max-w-prose text-base leading-relaxed text-muted-foreground">
 		Your device copy is the source of truth, so a backup file is how its records leave this device
 		when you choose. Nothing here uploads anything: every export is a file you download, and
-		restore reads only the file you pick.
+		restore reads only the file you pick. Workout history can also be imported from another app below.
 	</p>
 
 	<p class="sr-only" role="status" aria-live="polite">{announcement}</p>
@@ -684,6 +698,12 @@
 				</Card.Content>
 			{/if}
 		</Card.Root>
+
+		<ImportPanel
+			catalogueEntries={catalogueEntries}
+			existingCustomExercises={snapshot?.customExercises ?? []}
+			onImported={() => void refreshSnapshot()}
+		/>
 
 		<Card.Root class="mt-6 w-full">
 			<Card.Header>
