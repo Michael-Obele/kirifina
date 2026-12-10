@@ -10,6 +10,7 @@
 		type Workout,
 		type WorkoutSet
 	} from '@kirifina/shared';
+	import * as v from 'valibot';
 	import RestTimer from '$lib/components/rest-timer.svelte';
 	import * as AlertDialog from '$lib/components/ui/alert-dialog/index.js';
 	import { Badge } from '$lib/components/ui/badge/index.js';
@@ -89,6 +90,9 @@
 	let vibrationEnabled = $state(false);
 
 	const readOnly = $derived(workout !== null && workout.finishedAt !== null);
+	// While finishing, every set control is disabled so no edit or delete can
+	// land after finishedAt (or fail on the page we are leaving).
+	const controlsDisabled = $derived(readOnly || finishing);
 	const groups = $derived(groupSetsByExercise(allSets));
 	const exerciseCount = $derived(groups.length);
 	const completedCount = $derived(completedSetCount(allSets));
@@ -134,8 +138,17 @@
 				if (typeof parsed.endsAt === 'number' && Number.isFinite(parsed.endsAt)) {
 					restEndsAt = parsed.endsAt;
 				}
-				if (typeof parsed.pausedRemainingSec === 'number') {
-					restPausedRemainingSec = parsed.pausedRemainingSec;
+				// Stored paused remainder is untrusted: validate it as a finite
+				// non-negative number, then clamp it to [0, durationSec].
+				const pausedParsed = v.safeParse(
+					v.pipe(v.number(), v.finite(), v.minValue(0)),
+					parsed.pausedRemainingSec
+				);
+				if (pausedParsed.success) {
+					restPausedRemainingSec = Math.min(
+						restDurationSec,
+						Math.max(0, Math.round(pausedParsed.output))
+					);
 				}
 				if (typeof parsed.notifiedEndsAt === 'number') {
 					restNotifiedEndsAt = parsed.notifiedEndsAt;
@@ -190,6 +203,11 @@
 	async function loadSession(id: string): Promise<void> {
 		const generation = ++loadGeneration;
 		const isCurrent = () => generation === loadGeneration;
+		// Flush in-flight writes before reloading, so the reload reads what
+		// those writes saved instead of racing them. A newer load that starts
+		// while we wait supersedes this one.
+		await flushPendingWrites();
+		if (!isCurrent()) return;
 		status = 'loading';
 		errorMessage = null;
 		saveError = null;
@@ -298,6 +316,7 @@
 	 * overwrite a newer edit or resurrect a deleted set. Returns false (and
 	 * rolls back) when the device write fails. */
 	async function persistSet(candidate: WorkoutSet, previous: WorkoutSet): Promise<boolean> {
+		const generation = loadGeneration;
 		if (deletedSetIds.has(candidate.id)) return false;
 		const checked = validateWorkoutSet(candidate);
 		if (!checked.success) {
@@ -310,6 +329,10 @@
 				if (deletedSetIds.has(candidate.id)) throw new Error(SET_DELETED);
 				return setsRepo.put(checked.data);
 			});
+			// A reload superseded this completion: the reloaded state already
+			// reflects the saved write, so do not mutate it from this stale
+			// result. The write itself did land on the device.
+			if (generation !== loadGeneration) return true;
 			const stillLatest = allSets.some(
 				(set) => set.id === saved.id && set.version === saved.version
 			);
@@ -320,6 +343,9 @@
 			return true;
 		} catch (cause) {
 			if (deletedSetIds.has(candidate.id)) return false;
+			// Reloaded state already reflects the last saved values; a stale
+			// rollback or error would corrupt it, so leave it alone.
+			if (generation !== loadGeneration) return false;
 			allSets = allSets.map((set) =>
 				set.id === previous.id && set.version === checked.data.version ? previous : set
 			);
@@ -350,6 +376,7 @@
 	}
 
 	function onNumericField(event: Event, set: WorkoutSet, field: NumericField): void {
+		if (finishing) return;
 		const target = event.currentTarget as HTMLInputElement;
 		const raw = target.value;
 		const label = field === 'reps' ? 'Reps' : field === 'loadKg' ? 'Load' : 'Rest';
@@ -369,6 +396,7 @@
 	}
 
 	function onSetTypeChange(event: Event, set: WorkoutSet): void {
+		if (finishing) return;
 		const target = event.currentTarget as HTMLSelectElement;
 		const value = target.value as SetType;
 		if (!SetTypes.includes(value)) {
@@ -382,6 +410,7 @@
 	}
 
 	function setEffortMode(set: WorkoutSet, mode: EffortMode): void {
+		if (finishing) return;
 		const currentMode = effortModeFor(set);
 		effortModes = { ...effortModes, [set.id]: mode };
 		if (currentMode === mode) return;
@@ -392,10 +421,17 @@
 		const hasRatingToClear = mode === 'rpe' ? set.rir !== null : set.rpe !== null;
 		if (!hasRatingToClear) return;
 		const candidate = bumpSetVersion(applyEffort(set, mode, null), new Date().toISOString());
-		void persistSet(candidate, set);
+		void persistSet(candidate, set).then((saved) => {
+			// persistSet rolls back the set on failure; revert the mode too,
+			// unless a newer toggle has since chosen a different mode.
+			if (!saved && effortModes[set.id] === mode) {
+				effortModes = { ...effortModes, [set.id]: currentMode };
+			}
+		});
 	}
 
 	function onEffortChange(event: Event, set: WorkoutSet): void {
+		if (finishing) return;
 		const target = event.currentTarget as HTMLInputElement;
 		const mode = effortModeFor(set);
 		const label = mode === 'rpe' ? 'RPE' : 'RIR';
@@ -417,9 +453,17 @@
 	}
 
 	function onCompletedChange(checked: boolean, set: WorkoutSet): void {
+		if (finishing) return;
 		const candidate = bumpSetVersion({ ...set, completed: checked }, new Date().toISOString());
 		void persistSet(candidate, set).then((saved) => {
-			if (!saved || !checked) return;
+			if (!saved) return;
+			if (!checked) {
+				// Uncompleting a set cancels the rest it started.
+				restEndsAt = null;
+				restPausedRemainingSec = null;
+				restNotifiedEndsAt = null;
+				return;
+			}
 			const duration = candidate.restSec ?? restDurationSec;
 			if (duration > 0) {
 				const now = Date.now();
@@ -442,7 +486,7 @@
 	}
 
 	async function addSetForExercise(exerciseId: string, groupSets: WorkoutSet[]): Promise<void> {
-		if (readOnly || workout === null) return;
+		if (readOnly || finishing || workout === null) return;
 		const source = groupSets[groupSets.length - 1];
 		const nowIso = new Date().toISOString();
 		const fresh: WorkoutSet = {
@@ -486,7 +530,7 @@
 	}
 
 	async function duplicatePreviousSet(current: WorkoutSet, groupSets: WorkoutSet[]): Promise<void> {
-		if (readOnly) return;
+		if (readOnly || finishing) return;
 		const source = duplicateSourceFor(groupSets, current.id);
 		if (!source) return;
 		const nowIso = new Date().toISOString();
@@ -527,7 +571,7 @@
 	}
 
 	function requestDeleteSet(set: WorkoutSet, index: number, exerciseId: string): void {
-		if (readOnly) return;
+		if (readOnly || finishing) return;
 		pendingDeleteSet = set;
 		pendingDeleteExerciseId = exerciseId;
 		deleteSetIndex = index;
@@ -552,12 +596,15 @@
 	}
 
 	async function deleteSet(set: WorkoutSet, index: number, exerciseId: string): Promise<void> {
-		if (readOnly) return;
+		if (readOnly || finishing) return;
 		const previous = allSets;
 		const groupBefore = groupSetsByExercise(previous).find(
 			(group) => group.exerciseId === exerciseId
 		);
 		const remainingInGroup = (groupBefore?.sets ?? []).filter((row) => row.id !== set.id);
+		// Deleting the only set of the only exercise unmounts its heading too;
+		// focus then falls back to the empty-state heading.
+		const willBeEmpty = previous.length <= 1;
 		const focusTarget =
 			remainingInGroup.length === 0
 				? null
@@ -571,7 +618,9 @@
 			await tick();
 			const targetId = focusTarget
 				? 'set-' + focusTarget.id + '-heading'
-				: 'exercise-' + exerciseId + '-heading';
+				: willBeEmpty
+					? 'empty-workout-heading'
+					: 'exercise-' + exerciseId + '-heading';
 			document.getElementById(targetId)?.focus();
 		} catch (cause) {
 			deletedSetIds.delete(set.id);
@@ -614,6 +663,13 @@
 		const candidate = bumpWorkoutVersion({ ...workout, finishedAt: nowIso }, nowIso);
 		try {
 			await workoutsRepo.put(candidate);
+			// A set-write completion that landed during the put may have raised
+			// a save error; do not leave the page over it. The workout put already
+			// landed, so finishing again simply re-finishes it.
+			if (saveError !== null) {
+				finishing = false;
+				return;
+			}
 			try {
 				window.localStorage.removeItem(restStorageKey(workout.id));
 			} catch {
@@ -795,6 +851,7 @@
 				<Card.Footer>
 					<Button
 						type="button"
+						disabled={isSaving}
 						onclick={() => { const id = workout?.id; if (id) void loadSession(id); }}
 						class="min-h-11 w-full px-4 text-base sm:w-auto"
 					>
@@ -829,7 +886,7 @@
 		{#if groups.length === 0}
 			<Card.Root class="mt-6 w-full">
 				<Card.Header>
-					<Card.Title class="font-heading text-2xl uppercase tracking-wide">
+					<Card.Title id="empty-workout-heading" tabindex={-1} class="font-heading text-2xl uppercase tracking-wide">
 						No sets in this workout
 					</Card.Title>
 					<Card.Description class="text-base">
@@ -897,6 +954,7 @@
 						{#each group.sets as set, setIndex (set.id)}
 							{@const effortMode = effortModeFor(set)}
 							{@const effortValue = effortMode === 'rpe' ? set.rpe : set.rir}
+							{@const setContext = 'set ' + (setIndex + 1) + ' for ' + (exercise?.name ?? group.exerciseId)}
 							<li class="rounded-lg border border-border bg-card p-3 sm:p-4">
 								<div class="flex flex-wrap items-center gap-2">
 									<h3 id={'set-' + set.id + '-heading'} tabindex="-1" class="text-base font-semibold">Set {setIndex + 1}</h3>
@@ -911,6 +969,7 @@
 												type="button"
 												variant="outline"
 												aria-label={'Duplicate previous set for set ' + (setIndex + 1)}
+												disabled={finishing}
 												onclick={() => void duplicatePreviousSet(set, group.sets)}
 												class="min-h-11 min-w-11 shrink-0 px-3 text-base"
 											>
@@ -921,6 +980,7 @@
 												type="button"
 												variant="ghost"
 												aria-label={'Delete set ' + (setIndex + 1)}
+												disabled={finishing}
 												data-delete-set={set.id} onclick={() => requestDeleteSet(set, setIndex, group.exerciseId)}
 												class="min-h-11 min-w-11 shrink-0 px-3 text-base text-destructive"
 											>
@@ -935,7 +995,7 @@
 									<Checkbox
 										id={'set-' + set.id + '-completed'}
 										checked={set.completed}
-										disabled={readOnly}
+										disabled={controlsDisabled}
 										onCheckedChange={(checked) => onCompletedChange(checked === true, set)}
 										class="size-6 shrink-0"
 									/>
@@ -950,7 +1010,7 @@
 										<NativeSelect.Root
 											id={'set-' + set.id + '-type'}
 											value={set.setType}
-											disabled={readOnly}
+											disabled={controlsDisabled}
 											onchange={(event: Event) => onSetTypeChange(event, set)}
 											aria-invalid={rowError(set.id, 'setType') !== undefined}
 											aria-describedby={rowError(set.id, 'setType') ? 'set-' + set.id + '-type-error' : undefined}
@@ -971,11 +1031,12 @@
 										<label for={'set-' + set.id + '-reps'} class="text-base font-medium">Reps</label>
 										<Input
 											id={'set-' + set.id + '-reps'}
+											aria-label={'Reps for ' + setContext}
 											type="number"
 											inputmode="numeric"
 											min={0}
 											step={1}
-											disabled={readOnly}
+											disabled={controlsDisabled}
 											value={set.reps ?? ''}
 											onchange={(event: Event) => onNumericField(event, set, 'reps')}
 											aria-invalid={rowError(set.id, 'reps') !== undefined}
@@ -994,11 +1055,12 @@
 										<label for={'set-' + set.id + '-load'} class="text-base font-medium">Load (kg)</label>
 										<Input
 											id={'set-' + set.id + '-load'}
+											aria-label={'Load (kg) for ' + setContext}
 											type="number"
 											inputmode="decimal"
 											min={0}
 											step={0.5}
-											disabled={readOnly}
+											disabled={controlsDisabled}
 											value={set.loadKg ?? ''}
 											onchange={(event: Event) => onNumericField(event, set, 'loadKg')}
 											aria-invalid={rowError(set.id, 'loadKg') !== undefined}
@@ -1019,7 +1081,7 @@
 											<Button
 												type="button"
 												variant={effortMode === 'rpe' ? 'default' : 'outline'}
-												disabled={readOnly}
+												disabled={controlsDisabled}
 												aria-pressed={effortMode === 'rpe'}
 												onclick={() => setEffortMode(set, 'rpe')}
 												class="min-h-11 min-w-11 flex-1 px-4 text-base"
@@ -1029,7 +1091,7 @@
 											<Button
 												type="button"
 												variant={effortMode === 'rir' ? 'default' : 'outline'}
-												disabled={readOnly}
+												disabled={controlsDisabled}
 												aria-pressed={effortMode === 'rir'}
 												onclick={() => setEffortMode(set, 'rir')}
 												class="min-h-11 min-w-11 flex-1 px-4 text-base"
@@ -1042,12 +1104,13 @@
 										</label>
 										<Input
 											id={'set-' + set.id + '-effort'}
+											aria-label={(effortMode === 'rpe' ? 'RPE from 1 to 10' : 'RIR, reps in reserve') + ' for ' + setContext}
 											type="number"
 											inputmode="decimal"
 											min={effortMode === 'rpe' ? 1 : 0}
 											max={effortMode === 'rpe' ? 10 : undefined}
 											step={0.5}
-											disabled={readOnly}
+											disabled={controlsDisabled}
 											value={effortValue ?? ''}
 											onchange={(event: Event) => onEffortChange(event, set)}
 											aria-invalid={rowError(set.id, 'effort') !== undefined}
@@ -1070,11 +1133,12 @@
 										<label for={'set-' + set.id + '-rest'} class="text-base font-medium">Rest (seconds)</label>
 										<Input
 											id={'set-' + set.id + '-rest'}
+											aria-label={'Rest (seconds) for ' + setContext}
 											type="number"
 											inputmode="numeric"
 											min={0}
 											step={15}
-											disabled={readOnly}
+											disabled={controlsDisabled}
 											value={set.restSec ?? ''}
 											onchange={(event: Event) => onNumericField(event, set, 'restSec')}
 											aria-invalid={rowError(set.id, 'restSec') !== undefined}
@@ -1099,7 +1163,8 @@
 							variant="outline"
 							onclick={() => void addSetForExercise(group.exerciseId, group.sets)}
 							class="mt-3 min-h-11 w-full px-4 text-base sm:w-auto"
-							aria-label={'Add a set for ' + (exercise?.name ?? group.exerciseId)}
+							aria-label={'Add set for ' + (exercise?.name ?? group.exerciseId)}
+							disabled={finishing}
 						>
 							<Plus aria-hidden="true" /> Add set
 						</Button>
@@ -1144,8 +1209,8 @@
 		<AlertDialog.Header>
 			<AlertDialog.Title>Delete this set?</AlertDialog.Title>
 			<AlertDialog.Description>
-				Set {deleteSetIndex + 1} will be removed from this workout. This clears its logged
-				values from this device; the other sets keep their order.
+				Set {deleteSetIndex + 1} will be removed from this workout. The other sets keep
+				their order.
 			</AlertDialog.Description>
 		</AlertDialog.Header>
 		<AlertDialog.Footer>

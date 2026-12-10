@@ -83,7 +83,10 @@
 		// Tick only while running. The interval clears itself at the target,
 		// so a finished or paused timer never keeps announcing ticking copy.
 		if (endsAt === null || pausedRemainingSec !== null) return;
-		if (Date.now() >= endsAt) return;
+		if (Date.now() >= endsAt) {
+			nowMs = Date.now();
+			return;
+		}
 		const target = endsAt;
 		nowMs = Date.now();
 		const onVisible = () => {
@@ -133,6 +136,20 @@
 			if (context) void context.close().catch(() => undefined);
 		}
 	}
+
+	// Re-key the finished/away state whenever the parent replaces endsAt
+	// (e.g. a new set completion), so a stale overshoot from the previous
+	// rest is never shown for the new one. A plain variable tracks the last
+	// target; the effect only reacts to endsAt itself.
+	let previousEndsAt: number | null = endsAt;
+	$effect(() => {
+		const currentEndsAt = endsAt;
+		if (currentEndsAt !== previousEndsAt) {
+			previousEndsAt = currentEndsAt;
+			finishedOvershootSec = null;
+			awayEndsAt = null;
+		}
+	});
 
 	// Freeze the finished overshoot the first time this target reads as
 	// finished, so the live status text stops changing after the transition.
@@ -217,8 +234,10 @@
 			pausedRemainingSec = value;
 			return;
 		}
-		if (endsAt !== null) {
-			// Editing during a rest restarts the countdown at the new length.
+		if (endsAt !== null && snapshot.status === 'running') {
+			// Editing while a rest is running restarts the countdown at the
+			// new length. After a rest has finished, editing the length only
+			// changes the default for the next rest.
 			const now = Date.now();
 			nowMs = now;
 			endsAt = now + value * 1000;

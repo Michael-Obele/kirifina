@@ -32,16 +32,20 @@
 	let errorMessage = $state<string | null>(null);
 	let reloadCount = $state(0);
 	let corruptRowCount = $state(0);
+	let loadGeneration = 0;
 
 	const finished = $derived(summaries.filter((s) => s.workout.finishedAt !== null));
 	const inProgress = $derived(summaries.filter((s) => s.workout.finishedAt === null));
 
 	async function loadHistory(): Promise<void> {
+		const generation = ++loadGeneration;
+		const isCurrent = () => generation === loadGeneration;
 		status = 'loading';
 		errorMessage = null;
 		corruptRowCount = 0;
 		try {
 			const [workoutResult, setResult] = await Promise.all([workoutsRepo.list(), setsRepo.list()]);
+			if (!isCurrent()) return;
 			corruptRowCount = workoutResult.corrupt.length + setResult.corrupt.length;
 			const setsByWorkout = new Map<string, typeof setResult.records>();
 			for (const set of setResult.records) {
@@ -54,6 +58,7 @@
 			);
 			status = 'ready';
 		} catch (cause) {
+			if (!isCurrent()) return;
 			status = 'error';
 			errorMessage = cause instanceof Error ? cause.message : String(cause);
 		}

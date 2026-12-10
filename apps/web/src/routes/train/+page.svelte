@@ -403,7 +403,7 @@
 				</Card.Footer>
 			</Card.Root>
 		{:else}
-			<p aria-live="polite" class="mt-6 text-base font-medium" role="status">
+			<p class="mt-6 text-base font-medium">
 				{results.length}
 				{results.length === 1 ? 'exercise found' : 'exercises found'}
 			</p>
@@ -476,7 +476,7 @@
 								type="button"
 								variant={isPicked ? 'default' : 'outline'}
 								aria-pressed={isPicked}
-								aria-label={(isPicked ? 'Remove ' : 'Select ') + exercise.name}
+								aria-label={isPicked ? 'Selected ' + exercise.name + ', activate to remove' : 'Select ' + exercise.name}
 								onclick={() => {
 									selectedExerciseIds = toggleExerciseId(selectedExerciseIds, exercise.id);
 								}}

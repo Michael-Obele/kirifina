@@ -26,7 +26,7 @@
 
 <nav
 	aria-label="Primary"
-	class="bg-card fixed inset-x-0 bottom-0 z-40 border-t border-border pb-[env(safe-area-inset-bottom)] md:bg-sidebar md:text-sidebar-foreground md:static md:inset-x-auto md:bottom-auto md:flex md:h-dvh md:w-72 md:shrink-0 md:flex-col md:self-start md:border-r md:border-t-0 lg:w-80"
+	class="bg-card fixed inset-x-0 bottom-0 z-40 border-t border-border pb-[env(safe-area-inset-bottom)] md:bg-sidebar md:text-sidebar-foreground md:sticky md:top-0 md:inset-x-auto md:bottom-auto md:flex md:h-dvh md:w-72 md:shrink-0 md:flex-col md:self-start md:border-r md:border-t-0 lg:w-80"
 >
 	<div class="hidden items-center gap-3 px-6 pt-6 md:flex">
 		<span aria-hidden="true" class="block size-4 shrink-0 bg-primary"></span>
