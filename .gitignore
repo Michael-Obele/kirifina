@@ -13,3 +13,6 @@ node_modules/
 
 # Private import fixtures (user exports, never committed)
 /.fixtures/
+
+# Build evidence (screenshots and gate records stay local)
+/docs/evidence/
