@@ -13,14 +13,17 @@
 		"preview": "vite preview",
 		"prepare": "svelte-kit sync || echo ''",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+		"test": "bun test",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch"
 	},
 	"devDependencies": {
 		"@capacitor/cli": "^9.1.1",
+		"@internationalized/date": "^3.12.0",
 		"@sveltejs/adapter-static": "^4.0.1",
 		"@sveltejs/kit": "^3.2.0",
 		"@sveltejs/vite-plugin-svelte": "^7.3.1",
 		"@tailwindcss/vite": "^4.3.5",
+		"bits-ui": "^2.20.0",
 		"cn": "^0.5.0",
 		"shadcn-svelte": "^1.8.2",
 		"svelte": "^5.57.3",
