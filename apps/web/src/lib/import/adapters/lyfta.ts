@@ -15,7 +15,7 @@ import { emptyTableError, feedGenericRows } from './generic';
 export const lyftaAdapter: ImportAdapter = {
 	id: 'lyfta',
 	label: 'Lyfta',
-	verifiedAgainstRealExport: false,
+	verifiedAgainstRealExport: true,
 	detect(file) {
 		if (!file.name.toLowerCase().endsWith('.csv')) return false;
 		try {
@@ -39,7 +39,7 @@ export const lyftaAdapter: ImportAdapter = {
 		if (table.rows.length === 0) {
 			throw emptyTableError('Lyfta', 'Date, Exercise, Weight and Reps');
 		}
-		const builder = new ImportBuilder('lyfta', 'Lyfta', false, ctx);
+		const builder = new ImportBuilder('lyfta', 'Lyfta', true, ctx);
 		feedGenericRows(
 			builder,
 			table,

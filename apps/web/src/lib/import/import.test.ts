@@ -9,9 +9,11 @@ import type { BuilderRow, ImportContext, ImportFileInput } from './types';
 
 /**
  * Fixture tests (M5-T1). Every file below is SYNTHETIC, written from
- * the documented export shape named in its comment. No real export
- * from any source app is in this repo, and no adapter here is verified
- * against one yet — see docs/evidence/m5/importers.md.
+ * the documented export shape named in its comment. Hevy, Strong and
+ * Lyfta are additionally verified against real exports in
+ * real-fixtures.test.ts (gitignored /.fixtures/, skipped when absent);
+ * the other adapters are synthetic-only until a real file arrives.
+ * See docs/evidence/m5/importers.md.
  */
 
 function ctx(overrides: Partial<ImportContext> = {}): ImportContext {
@@ -108,11 +110,14 @@ const OPENGYM_CSV = [
 ].join('\n');
 
 describe('registry and detection', () => {
-	test('eight adapters, all labelled unverified against a real export', () => {
+	test('eight adapters; Hevy, Strong and Lyfta verified against real exports', () => {
 		expect(IMPORT_ADAPTERS.map((adapter) => adapter.id)).toEqual([
 			'jefit', 'stronglifts', 'liftosaur', 'hevy', 'fitnotes', 'strong', 'lyfta', 'opengym'
 		]);
-		for (const adapter of IMPORT_ADAPTERS) expect(adapter.verifiedAgainstRealExport).toBe(false);
+		const verified = IMPORT_ADAPTERS.filter((adapter) => adapter.verifiedAgainstRealExport)
+			.map((adapter) => adapter.id)
+			.sort();
+		expect(verified).toEqual(['hevy', 'lyfta', 'strong']);
 	});
 
 	test('each synthetic fixture detects as its own source', () => {
@@ -164,7 +169,8 @@ describe('hevy adapter (synthetic fixture)', () => {
 		expect(push?.date).toBe('2025-03-28');
 		expect(push?.finishedAt).toBe('2025-03-28T18:29:00.000Z');
 		expect(push?.notes).toContain('Imported from Hevy');
-		expect(push?.notes).toContain('Unverified against a real export');
+		expect(push?.notes).toContain('Imported from Hevy on 2026-12-10.');
+		expect(push?.notes).not.toContain('Unverified against a real export');
 		expect(push?.notes).toContain('Felt strong');
 		expect(push?.notes).toContain('Bench Press: Touch and go');
 
@@ -456,6 +462,19 @@ describe('round-1 parsing hardening', () => {
 		const forced = parseSourceDateTime('28/03/2026', 'day-first');
 		expect(forced?.date).toBe('2026-03-28');
 		expect(forced?.ambiguous).toBeUndefined();
+	});
+
+	test('month-name dates read both orders, with AM/PM hours (real Hevy US locale)', () => {
+		const monthFirst = parseSourceDateTime('Oct 13, 2026, 9:50 PM', 'day-first');
+		expect(monthFirst?.date).toBe('2026-10-13');
+		expect(monthFirst?.iso).toBe('2026-10-13T21:50:00.000Z');
+		const midnight = parseSourceDateTime('Oct 13, 2026, 12:05 AM', 'day-first');
+		expect(midnight?.iso).toBe('2026-10-13T00:05:00.000Z');
+		const dayFirst = parseSourceDateTime('13 Oct 2026, 9:50 PM', 'day-first');
+		expect(dayFirst?.date).toBe('2026-10-13');
+		expect(dayFirst?.iso).toBe('2026-10-13T21:50:00.000Z');
+		const synthetic = parseSourceDateTime('28 Mar 2025, 17:29', 'day-first');
+		expect(synthetic?.iso).toBe('2025-03-28T17:29:00.000Z');
 	});
 
 	test('liftosaur rows with only required (target) values are skipped', () => {

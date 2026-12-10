@@ -17,7 +17,7 @@ import { emptyTableError, feedGenericRows } from './generic';
 export const strongAdapter: ImportAdapter = {
 	id: 'strong',
 	label: 'Strong',
-	verifiedAgainstRealExport: false,
+	verifiedAgainstRealExport: true,
 	detect(file) {
 		if (!file.name.toLowerCase().endsWith('.csv')) return false;
 		try {
@@ -32,7 +32,7 @@ export const strongAdapter: ImportAdapter = {
 		if (table.rows.length === 0) {
 			throw emptyTableError('Strong', 'Date, Workout Name, Exercise Name and Set Order');
 		}
-		const builder = new ImportBuilder('strong', 'Strong', false, ctx);
+		const builder = new ImportBuilder('strong', 'Strong', true, ctx);
 		feedGenericRows(
 			builder,
 			table,

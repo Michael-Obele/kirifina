@@ -15,8 +15,10 @@ import { emptyTableError, mapSetTypeText } from './generic';
  * columns title, start_time, end_time, description, exercise_title,
  * superset_id, exercise_notes, set_index, set_type, weight_kg or
  * weight_lbs, reps, distance_km or distance_miles, duration_seconds,
- * rpe. Timestamps look like "28 Mar 2025, 17:29". The unit is always
- * in the column name. The separate measurements export is not a
+ * rpe. Timestamps look like "28 Mar 2025, 17:29" or, in the US
+ * locale, "Oct 13, 2026, 9:50 PM" (the real file verified 2026-12-10
+ * uses the latter). The unit is always in the column name. The
+ * separate measurements export is not a
  * workout file and does not detect as Hevy.
  */
 function setType(text: string): ImportSetType {
@@ -27,7 +29,7 @@ function setType(text: string): ImportSetType {
 export const hevyAdapter: ImportAdapter = {
 	id: 'hevy',
 	label: 'Hevy',
-	verifiedAgainstRealExport: false,
+	verifiedAgainstRealExport: true,
 	detect(file) {
 		if (!file.name.toLowerCase().endsWith('.csv')) return false;
 		try {
@@ -44,7 +46,7 @@ export const hevyAdapter: ImportAdapter = {
 		}
 		const hasKg = hasHeader(table, 'weight_kg');
 		const hasLbs = hasHeader(table, 'weight_lbs');
-		const builder = new ImportBuilder('hevy', 'Hevy', false, ctx);
+		const builder = new ImportBuilder('hevy', 'Hevy', true, ctx);
 
 		for (const row of table.rows) {
 			const title = field(row, 'title');

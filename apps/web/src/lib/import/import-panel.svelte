@@ -24,8 +24,8 @@
 	 * id conflicts), an explicit confirm dialog, then a per-file
 	 * report. Nothing is written before the confirm, and no file ever
 	 * leaves the device: there is no network path in this component.
-	 * Every adapter is labelled unverified against a real export until
-	 * the owner supplies one file per source at the M5 gate.
+	 * Adapters verified against a real export are labelled as such;
+	 * the rest stay labelled unverified until one is checked.
 	 */
 	type ImportPanelProps = {
 		catalogueEntries: ExerciseCatalogueEntry[];
@@ -245,8 +245,9 @@
 			Bring workouts over from another app. The file is read on this device only — nothing is
 			uploaded — and nothing is written until you confirm the preview. Imports always create new
 			workouts; a record whose id already exists here is imported as a new record tied to its
-			source, never overwritten. Every source below is unverified against a real export until a
-			real file from that app has been checked (see the note on each file below).
+			source, never overwritten. Sources verified against a real export say so; the rest are
+			labelled unverified until a real file from that app has been checked (see the note on
+			each file below).
 		</Card.Description>
 	</Card.Header>
 	<Card.Content>
@@ -337,7 +338,7 @@
 						<NativeSelect.Option value="">Auto-detect</NativeSelect.Option>
 						{#each IMPORT_ADAPTERS as adapter (adapter.id)}
 							<NativeSelect.Option value={adapter.id}>
-								{adapter.label} (unverified against a real export)
+								{adapter.label}{adapter.verifiedAgainstRealExport ? '' : ' (unverified against a real export)'}
 							</NativeSelect.Option>
 						{/each}
 					</NativeSelect.Root>
@@ -357,13 +358,22 @@
 
 					{#if item.result !== null}
 						<p class="mt-3 flex flex-wrap items-center gap-2 text-base">
-							<Badge variant="outline" class="h-auto px-2 py-1 text-sm">
-								<Info aria-hidden="true" /> Unverified against a real export
-							</Badge>
-							<span class="text-muted-foreground">
-								{item.result.report.label} is tested against a synthetic file built from its
-								documented export shape only.
-							</span>
+							{#if item.result.report.verifiedAgainstRealExport}
+								<Badge variant="outline" class="h-auto px-2 py-1 text-sm">
+									<Info aria-hidden="true" /> Verified against a real export
+								</Badge>
+								<span class="text-muted-foreground">
+									{item.result.report.label} was checked against a real export file from that app.
+								</span>
+							{:else}
+								<Badge variant="outline" class="h-auto px-2 py-1 text-sm">
+									<Info aria-hidden="true" /> Unverified against a real export
+								</Badge>
+								<span class="text-muted-foreground">
+									{item.result.report.label} is tested against a synthetic file built from its
+									documented export shape only.
+								</span>
+							{/if}
 						</p>
 
 						<ul class="mt-3 list-none space-y-2 p-0" aria-label={'Preview counts for ' + item.fileName}>

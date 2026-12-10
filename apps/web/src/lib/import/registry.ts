@@ -12,10 +12,11 @@ import { opengymAdapter } from './adapters/opengym';
  * Adapter registry (M5-T1). Detection order is most-specific first:
  * sectioned and paired-column shapes (JEFIT, StrongLifts, Liftosaur)
  * before the look-alike one-row-per-set CSVs, the generic openGym CSV
- * mapping last. Every adapter is unverified against a real export
- * until the owner supplies one file per source at the M5 gate; the
- * importer labels them so, and docs/evidence/m5/importers.md records
- * which sources still need a real file.
+ * mapping last. Hevy, Strong and Lyfta are verified against real
+ * export files (2026-12-10, see real-fixtures.test.ts); every other
+ * adapter is unverified until a real file from its app is checked.
+ * The importer labels them so, and docs/evidence/m5/importers.md
+ * records which sources still need a real file.
  */
 export const IMPORT_ADAPTERS: readonly ImportAdapter[] = [
 	jefitAdapter,

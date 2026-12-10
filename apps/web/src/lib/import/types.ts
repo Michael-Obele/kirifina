@@ -53,8 +53,10 @@ export interface SkippedImportRow {
 export interface ImportReport {
 	adapterId: string;
 	label: string;
-	/** False for every adapter today: no real export file has been
-	 * supplied yet, so each adapter is labelled unverified. */
+	/** True only for adapters verified against a real export file
+	 * from that app (see docs/evidence/m5/importers.md). Hevy,
+	 * Strong and Lyfta were verified 2026-12-10; the rest remain
+	 * labelled unverified. */
 	verifiedAgainstRealExport: boolean;
 	imported: number;
 	workouts: number;

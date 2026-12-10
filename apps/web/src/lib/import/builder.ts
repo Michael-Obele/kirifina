@@ -188,7 +188,8 @@ function buildParsed(
  * - 2026-03-28, 2026-03-28 17:29(:00), ISO with T and an optional zone
  *   (a zoned value is converted to UTC, so its date is the UTC date)
  * - 2026/03/28 with an optional time (StrongLifts)
- * - 28 Mar 2025, 17:29 (Hevy)
+ * - 28 Mar 2025, 17:29 (Hevy) and Oct 13, 2026, 9:50 PM (Hevy US
+ *   locale, month name first with a 12-hour clock)
  * - 28-03-2026 (FitNotes Android writes dd-mm-yyyy — its own sample
  *   rows with days above 12 pin the order; assumed dd-mm throughout)
  * - 03/28/2026 (month-first US, only when the year comes last in
@@ -230,6 +231,22 @@ function buildNumericParsed(
 	return ambiguous ? { ...parsed, ambiguous: true } : parsed;
 }
 
+/** Hour from a 12-hour clock cell, or null when the meridiem is
+ * present but the hour is outside 1-12. A missing hour stays null
+ * (date-only) and a missing meridiem leaves the 24-hour value. */
+function hourWithMeridiem(
+	hourText: string | undefined,
+	meridiemText: string | undefined
+): number | null {
+	if (hourText === undefined) return null;
+	const hour = Number(hourText);
+	if (meridiemText === undefined) return hour;
+	if (hour < 1 || hour > 12) return null;
+	const meridiem = meridiemText.toLowerCase();
+	if (meridiem === 'am') return hour === 12 ? 0 : hour;
+	return hour === 12 ? 12 : hour + 12;
+}
+
 export function parseSourceDateTime(
 	raw: string,
 	options?: SourceDateParseOptions | SourceDateOrder
@@ -267,15 +284,39 @@ export function parseSourceDateTime(
 		);
 	}
 
-	const hevyStyle = /^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})(?:,\s*(\d{1,2}):(\d{2})(?::(\d{2}))?)?/.exec(value);
+	const hevyStyle =
+		/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})(?:,?\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AaPp][Mm])?)?/.exec(
+			value
+		);
 	if (hevyStyle !== null) {
 		const month = MONTHS[hevyStyle[2].toLowerCase()];
 		if (month === undefined) return null;
+		const hour = hourWithMeridiem(hevyStyle[4], hevyStyle[7]);
+		if (hevyStyle[4] !== undefined && hour === null) return null;
 		return buildParsed(
 			Number(hevyStyle[3]), month, Number(hevyStyle[1]),
-			hevyStyle[4] === undefined ? null : Number(hevyStyle[4]),
+			hour,
 			hevyStyle[5] === undefined ? null : Number(hevyStyle[5]),
 			hevyStyle[6] === undefined ? null : Number(hevyStyle[6])
+		);
+	}
+
+	// Hevy US locale writes the month name first on a 12-hour clock:
+	// "Oct 13, 2026, 9:50 PM" (seen in a real export 2026-12-10).
+	const monthFirstStyle =
+		/^([A-Za-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})(?:,?\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AaPp][Mm])?)?/i.exec(
+			value
+		);
+	if (monthFirstStyle !== null) {
+		const month = MONTHS[monthFirstStyle[1].toLowerCase()];
+		if (month === undefined) return null;
+		const hour = hourWithMeridiem(monthFirstStyle[4], monthFirstStyle[7]);
+		if (monthFirstStyle[4] !== undefined && hour === null) return null;
+		return buildParsed(
+			Number(monthFirstStyle[3]), month, Number(monthFirstStyle[2]),
+			hour,
+			monthFirstStyle[5] === undefined ? null : Number(monthFirstStyle[5]),
+			monthFirstStyle[6] === undefined ? null : Number(monthFirstStyle[6])
 		);
 	}
 
