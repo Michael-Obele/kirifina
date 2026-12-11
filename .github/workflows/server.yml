@@ -4,12 +4,22 @@ name: Server
 # Paths name apps/server and packages/shared plus this file
 # (plan/platforms.md).
 #
+# A v* tag push runs the tests on the tagged commit; this workflow
+# publishes no release asset (tests only, see README).
+#
 # No container image job: M6 shipped a Docker Postgres for local
 # development and tests (apps/server/docker-compose.yml) but no server
 # Dockerfile or image, so per plan this workflow builds no image.
 
 on:
   push:
+    # Path filters are not evaluated for tag pushes, so a v* tag runs
+    # the build jobs regardless of paths; branch pushes still need both
+    # a branch match and a matching path. Only v* tags trigger.
+    branches:
+      - "**"
+    tags:
+      - "v*"
     paths:
       - "apps/server/**"
       - "packages/shared/**"

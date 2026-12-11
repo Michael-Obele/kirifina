@@ -6,9 +6,19 @@ name: Web
 # dependency-only change still runs the licence gate below.
 # On a push to main the deploy job additionally publishes the static
 # build to GitHub Pages (zero-credential OIDC deployment; no secrets).
+# On a v* tag push the publish job uploads a zip of the static build
+# to the GitHub Release for that tag. It is the only job here with
+# contents: write; every other job keeps the workflow default read.
 
 on:
   push:
+    # Path filters are not evaluated for tag pushes, so a v* tag runs
+    # the build jobs regardless of paths; branch pushes still need both
+    # a branch match and a matching path. Only v* tags trigger.
+    branches:
+      - "**"
+    tags:
+      - "v*"
     paths:
       - "apps/web/**"
       - "packages/shared/**"
@@ -56,6 +66,18 @@ jobs:
           key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
           restore-keys: |
             ${{ runner.os }}-bun-
+
+      - name: Verify tag matches version
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          version="$(bun -e 'console.log(JSON.parse(await Bun.file("package.json").text()).version)')"
+          if [ "v$version" != "$RELEASE_TAG" ]; then
+            echo "::error::Tag $RELEASE_TAG does not match package.json version v$version. Bump the version in every version site (bun run version:check), commit, then tag v$version."
+            exit 1
+          fi
+          bun run version:check
 
       - name: Install (frozen lockfile)
         run: bun install --frozen-lockfile
@@ -136,3 +158,78 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
+
+  publish:
+    name: Publish web build to GitHub Release
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+
+      - name: Verify tag matches version
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          version="$(bun -e 'console.log(JSON.parse(await Bun.file("package.json").text()).version)')"
+          if [ "v$version" != "$RELEASE_TAG" ]; then
+            echo "::error::Tag $RELEASE_TAG does not match package.json version v$version. Bump the version in every version site (bun run version:check), commit, then tag v$version."
+            exit 1
+          fi
+          bun run version:check
+
+      - name: Download web-static artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: web-static
+          path: release-assets/web-static
+
+      # The three publish jobs race to create the release; HTTP 422
+      # here means another job created it first, so it is tolerated
+      # and the upload below retries with --clobber.
+      - name: Publish web zip to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          mkdir -p release-bundle
+          (cd release-assets/web-static && zip -r "$GITHUB_WORKSPACE/release-bundle/kirifina-${RELEASE_TAG}-web.zip" . >/dev/null)
+          files=("release-bundle/kirifina-${RELEASE_TAG}-web.zip")
+          create_log="$(mktemp)"
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Release $RELEASE_TAG already exists."
+          elif gh release create "$RELEASE_TAG" --title "$RELEASE_TAG" --generate-notes --verify-tag >"$create_log" 2>&1; then
+            cat "$create_log"
+          elif gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Release $RELEASE_TAG was created by a concurrent publish job; continuing."
+          elif grep -Eq '422|already_exists' "$create_log"; then
+            echo "Release $RELEASE_TAG was created by a concurrent publish job; continuing."
+          else
+            cat "$create_log" >&2
+            echo "::error::Failed to create release $RELEASE_TAG."
+            exit 1
+          fi
+          attempt=1
+          while [ "$attempt" -le 5 ]; do
+            if gh release upload "$RELEASE_TAG" "${files[@]}" --clobber; then
+              echo "Uploaded ${#files[@]} asset(s) to release $RELEASE_TAG."
+              break
+            fi
+            if [ "$attempt" -eq 5 ]; then
+              echo "::error::Failed to upload assets to release $RELEASE_TAG after 5 attempts."
+              exit 1
+            fi
+            echo "Upload attempt $attempt failed; retrying in $((attempt * 2))s."
+            sleep $((attempt * 2))
+            attempt=$((attempt + 1))
+          done
