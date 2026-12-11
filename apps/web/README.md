@@ -51,4 +51,26 @@ To create a production version of your app:
 npm run build
 ```
 
+## Android local sync drill (debug build only)
+
+Production sync is HTTPS-only: the client accepts plain HTTP only for
+loopback hosts, and the release Android build permits no cleartext
+traffic. For a local emulator drill, use a debug build instead:
+
+1. Start the server on port 3100 (see `apps/server/README.md`).
+2. Build and install the debug APK (`bunx cap sync android`, then
+   Gradle `assembleDebug`).
+3. Run `adb reverse tcp:3100 tcp:3100` so the emulator's localhost
+   reaches the host server.
+4. In the app, open More, then Server, and set the server address to
+   `http://localhost:3100`. Sign in or create an account, then sync.
+
+The allowance lives only in `android/app/src/debug/` (manifest overlay
+plus a loopback-scoped network security config) and in
+`BuildConfig.DEBUG`-gated mixed-content and cookie settings in
+`MainActivity` (the WebView otherwise refuses the cross-origin
+session cookie from the loopback server).
+The release manifest and Capacitor config stay HTTPS-only.
+
+
 You can preview the production build with `npm run preview`.

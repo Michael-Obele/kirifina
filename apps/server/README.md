@@ -35,6 +35,23 @@ trusted by Better Auth in addition to `TRUSTED_ORIGINS`.
 Browser and WebView clients always send `Origin` on POSTs, which the
 auth cookie endpoints require.
 
+## Android local drill (debug build, loopback HTTP)
+
+Production clients must use HTTPS: the client rejects plain HTTP to
+any non-loopback host, and release Android builds permit no cleartext
+traffic. For an emulator drill against this server, use a debug
+Android build (see `apps/web/README.md`), start this server on port
+3100, run `adb reverse tcp:3100 tcp:3100`, then set the server
+address in the app to `http://localhost:3100`. The debug build allows
+that loopback cleartext and mixed-content fetch only; nothing about
+the release build or this server's TLS posture changes, and a real
+deployment still sits behind HTTPS. In development and test only,
+the server also sends session cookies as `SameSite=None; Secure`
+(`devCrossSiteCookies` in `src/config.ts`), because the WebView will
+not store or send the default `SameSite=Lax` cookie on the
+cross-origin fetch from `https://localhost` to the loopback server.
+Production keeps the default Lax cookies.
+
 ## CORS and trusted origins
 
 The static web client, the Capacitor shell, and the Tauri shell run

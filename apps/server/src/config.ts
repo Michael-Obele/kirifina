@@ -30,6 +30,11 @@ export interface ServerConfig {
   trustedOrigins: string[];
   /** Public server origin from BETTER_AUTH_URL, when set; always trusted by auth. */
   baseUrl?: string;
+  /** Development/test only: session cookies get SameSite=None; Secure so
+   * the Capacitor WebView (https://localhost origin) can store and send
+   * them to a loopback HTTP server. Always false in production, where
+   * the default SameSite=Lax cookies apply. */
+  devCrossSiteCookies: boolean;
 }
 
 type Env = Record<string, string | undefined>;
@@ -290,6 +295,9 @@ export function loadConfig(env: Env = Bun.env): ServerConfig {
     authSecret: env.BETTER_AUTH_SECRET as string,
     trustedOrigins: parseTrustedOrigins(env.TRUSTED_ORIGINS, env),
     baseUrl,
+    devCrossSiteCookies:
+      env.NODE_ENV?.trim().toLowerCase() === "development" ||
+      env.NODE_ENV?.trim().toLowerCase() === "test",
     ai: parseAiConfig(env),
   };
 }

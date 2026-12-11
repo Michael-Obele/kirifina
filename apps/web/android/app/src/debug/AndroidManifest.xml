@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Debug builds only: sources under src/debug merge only into the
+         debug variant, never release. Allows cleartext HTTP to a loopback
+         server for local drills (adb reverse + http://localhost:3100);
+         the network security config below keeps it loopback-scoped. -->
+    <application
+        android:networkSecurityConfig="@xml/network_security_config_debug"
+        android:usesCleartextTraffic="true" />
+</manifest>

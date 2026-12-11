@@ -60,6 +60,7 @@ export function createTestContext(
     databaseUrl: TEST_DATABASE_URL,
     authSecret: TEST_SECRET,
     trustedOrigins: options.trustedOrigins ?? [...DEFAULT_TRUSTED_ORIGINS],
+    devCrossSiteCookies: true,
     ai: {
       timeoutMs: DEFAULT_AI_TIMEOUT_MS,
       dailyLimit: DEFAULT_AI_DAILY_LIMIT,

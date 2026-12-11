@@ -25,6 +25,18 @@ export function createAuth(db: Db, config: ServerConfig) {
   ];
   return betterAuth({
     ...(config.baseUrl ? { baseURL: config.baseUrl } : {}),
+    // Dev/test only (config.devCrossSiteCookies): the Capacitor WebView
+    // runs on https://localhost and will not store or send the default
+    // SameSite=Lax session cookie on fetches to a loopback HTTP server,
+    // so local Android sync drills need SameSite=None; Secure here.
+    // Production keeps the Better Auth defaults unchanged.
+    ...(config.devCrossSiteCookies
+      ? {
+          advanced: {
+            defaultCookieAttributes: { sameSite: "none", secure: true },
+          },
+        }
+      : {}),
     secret: config.authSecret,
     trustedOrigins,
     database: drizzleAdapter(db, {

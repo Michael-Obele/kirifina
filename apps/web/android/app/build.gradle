@@ -27,6 +27,10 @@ def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
 android {
     namespace = "com.michaelobele.kirifina"
+    // MainActivity gates debug-only mixed content on BuildConfig.DEBUG.
+    buildFeatures {
+        buildConfig = true
+    }
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "com.michaelobele.kirifina"

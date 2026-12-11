@@ -53,6 +53,23 @@ describe("loadConfig", () => {
     expect(cfg.baseUrl).toBeUndefined();
   });
 
+  test("dev cross-site cookies are on only in development/test, never production", () => {
+    const base = {
+      DATABASE_URL: "postgres://x/y",
+      BETTER_AUTH_SECRET: "s3cr3t-value",
+    };
+    expect(loadConfig({ ...base, NODE_ENV: "development" }).devCrossSiteCookies).toBe(true);
+    expect(loadConfig({ ...base, NODE_ENV: "test" }).devCrossSiteCookies).toBe(true);
+    expect(
+      loadConfig({ ...base, NODE_ENV: "production", TRUSTED_ORIGINS: "https://app.example.com" })
+        .devCrossSiteCookies,
+    ).toBe(false);
+    expect(
+      loadConfig({ ...base, NODE_ENV: "staging", TRUSTED_ORIGINS: "https://app.example.com" })
+        .devCrossSiteCookies,
+    ).toBe(false);
+  });
+
   test("fails closed unless NODE_ENV is explicitly development or test", () => {
     const base = {
       DATABASE_URL: "postgres://x/y",

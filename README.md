@@ -120,6 +120,12 @@ cd android
 
 Output: `apps/web/android/app/build/outputs/apk/debug/app-debug.apk`.
 
+Local sync drill: debug builds only may use plain HTTP to a loopback
+server (`adb reverse tcp:3100 tcp:3100`, server address
+`http://localhost:3100` in the app). The allowance is a `src/debug`
+manifest overlay plus a `BuildConfig.DEBUG`-gated WebView setting;
+release builds stay HTTPS-only with no cleartext traffic.
+
 Signed release (parked human step): the owner creates the upload
 keystore with `keytool` on their own machine, outside git and backed
 up by the owner; this repo never creates or stores one. For CI, add
