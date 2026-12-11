@@ -2,6 +2,7 @@
 	import { ArrowLeft, Scale } from '@lucide/svelte';
 	import * as Card from '$lib/components/ui/card/index.js';
 	import { Button } from '$lib/components/ui/button/index.js';
+	import BrandMark from '$lib/components/brand-mark.svelte';
 	import { APP_VERSION, INVENTORY_COUNTS } from '$lib/licences/licence-data.generated.ts';
 </script>
 
@@ -21,7 +22,10 @@
 
 	<Card.Root class="mt-6 w-full">
 		<Card.Header>
-			<Card.Title class="font-heading text-2xl uppercase tracking-wide">Kirifina {APP_VERSION}</Card.Title>
+			<div class="flex items-center gap-3">
+				<BrandMark decorative class="size-9 shrink-0" />
+				<Card.Title class="font-heading text-2xl uppercase tracking-wide">Kirifina {APP_VERSION}</Card.Title>
+			</div>
 			<Card.Description class="text-base">
 				Copyright (c) 2026 Michael-Obele. All rights reserved. Kirifina is publicly readable
 				source, not open source: no licence to use, copy or redistribute the Kirifina code is

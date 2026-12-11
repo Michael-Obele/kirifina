@@ -5,6 +5,7 @@
 	import * as Card from '$lib/components/ui/card/index.js';
 	import { Input } from '$lib/components/ui/input/index.js';
 	import { Label } from '$lib/components/ui/label/index.js';
+	import BrandMark from '$lib/components/brand-mark.svelte';
 	import ThemeToggle from '$lib/components/theme-toggle.svelte';
 	import { BACKUP_ENTITIES } from '$lib/backup/entities';
 	import {
@@ -235,7 +236,7 @@
 		class="flex min-h-16 items-center justify-between gap-4 border-b border-border px-4 sm:px-6 lg:px-8"
 	>
 		<p class="flex items-center gap-3">
-			<span aria-hidden="true" class="block size-3.5 shrink-0 bg-primary"></span>
+			<BrandMark decorative class="size-7 shrink-0" />
 			<span class="font-heading text-2xl font-semibold uppercase leading-none tracking-wide">
 				Kirifina
 			</span>

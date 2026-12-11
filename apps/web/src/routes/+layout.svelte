@@ -1,10 +1,10 @@
 <script lang="ts">
 	import './layout.css';
-	import favicon from '#lib/assets/favicon.svg';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { ModeWatcher } from 'mode-watcher';
 	import AppNav from '$lib/components/app-nav.svelte';
+	import BrandMark from '$lib/components/brand-mark.svelte';
 	import ThemeToggle from '$lib/components/theme-toggle.svelte';
 	import { checkDeviceStores } from '$lib/data/purge-store';
 	import type { StoreHealth } from '$lib/data/store-health';
@@ -98,7 +98,6 @@
 
 <svelte:head>
 	<title>{pageTitle}</title>
-	<link rel="icon" href={favicon} />
 </svelte:head>
 
 <ModeWatcher />
@@ -110,7 +109,7 @@
 	>
 		<div class="text-center">
 			<p class="flex items-center justify-center gap-3">
-				<span aria-hidden="true" class="block size-3.5 shrink-0 bg-primary"></span>
+				<BrandMark decorative class="size-8 shrink-0" />
 				<span class="font-heading text-2xl font-semibold uppercase leading-none tracking-wide">
 					Kirifina
 				</span>
@@ -163,7 +162,7 @@
 			class="flex min-h-16 items-center justify-between gap-4 border-b border-border px-4 sm:px-6 lg:px-8"
 		>
 			<p class="flex items-center gap-3 md:hidden">
-				<span aria-hidden="true" class="block size-3.5 shrink-0 bg-primary"></span>
+				<BrandMark decorative class="size-7 shrink-0" />
 				<span class="font-heading text-2xl font-semibold uppercase leading-none tracking-wide">
 					Kirifina
 				</span>

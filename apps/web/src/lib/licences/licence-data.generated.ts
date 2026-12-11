@@ -20,7 +20,7 @@ export type FeaturedLicenceSource = {
 	text: string;
 };
 export const APP_VERSION = "0.1.0";
-export const INVENTORY_COUNTS = {"lockfilePackages":424,"runtime":126,"dev":295,"asset":3,"shippedWeb":106,"unresolvedLicences":0,"artExercises":302,"artFiles":906,"featuredSources":7} as const;
+export const INVENTORY_COUNTS = {"lockfilePackages":424,"runtime":126,"dev":295,"asset":3,"shippedWeb":106,"unresolvedLicences":0,"artExercises":302,"artFiles":906,"featuredSources":6} as const;
 export const FEATURED_SOURCES: FeaturedLicenceSource[] = [
 	{
 		"id": "workout-guide",
@@ -83,16 +83,6 @@ export const FEATURED_SOURCES: FeaturedLicenceSource[] = [
 		"licenceUrl": "https://opensource.org/license/mit",
 		"detail": "Anatomical polygon data in apps/web/src/lib/components/body-map-data.ts. Upstream combined entries were deduplicated; no upstream React components were copied.",
 		"text": "MIT License\n\nCopyright (c) 2026 Plexa (https://www.plexapro.com)\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
-	},
-	{
-		"id": "favicon",
-		"kind": "asset",
-		"name": "App favicon (Svelte logo)",
-		"attribution": "Svelte project (https://github.com/sveltejs/svelte)",
-		"licence": "MIT",
-		"licenceUrl": "https://opensource.org/license/mit",
-		"detail": "apps/web/src/lib/assets/favicon.svg, the Svelte logo used as the app icon placeholder.",
-		"text": "MIT License\n\nCopyright (c) the Svelte contributors\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
 	}
 ];
 export const LICENCE_TEXTS: string[] = [

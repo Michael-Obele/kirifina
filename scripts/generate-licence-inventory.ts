@@ -539,16 +539,6 @@ export async function buildInventory(root: string): Promise<{
         "combined entries were deduplicated; no upstream React components were copied.",
       text: MIT_TEMPLATE("2026 Plexa (https://www.plexapro.com)"),
     },
-    {
-      id: "favicon",
-      kind: "asset",
-      name: "App favicon (Svelte logo)",
-      attribution: "Svelte project (https://github.com/sveltejs/svelte)",
-      licence: "MIT",
-      licenceUrl: LICENCE_URLS.MIT,
-      detail: "apps/web/src/lib/assets/favicon.svg, the Svelte logo used as the app icon placeholder.",
-      text: MIT_TEMPLATE("the Svelte contributors"),
-    },
   ];
 
   const otherAssets: Array<Record<string, unknown>> = [
@@ -572,13 +562,6 @@ export async function buildInventory(root: string): Promise<{
       licence: "MIT",
       licenceUrl: LICENCE_URLS.MIT,
       attribution: "Copyright (c) 2026 Plexa (https://www.plexapro.com)",
-    },
-    {
-      kind: "asset",
-      path: "apps/web/src/lib/assets/favicon.svg",
-      licence: "MIT",
-      licenceUrl: LICENCE_URLS.MIT,
-      attribution: "Svelte project",
     },
     {
       kind: "font",
