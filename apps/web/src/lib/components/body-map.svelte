@@ -6,9 +6,14 @@
 	import { regionLabel } from '$lib/catalogue/filter';
 	import {
 		BACK_BASE_POLYGONS,
+		BACK_OFFSET_X,
 		BACK_REGION_POLYGONS,
+		BODY_REGION_RENDER_ORDER,
 		FRONT_BASE_POLYGONS,
-		FRONT_REGION_POLYGONS
+		FRONT_REGION_POLYGONS,
+		FULL_BODY_CHIP,
+		bodyRegionAtPoint,
+		isInFullBodyChip
 	} from './body-map-data.js';
 
 	type BodyMapProps = {
@@ -21,10 +26,7 @@
 	const selectedSet = $derived(new Set<BodyRegion>(selected));
 
 	// Figure-local coordinates are x 0-100, y 0-220 (upstream data). The back
-	// figure is the same drawing translated by this offset.
-	const BACK_OFFSET_X = 112;
-	const MIN_HIT_UNITS = 34;
-	const HIT_PADDING = 2;
+	// figure is the same drawing translated by BACK_OFFSET_X.
 
 	function isSelected(region: BodyRegion): boolean {
 		return selectedSet.has(region);
@@ -38,16 +40,67 @@
 		return isSelected('full-body') ? 'full-body-shape is-selected' : 'full-body-shape';
 	}
 
+	function fullBodyChipClass(): string {
+		return isSelected('full-body') ? 'full-body-chip is-selected' : 'full-body-chip';
+	}
+
 	function regionAriaLabel(region: BodyRegion): string {
 		const label = regionLabel(region);
 		return isSelected(region) ? label + ', selected' : label + ', not selected';
 	}
 
-	// Native buttons activate with Enter on keydown and with Space on
-	// keyup; holding a key down fires auto-repeat keydowns, which must
-	// never toggle a region more than once.
-	function handleKeydown(event: KeyboardEvent, region: BodyRegion): void {
+	async function removeRegion(region: BodyRegion): Promise<void> {
+		if (!isSelected(region)) return;
+		onToggle(region);
+		await tick();
+		document.getElementById('region-toggle-' + region)?.focus();
+	}
+
+	function nearFullBodyBorder(x: number, y: number): boolean {
+		const minX = -5;
+		const minY = -5;
+		const maxX = 217;
+		const maxY = 227;
+		const inside = x >= minX && x <= maxX && y >= minY && y <= maxY;
+		const distance = inside
+			? Math.min(x - minX, maxX - x, y - minY, maxY - y)
+			: Math.hypot(x - Math.min(maxX, Math.max(minX, x)), y - Math.min(maxY, Math.max(minY, y)));
+		return distance <= 8;
+	}
+
+	// Pointer taps resolve in figure coordinates: inside a polygon wins
+	// over the nearest-polygon fallback, so a tap on a visible region can
+	// never toggle a neighbour (see bodyRegionAtPoint). A synthetic click
+	// with no pointer position (detail 0, e.g. assistive tech) falls back
+	// to the region group it was dispatched on.
+	function regionAtEvent(event: MouseEvent): BodyRegion | null {
+		const targetRegion = regionFromEventTarget(event);
+		if (event.detail === 0) return targetRegion;
+		const svg = event.currentTarget as SVGSVGElement | null;
+		const matrix = svg?.getScreenCTM();
+		if (svg === null || matrix === null || matrix === undefined) return targetRegion;
+		const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+		if (point.x < -20 || point.x > 244 || point.y < -20 || point.y > 268) return targetRegion;
+		if (isInFullBodyChip(point.x, point.y)) return 'full-body';
+		const region = bodyRegionAtPoint(point.x, point.y);
+		if (region !== null) return region;
+		if (nearFullBodyBorder(point.x, point.y)) return 'full-body';
+		return targetRegion;
+	}
+
+	function regionFromEventTarget(event: Event): BodyRegion | null {
+		const raw = (event.target as Element | null)?.closest?.('[data-body-region]')?.getAttribute('data-body-region');
+		return raw !== undefined && raw !== null && (BodyRegions as readonly string[]).includes(raw)
+			? (raw as BodyRegion)
+			: null;
+	}
+
+	// Keyboard operation is delegated from the focusable region groups to
+	// the svg; Enter toggles on keydown, Space on keyup, once per press.
+	function handleSvgKeydown(event: KeyboardEvent): void {
 		if (event.repeat) return;
+		const region = regionFromEventTarget(event);
+		if (region === null) return;
 		if (event.key === 'Enter') {
 			event.preventDefault();
 			onToggle(region);
@@ -56,19 +109,19 @@
 		}
 	}
 
-	function handleKeyup(event: KeyboardEvent, region: BodyRegion): void {
+	function handleSvgKeyup(event: KeyboardEvent): void {
 		if (event.repeat) return;
-		if (event.key === ' ') {
+		if (event.key !== ' ') return;
+		const region = regionFromEventTarget(event);
+		if (region !== null) {
 			event.preventDefault();
 			onToggle(region);
 		}
 	}
 
-	async function removeRegion(region: BodyRegion): Promise<void> {
-		if (!isSelected(region)) return;
-		onToggle(region);
-		await tick();
-		document.getElementById('region-toggle-' + region)?.focus();
+	function handleSvgClick(event: MouseEvent): void {
+		const region = regionAtEvent(event);
+		if (region !== null) onToggle(region);
 	}
 
 	type Box = { minX: number; minY: number; maxX: number; maxY: number };
@@ -90,26 +143,6 @@
 
 	function round1(value: number): number {
 		return Math.round(value * 10) / 10;
-	}
-
-	// Transparent hit rect per polygon: at least MIN_HIT_UNITS square in
-	// figure units (about 48px at a 320px viewport), expanded mostly away
-	// from the figure centre so it spills into empty space, not neighbours.
-	function hitRect(points: string): { x: number; y: number; width: number; height: number } {
-		const box = polygonBox(points);
-		const paddedW = box.maxX - box.minX + HIT_PADDING * 2;
-		const paddedH = box.maxY - box.minY + HIT_PADDING * 2;
-		const width = Math.max(paddedW, MIN_HIT_UNITS);
-		const height = Math.max(paddedH, MIN_HIT_UNITS);
-		const extraW = width - paddedW;
-		const extraH = height - paddedH;
-		const centreX = (box.minX + box.maxX) / 2;
-		const leftExtra = centreX >= 50 ? extraW * 0.2 : extraW * 0.8;
-		// Keep the rect inside the viewBox (figure-local x -4..104, y -4..228)
-		// so outward spill at the figure edges stays clickable, not clipped.
-		const x = Math.min(Math.max(box.minX - HIT_PADDING - leftExtra, -4), 104 - width);
-		const y = Math.min(Math.max(box.minY - HIT_PADDING - extraH / 2, -4), 228 - height);
-		return { x: round1(x), y: round1(y), width: round1(width), height: round1(height) };
 	}
 
 	type MarkerPoint = { x: number; y: number };
@@ -163,10 +196,6 @@
 
 {#snippet sideShapes(region: BodyRegion, polygons: readonly string[])}
 	{#each polygons as points (points)}
-		{@const hit = hitRect(points)}
-		<rect x={hit.x} y={hit.y} width={hit.width} height={hit.height} class="region-hit" data-hit-region={region} />
-	{/each}
-	{#each polygons as points (points)}
 		<polygon points={points} class={shapeClass(region)} />
 	{/each}
 {/snippet}
@@ -179,9 +208,6 @@
 		data-body-region={region}
 		aria-pressed={isSelected(region)}
 		aria-label={regionAriaLabel(region)}
-		onclick={() => onToggle(region)}
-		onkeydown={(event) => handleKeydown(event, region)}
-		onkeyup={(event) => handleKeyup(event, region)}
 	>
 		{@render sideShapes(region, FRONT_REGION_POLYGONS[region] ?? [])}
 		<g transform="translate(112 0)">
@@ -196,12 +222,16 @@
 		bold outline and a tick, so selection never depends on colour alone.
 	</p>
 
+	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 	<svg
 		viewBox="-6 -6 224 248"
 		class="relative left-1/2 mt-4 block w-[calc(100%_+_5rem)] max-w-xl -translate-x-1/2"
 		role="group"
 		aria-label="Body map, front and back views"
 		aria-describedby="body-map-hint"
+		onclick={handleSvgClick}
+		onkeydown={handleSvgKeydown}
+		onkeyup={handleSvgKeyup}
 	>
 		<title>Body map: front and back views</title>
 
@@ -212,13 +242,17 @@
 			data-body-region="full-body"
 			aria-pressed={isSelected('full-body')}
 			aria-label={regionAriaLabel('full-body')}
-			onclick={() => onToggle('full-body')}
-			onkeydown={(event) => handleKeydown(event, 'full-body')}
-			onkeyup={(event) => handleKeyup(event, 'full-body')}
 		>
-			<rect x="-5" y="-5" width="222" height="232" class="full-body-hit" data-hit-region="full-body" />
 			<rect x="-5" y="-5" width="222" height="232" class={fullBodyClass()} />
-			<text x="111" y="7" text-anchor="middle" class="svg-label svg-label-full">Full body</text>
+			<rect
+				x={FULL_BODY_CHIP.minX}
+				y={FULL_BODY_CHIP.minY}
+				width={FULL_BODY_CHIP.maxX - FULL_BODY_CHIP.minX}
+				height={FULL_BODY_CHIP.maxY - FULL_BODY_CHIP.minY}
+				rx="6"
+				class={fullBodyChipClass()}
+			/>
+			<text x="111" y="8" text-anchor="middle" dominant-baseline="central" class="svg-label svg-label-full">Full body</text>
 		</g>
 
 		<g class="non-interactive" aria-hidden="true">
@@ -232,17 +266,9 @@
 			</g>
 		</g>
 
-		{@render regionGroup('back')}
-		{@render regionGroup('core')}
-		{@render regionGroup('chest')}
-		{@render regionGroup('glutes')}
-		{@render regionGroup('quadriceps')}
-		{@render regionGroup('hamstrings')}
-		{@render regionGroup('calves')}
-		{@render regionGroup('triceps')}
-		{@render regionGroup('biceps')}
-		{@render regionGroup('shoulders')}
-		{@render regionGroup('forearms')}
+		{#each BODY_REGION_RENDER_ORDER as region (region)}
+			{@render regionGroup(region)}
+		{/each}
 
 		{#each BodyRegions as region (region)}
 			{@render checkMarker(region)}
@@ -252,7 +278,7 @@
 		<text x="162" y="240" text-anchor="middle" class="svg-label" aria-hidden="true">Back</text>
 	</svg>
 
-	<p class="mt-2 text-base font-semibold">Muscle list</p>
+	<h2 class="mt-2 text-base font-semibold">Muscle list</h2>
 	<p class="mt-1 max-w-prose text-base leading-relaxed text-muted-foreground">
 		The same choices as the figure, as text. Use the cross button to remove a selected muscle.
 	</p>
@@ -341,16 +367,23 @@
 		stroke: var(--ring);
 		stroke-width: 4.5;
 	}
-	.full-body-hit {
-		fill: none;
-		stroke: transparent;
-		stroke-width: 10;
-		pointer-events: stroke;
+	.full-body-chip {
+		fill: var(--background);
+		stroke: var(--muted-foreground);
+		stroke-width: 1.6;
+		stroke-dasharray: 5 4;
+		transition:
+			stroke var(--motion-fast) ease,
+			stroke-width var(--motion-fast) ease;
 	}
-	.region-hit {
-		fill: transparent;
-		stroke: none;
-		pointer-events: all;
+	.full-body-chip.is-selected {
+		stroke: var(--primary);
+		stroke-width: 3.2;
+		stroke-dasharray: none;
+	}
+	.body-region:focus-visible .full-body-chip {
+		stroke: var(--ring);
+		stroke-width: 4;
 	}
 	.base-shape {
 		fill: var(--muted);
@@ -390,7 +423,8 @@
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.region-shape,
-		.full-body-shape {
+		.full-body-shape,
+		.full-body-chip {
 			transition: none;
 		}
 	}

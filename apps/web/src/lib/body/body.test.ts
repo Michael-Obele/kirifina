@@ -405,8 +405,8 @@ describe('bodySeriesForKind', () => {
 		const chest = bodyRecord({ date: '2026-12-03', kind: 'chest', value: 100, unit: 'cm' });
 		const records = [later, deleted, chest, earlier];
 		expect(bodySeriesForKind(records, 'weight', 'metric')).toEqual([
-			{ date: '2026-12-01', canonicalValue: 80, displayValue: 80 },
-			{ date: '2026-12-08', canonicalValue: 82, displayValue: 82 }
+			{ recordId: earlier.id, date: '2026-12-01', canonicalValue: 80, displayValue: 80 },
+			{ recordId: later.id, date: '2026-12-08', canonicalValue: 82, displayValue: 82 }
 		]);
 		const imperial = bodySeriesForKind(records, 'weight', 'imperial');
 		expect(imperial[0]?.displayValue).toBeCloseTo(80 * 2.2046226218, 6);

@@ -48,6 +48,7 @@
 	});
 	const rows = $derived(
 		series.map((point) => ({
+			recordId: point.recordId,
 			dateObj: new Date(point.date + 'T00:00:00'),
 			date: point.date,
 			value: point.displayValue,
@@ -171,7 +172,7 @@
 					</tr>
 				</thead>
 				<tbody>
-					{#each series as point (point.date)}
+					{#each series as point (point.recordId)}
 						<tr class="border-t border-border">
 							<th scope="row" class="py-2 pr-3 font-medium">{formatDateLong(point.date)}</th>
 							<td class="py-2 pl-3 text-right tabular-nums">

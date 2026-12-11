@@ -64,6 +64,7 @@
 	});
 
 	function stepFrame(delta: number): void {
+		playing = false;
 		frameIndex = (frameIndex + delta + FRAME_COUNT) % FRAME_COUNT;
 	}
 </script>

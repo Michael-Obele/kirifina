@@ -16,6 +16,7 @@
 
 	const rows = $derived(
 		points.map((point) => ({
+			workoutId: point.workoutId,
 			date: new Date(point.date + 'T00:00:00'),
 			dateLabel: point.date,
 			minutes: point.durationMinutes,
@@ -110,7 +111,7 @@
 					</tr>
 				</thead>
 				<tbody>
-					{#each rows as row (row.dateLabel + row.durationSec + row.completedSetCount)}
+					{#each rows as row (row.workoutId)}
 						<tr class="border-t border-border">
 							<th scope="row" class="py-2 pr-3 font-medium">{formatDateLong(row.dateLabel)}</th>
 							<td class="px-3 py-2 tabular-nums">{row.durationLabel}</td>

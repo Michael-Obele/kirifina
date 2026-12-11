@@ -33,11 +33,29 @@
 	const seriesLabel = $derived(metric === 'volume' ? 'Volume (' + unit + ')' : 'Workouts');
 	const summary = $derived.by(() => {
 		if (rows.length === 0) return 'No months to chart yet.';
+		const totalWorkouts = rows.reduce((sum, row) => sum + row.workouts, 0);
+		if (metric === 'workouts') {
+			let busiestByWorkouts = rows[0];
+			for (const row of rows) {
+				if (busiestByWorkouts === undefined || row.workouts > busiestByWorkouts.workouts)
+					busiestByWorkouts = row;
+			}
+			return (
+				'Busiest month by workouts: ' +
+				(busiestByWorkouts?.label ?? '') +
+				' with ' +
+				(busiestByWorkouts?.workouts ?? 0) +
+				' workouts. ' +
+				totalWorkouts +
+				' workouts across the ' +
+				rows.length +
+				' months shown.'
+			);
+		}
 		let busiest = rows[0];
 		for (const row of rows) {
 			if (busiest === undefined || row.volume > busiest.volume) busiest = row;
 		}
-		const totalWorkouts = rows.reduce((sum, row) => sum + row.workouts, 0);
 		return (
 			'Busiest month by volume: ' +
 			(busiest?.label ?? '') +

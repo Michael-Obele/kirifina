@@ -48,7 +48,7 @@
 	--chart-1: #C2410C;
 	--chart-2: #15803D;
 	--chart-3: #475569;
-	--chart-4: #C2410C;
+	--chart-4: #4D7C0F;
 	--chart-5: #0F172A;
 	/* LayerChart series colours 6-12 (M9): each clears 4.5:1 on the
 	 * light card (#FFFFFF) and its dark partner clears 4.4:1 on the dark
@@ -64,6 +64,9 @@
 	--chart-10: #B45309;
 	--chart-11: #BE123C;
 	--chart-12: #0E7490;
+	/* Chart-4 (lime #4D7C0F / dark #A3E635) replaces the old duplicate of
+	 * chart-1: 4.99:1 on the light card, 7.93:1 on the dark card, and the
+	 * closest palette colour is >=23 CIE76 dE away in each theme. */
 	/* LayerChart token aliases (its shadcn-svelte style sheet names). */
 	--color-primary: var(--primary);
 	--color-surface-100: var(--card);
@@ -117,7 +120,7 @@
 	--chart-1: #FB923C;
 	--chart-2: #22C55E;
 	--chart-3: #CBD5E1;
-	--chart-4: #F97316;
+	--chart-4: #A3E635;
 	--chart-5: #F8FAFC;
 	--chart-6: #C084FC;
 	--chart-7: #2DD4BF;

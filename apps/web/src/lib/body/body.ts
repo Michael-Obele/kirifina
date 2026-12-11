@@ -249,6 +249,7 @@ export function recordsForKind(
 }
 
 export interface BodySeriesPoint {
+	recordId: string;
 	date: string;
 	/** Stored value (kg for weight, cm for measurements). */
 	canonicalValue: number;
@@ -263,6 +264,7 @@ export function bodySeriesForKind(
 	units: UnitsPreference
 ): BodySeriesPoint[] {
 	return recordsForKind(records, kind).map((record) => ({
+		recordId: record.id,
 		date: record.date,
 		canonicalValue: record.value,
 		displayValue: canonicalToDisplayValue(kind, record.value, units)

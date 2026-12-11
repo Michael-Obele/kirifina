@@ -598,7 +598,8 @@
 						</h2>
 						<Card.Description class="text-base">
 							Completed sets stacked by set type, grouped by Monday week. Last 12 weeks. Tap a
-							legend item to show or hide that type.
+							legend buttons to show or hide that type. Each button announces whether
+							its type is shown.
 						</Card.Description>
 					</Card.Header>
 					<Card.Content>

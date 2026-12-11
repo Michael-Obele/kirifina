@@ -109,7 +109,9 @@
 					tickOcclusion: { priority: 'start-end', padding: 4 },
 					tickLabelProps: { fontSize: 12 },
 					format: (value: unknown) =>
-						value instanceof Date ? formatDateShort(value.toISOString().slice(0, 10)) : String(value)
+						value instanceof Date
+							? new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' }).format(value)
+							: String(value)
 				},
 				yAxis: {
 					label: 'Estimated 1RM (' + unit + ')',

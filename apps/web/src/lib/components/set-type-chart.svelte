@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { BarChart } from 'layerchart';
+	import { SvelteSet } from 'svelte/reactivity';
 	import type { SetTypeWeekBucket } from '$lib/progress/progress';
+	import { Button } from '$lib/components/ui/button/index.js';
 	import { chartMotionProp } from '$lib/components/chart-motion.svelte';
 
 	type SetTypeChartProps = {
@@ -12,6 +14,23 @@
 	const uid = $props.id();
 	const titleId = uid + '-title';
 	const descId = uid + '-desc';
+
+	const SERIES = [
+		{ key: 'working', label: 'Working', value: 'working', color: 'var(--chart-1)' },
+		{ key: 'warmup', label: 'Warmup', value: 'warmup', color: 'var(--chart-3)' },
+		{ key: 'drop', label: 'Drop', value: 'drop', color: 'var(--chart-2)' },
+		{ key: 'failure', label: 'Failure', value: 'failure', color: 'var(--chart-6)' },
+		{ key: 'rest-pause', label: 'Rest-pause', value: 'restPause', color: 'var(--chart-7)' },
+		{ key: 'cluster', label: 'Cluster', value: 'cluster', color: 'var(--chart-8)' }
+	] as const;
+
+	const hiddenKeys = new SvelteSet<string>();
+	const visibleSeries = $derived(SERIES.filter((series) => !hiddenKeys.has(series.key)));
+
+	function toggleSeries(key: string): void {
+		if (hiddenKeys.has(key)) hiddenKeys.delete(key);
+		else hiddenKeys.add(key);
+	}
 
 	const rows = $derived(
 		buckets.map((bucket) => ({ ...bucket, label: formatDateShort(bucket.weekStart) }))
@@ -54,21 +73,34 @@
 <figure aria-labelledby={titleId} aria-describedby={descId}>
 	<span id={titleId} class="sr-only">Completed sets by set type per week, last 12 weeks</span>
 	<span id={descId} class="sr-only">{summary}</span>
+	<div class="mb-2 flex flex-wrap justify-center gap-2" role="group" aria-label="Set types shown in the chart">
+		{#each SERIES as series (series.key)}
+			{@const shown = !hiddenKeys.has(series.key)}
+			<Button
+				type="button"
+				variant={shown ? 'default' : 'outline'}
+				aria-pressed={shown}
+				onclick={() => toggleSeries(series.key)}
+				class="min-h-11 gap-2 px-3 text-base"
+			>
+				<span
+					aria-hidden="true"
+					class="inline-block size-3.5 shrink-0 rounded-sm border border-current"
+					style="background-color: {shown ? series.color : 'transparent'};"
+				></span>
+				<span class={shown ? '' : 'line-through'}>{series.label}</span>
+				<span class="sr-only">({shown ? 'shown' : 'hidden'})</span>
+			</Button>
+		{/each}
+	</div>
 	<div class="h-80 w-full">
 		<BarChart
 			data={rows}
 			x="label"
 			y="working"
 			seriesLayout="stack"
-series={[
-				{ key: 'working', label: 'Working', value: 'working', color: 'var(--chart-1)' },
-				{ key: 'warmup', label: 'Warmup', value: 'warmup', color: 'var(--chart-3)' },
-				{ key: 'drop', label: 'Drop', value: 'drop', color: 'var(--chart-2)' },
-				{ key: 'failure', label: 'Failure', value: 'failure', color: 'var(--chart-6)' },
-				{ key: 'rest-pause', label: 'Rest-pause', value: 'restPause', color: 'var(--chart-7)' },
-				{ key: 'cluster', label: 'Cluster', value: 'cluster', color: 'var(--chart-8)' }
-			]}
-			legend={true}
+			series={[...visibleSeries]}
+			legend={false}
 			bandPadding={0.35}
 			padding={{ left: 56, right: 16, top: 24, bottom: 128 }}
 			motion={chartMotionProp()}
@@ -84,7 +116,6 @@ series={[
 					tickLabelProps: { fontSize: 12 },
 					format: (value: unknown) => String(Math.round(Number(value)))
 				},
-				legend: { classes: { root: 'w-full', items: 'flex-wrap justify-center', item: 'min-h-11 px-2' } },
 				tooltip: {
 					header: { format: (value: unknown) => 'Week of ' + String(value) },
 					item: { format: (value: unknown) => String(Math.round(Number(value))) }

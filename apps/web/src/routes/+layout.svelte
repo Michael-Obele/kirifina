@@ -17,6 +17,12 @@
 	// the full-screen recovery screen instead of error cards everywhere;
 	// corrupt rows inside a valid store stay warnings on their screens.
 	let storeHealth = $state<StoreHealth | null>(null);
+	let mainEl = $state<HTMLElement | null>(null);
+
+	function focusMain(event: MouseEvent): void {
+		event.preventDefault();
+		mainEl?.focus();
+	}
 
 	// Recovery screen and sync triggers load on demand (M8-T1): the
 	// startup health check below is the only store gate before first
@@ -97,7 +103,7 @@
 {#snippet openingPanel(message: string)}
 	<div
 		class="flex min-h-dvh items-center justify-center bg-background px-4 text-foreground"
-		aria-busy="true"
+		role="status"
 		aria-label="Opening Kirifina"
 	>
 		<div class="text-center">
@@ -107,7 +113,7 @@
 					Kirifina
 				</span>
 			</p>
-			<p role="status" class="mt-4 text-base text-muted-foreground">
+			<p class="mt-4 text-base text-muted-foreground">
 				{message}
 			</p>
 		</div>
@@ -143,6 +149,7 @@
 {:else}
 <a
 	href="#main-content"
+	onclick={focusMain}
 	class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:inline-flex focus:min-h-11 focus:items-center focus:rounded-lg focus:bg-primary focus:px-4 focus:text-primary-foreground"
 >
 	Skip to main content
@@ -168,8 +175,10 @@
 			<ThemeToggle />
 		</header>
 		<main
+			bind:this={mainEl}
 			id="main-content"
-			class="mx-auto w-full max-w-5xl flex-1 px-4 pb-28 pt-8 sm:px-6 sm:pt-10 md:pb-10 lg:px-8"
+			tabindex="-1"
+			class="mx-auto w-full max-w-5xl flex-1 px-4 pb-28 pt-8 focus:outline-none sm:px-6 sm:pt-10 md:pb-10 lg:px-8"
 		>
 			{@render children()}
 		</main>

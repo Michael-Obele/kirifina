@@ -132,3 +132,117 @@ export const BACK_BASE_POLYGONS: readonly string[] = [
 	"34.4680851 153.191489 31.0638298 159.148936 33.6170213 166.382979 37.4468085 162.553191",
 	"66.3829787 153.617021 62.9787234 162.978723 66.8085106 166.382979 69.3617021 159.148936"
 ];
+
+/** DOM render order of the region groups; later groups paint on top. */
+export const BODY_REGION_RENDER_ORDER: readonly BodyRegion[] = [
+	'back',
+	'core',
+	'chest',
+	'glutes',
+	'quadriceps',
+	'hamstrings',
+	'calves',
+	'triceps',
+	'biceps',
+	'shoulders',
+	'forearms'
+];
+
+export const BACK_OFFSET_X = 112;
+
+/** "Full body" label chip between the heads: 48x28 figure units, about
+ * 79x46px at a 320px viewport, clear of every region polygon. */
+export const FULL_BODY_CHIP = { minX: 87, minY: -6, maxX: 135, maxY: 22 } as const;
+
+export function isInFullBodyChip(x: number, y: number): boolean {
+	return x >= FULL_BODY_CHIP.minX && x <= FULL_BODY_CHIP.maxX && y >= FULL_BODY_CHIP.minY && y <= FULL_BODY_CHIP.maxY;
+}
+
+/** A tap outside every polygon counts for a polygon within this many
+ * figure units (about 20px at 320px); the tap area is the polygon grown
+ * by this distance, so no region can claim a point inside another. */
+export const HIT_DISTANCE_UNITS = 12;
+
+type FigurePoint = { x: number; y: number };
+
+function parsePolygon(points: string, offsetX: number): FigurePoint[] {
+	const nums = points.trim().split(/\s+/).map(Number);
+	const polygon: FigurePoint[] = [];
+	for (let i = 0; i + 1 < nums.length; i += 2) {
+		polygon.push({ x: nums[i] + offsetX, y: nums[i + 1] });
+	}
+	return polygon;
+}
+
+function pointInPolygon(x: number, y: number, polygon: readonly FigurePoint[]): boolean {
+	let inside = false;
+	for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+		const a = polygon[i];
+		const b = polygon[j];
+		if (a === undefined || b === undefined) continue;
+		const crosses = a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x;
+		if (crosses) inside = !inside;
+	}
+	return inside;
+}
+
+function distanceToSegment(x: number, y: number, a: FigurePoint, b: FigurePoint): number {
+	const dx = b.x - a.x;
+	const dy = b.y - a.y;
+	const lengthSq = dx * dx + dy * dy;
+	const raw = lengthSq === 0 ? 0 : ((x - a.x) * dx + (y - a.y) * dy) / lengthSq;
+	const t = Math.min(1, Math.max(0, raw));
+	const nearestX = a.x + t * dx;
+	const nearestY = a.y + t * dy;
+	return Math.hypot(x - nearestX, y - nearestY);
+}
+
+function distanceToPolygon(x: number, y: number, polygon: readonly FigurePoint[]): number {
+	let best = Infinity;
+	for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+		const a = polygon[i];
+		const b = polygon[j];
+		if (a === undefined || b === undefined) continue;
+		best = Math.min(best, distanceToSegment(x, y, a, b));
+	}
+	return best;
+}
+
+function regionPolygons(region: BodyRegion): FigurePoint[][] {
+	const polygons: FigurePoint[][] = [];
+	for (const points of FRONT_REGION_POLYGONS[region] ?? []) polygons.push(parsePolygon(points, 0));
+	for (const points of BACK_REGION_POLYGONS[region] ?? []) polygons.push(parsePolygon(points, BACK_OFFSET_X));
+	return polygons;
+}
+
+/**
+ * Region for a tap at figure coordinates: a point inside a polygon
+ * belongs to the topmost (last rendered) polygon containing it, and a
+ * point in empty space belongs to the nearest polygon within
+ * HIT_DISTANCE_UNITS. Returns null outside every hit area.
+ */
+export function bodyRegionAtPoint(x: number, y: number): BodyRegion | null {
+	const byRegion = new Map<BodyRegion, FigurePoint[][]>();
+	for (const region of BODY_REGION_RENDER_ORDER) byRegion.set(region, regionPolygons(region));
+
+	for (const region of [...BODY_REGION_RENDER_ORDER].reverse()) {
+		for (const polygon of byRegion.get(region) ?? []) {
+			if (pointInPolygon(x, y, polygon)) return region;
+		}
+	}
+	let bestRegion: BodyRegion | null = null;
+	let bestDistance = Infinity;
+	for (const region of BODY_REGION_RENDER_ORDER) {
+		let distance = Infinity;
+		for (const polygon of byRegion.get(region) ?? []) {
+			distance = Math.min(distance, distanceToPolygon(x, y, polygon));
+		}
+		// <= so the topmost region wins an equidistant tie.
+		if (distance <= HIT_DISTANCE_UNITS && distance <= bestDistance) {
+			bestRegion = region;
+			bestDistance = distance;
+		}
+	}
+	return bestRegion;
+}
+

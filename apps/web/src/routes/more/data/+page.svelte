@@ -401,6 +401,8 @@
 			pendingBackup = decoded;
 			preview = buildRestorePreview(decoded, existing.ids, existing.mediaIds);
 			announcement = 'Backup checked. Review the counts below, then confirm to restore.';
+			await tick();
+			document.getElementById('restore-preview-heading')?.focus();
 		} catch (cause) {
 			restoreError = 'That backup was not restored. ' + describeCause(cause);
 		} finally {
@@ -436,6 +438,8 @@
 						String(result.totalFailed) +
 						' failures. The report below lists exactly what was written and what was not.';
 			announcement = restoreMessage;
+			await tick();
+			document.getElementById('restore-report-heading')?.focus();
 			try {
 				const fresh = await loadBackupSnapshot();
 				snapshot = fresh.snapshot;
@@ -671,7 +675,7 @@
 			{#if preview !== null}
 				<Card.Content>
 					<section aria-labelledby="restore-preview-heading">
-						<h2 id="restore-preview-heading" class="font-heading text-2xl font-semibold uppercase tracking-wide">
+						<h2 id="restore-preview-heading" tabindex="-1" class="font-heading text-2xl font-semibold uppercase tracking-wide">
 							Backup preview
 						</h2>
 						<p class="mt-2 text-base leading-relaxed text-muted-foreground">
@@ -756,7 +760,7 @@
 			{#if report !== null}
 				<Card.Content>
 					<section aria-labelledby="restore-report-heading">
-						<h2 id="restore-report-heading" class="font-heading text-2xl font-semibold uppercase tracking-wide">
+						<h2 id="restore-report-heading" tabindex="-1" class="font-heading text-2xl font-semibold uppercase tracking-wide">
 							Restore report
 						</h2>
 						<ul class="mt-3 list-none space-y-2 p-0" aria-label="Restore results per record type">
