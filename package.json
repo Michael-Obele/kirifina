@@ -1,5 +1,6 @@
 {
   "name": "kirifina",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "workspaces": [
@@ -15,6 +16,7 @@
     "catalogue:import": "bun scripts/import-catalogue.ts",
     "catalogue:validate": "bun scripts/validate-catalogue.ts",
     "catalogue:budget": "bun scripts/measure-catalogue.ts",
+    "version:check": "bun scripts/verify-versions.ts",
     "perf:measure": "bun scripts/measure-performance.ts",
     "perf:timing": "bun scripts/measure-performance.ts --timing"
   },

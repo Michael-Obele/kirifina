@@ -11,7 +11,7 @@
     },
     "apps/server": {
       "name": "@kirifina/server",
-      "version": "0.0.1",
+      "version": "0.1.0",
       "dependencies": {
         "@kirifina/shared": "workspace:*",
         "better-auth": "^1.7.30",
@@ -27,7 +27,7 @@
     },
     "apps/web": {
       "name": "@kirifina/web",
-      "version": "0.0.1",
+      "version": "0.1.0",
       "dependencies": {
         "@capacitor/android": "^9.1.1",
         "@capacitor/core": "^9.1.1",
@@ -65,7 +65,7 @@
     },
     "packages/shared": {
       "name": "@kirifina/shared",
-      "version": "0.0.1",
+      "version": "0.1.0",
       "dependencies": {
         "valibot": "^1.6.0",
       },

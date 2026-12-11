@@ -140,31 +140,15 @@ jobs:
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/upload-keystore.jks"
           echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/upload-keystore.jks" >> "$GITHUB_ENV"
 
-      # The generated app/build.gradle has no signingConfigs block and
-      # generated trees are not hand-edited (apps/web/AGENTS.md), so the
-      # release signing config is applied from this temporary init
-      # script instead of a committed Gradle edit.
-      - name: Write signing init script
-        run: |
-          cat > "$RUNNER_TEMP/signing.init.gradle" <<'EOF'
-          allprojects { project ->
-              project.afterEvaluate {
-                  if (project.plugins.hasPlugin('com.android.application')) {
-                      def androidExt = project.extensions.getByName('android')
-                      def signing = androidExt.signingConfigs.findByName('release') ?: androidExt.signingConfigs.create('release')
-                      signing.storeFile = project.file(System.getenv('ANDROID_KEYSTORE_FILE'))
-                      signing.storePassword = System.getenv('ANDROID_KEYSTORE_PASSWORD')
-                      signing.keyAlias = System.getenv('ANDROID_KEY_ALIAS')
-                      signing.keyPassword = System.getenv('ANDROID_KEY_PASSWORD')
-                      androidExt.buildTypes.getByName('release').signingConfig = signing
-                  }
-              }
-          }
-          EOF
-
+      # Signing config lives in apps/web/android/app/build.gradle (the
+      # one documented hand-edit to the generated tree, plan/platforms.md):
+      # it reads ANDROID_KEYSTORE_FILE (decoded above from
+      # ANDROID_KEYSTORE_BASE64), ANDROID_KEY_ALIAS,
+      # ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_PASSWORD from the
+      # environment and assigns them to the release build type.
       - name: Build signed release APK
         working-directory: apps/web/android
-        run: ./gradlew :app:assembleRelease -I "$RUNNER_TEMP/signing.init.gradle"
+        run: ./gradlew :app:assembleRelease
 
       - name: Upload android-apk artifact (signed release)
         uses: actions/upload-artifact@v4

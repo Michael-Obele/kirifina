@@ -1,5 +1,23 @@
 apply plugin: 'com.android.application'
 
+// Release signing (plan/platforms.md, M9): reads secret NAMES from the
+// environment only; no keystore or password is ever committed. CI decodes
+// ANDROID_KEYSTORE_BASE64 to ANDROID_KEYSTORE_FILE and runs
+// :app:assembleRelease in the protected release environment. A local
+// release build may instead set ANDROID_KEYSTORE_FILE to the owner's
+// keystore path outside git, or set ANDROID_KEYSTORE_BASE64 directly
+// (decoded into the gitignored build dir below). Without all four
+// values the release build stays unsigned; the signed build is parked
+// until the owner supplies the keystore.
+def releaseStoreFile = System.getenv('ANDROID_KEYSTORE_FILE')
+if (!releaseStoreFile && System.getenv('ANDROID_KEYSTORE_BASE64')) {
+    def decodedStore = new File(layout.buildDirectory.asFile.get(), 'release-keystore.jks')
+    decodedStore.parentFile.mkdirs()
+    decodedStore.bytes = Base64.decoder.decode(System.getenv('ANDROID_KEYSTORE_BASE64'))
+    releaseStoreFile = decodedStore.absolutePath
+}
+def hasReleaseSigning = releaseStoreFile && System.getenv('ANDROID_KEY_ALIAS') && System.getenv('ANDROID_KEYSTORE_PASSWORD') && System.getenv('ANDROID_KEY_PASSWORD')
+
 def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
 def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
 def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
@@ -14,7 +32,7 @@ android {
         applicationId "com.michaelobele.kirifina"
         minSdkVersion rootProject.ext.minSdkVersion
         versionCode 1
-        versionName "1.0"
+        versionName "0.1.0" // mirrors root package.json (bun run version:check)
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -22,8 +40,21 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            if (hasReleaseSigning) {
+                storeFile file(releaseStoreFile)
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+            }
+        }
+    }
     buildTypes {
         release {
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
