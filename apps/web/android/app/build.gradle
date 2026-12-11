@@ -2,20 +2,14 @@ apply plugin: 'com.android.application'
 
 // Release signing (plan/platforms.md, M9): reads secret NAMES from the
 // environment only; no keystore or password is ever committed. CI decodes
-// ANDROID_KEYSTORE_BASE64 to ANDROID_KEYSTORE_FILE and runs
-// :app:assembleRelease in the protected release environment. A local
-// release build may instead set ANDROID_KEYSTORE_FILE to the owner's
-// keystore path outside git, or set ANDROID_KEYSTORE_BASE64 directly
-// (decoded into the gitignored build dir below). Without all four
-// values the release build stays unsigned; the signed build is parked
-// until the owner supplies the keystore.
+// ANDROID_KEYSTORE_BASE64 to a file under RUNNER_TEMP and exports it as
+// ANDROID_KEYSTORE_FILE for the assembleRelease step only (see
+// .github/workflows/android.yml); Gradle never decodes the base64 itself.
+// A local release build may set ANDROID_KEYSTORE_FILE to the owner's
+// keystore path outside git. Without all four values the release build
+// stays unsigned; the signed build is parked until the owner supplies
+// the keystore.
 def releaseStoreFile = System.getenv('ANDROID_KEYSTORE_FILE')
-if (!releaseStoreFile && System.getenv('ANDROID_KEYSTORE_BASE64')) {
-    def decodedStore = new File(layout.buildDirectory.asFile.get(), 'release-keystore.jks')
-    decodedStore.parentFile.mkdirs()
-    decodedStore.bytes = Base64.decoder.decode(System.getenv('ANDROID_KEYSTORE_BASE64'))
-    releaseStoreFile = decodedStore.absolutePath
-}
 def hasReleaseSigning = releaseStoreFile && System.getenv('ANDROID_KEY_ALIAS') && System.getenv('ANDROID_KEYSTORE_PASSWORD') && System.getenv('ANDROID_KEY_PASSWORD')
 
 def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion

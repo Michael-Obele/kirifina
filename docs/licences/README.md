@@ -55,13 +55,12 @@ byte-identical (no timestamps; the lockfile SHA-256 is recorded instead).
 | Shipped in the web build | 106 (103 runtime + 3 asset) |
 | Unresolved licences | 0 |
 | Art exercises / frames | 302 / 906 |
-| Featured sources on the licences screen | 7 |
+| Featured sources on the licences screen | 6 |
 
 Featured sources: Workout Guide artwork by Bryl Lim (CC BY-SA 4.0, change
 note "converted to tinted path, geometry unchanged"), Everkinetic pose
 artwork by Greg Priday (CC BY-SA 4.0), Barlow and Barlow Condensed
-(SIL OFL 1.1), Lucide icons (ISC), body-map polygon data (MIT, Plexa) and
-the Svelte-logo favicon (MIT).
+(SIL OFL 1.1), Lucide icons (ISC) and body-map polygon data (MIT, Plexa).
 
 ## NOTICE review
 

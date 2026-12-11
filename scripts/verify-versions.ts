@@ -24,6 +24,7 @@ const sites: Array<[string, string]> = [
   ["apps/web/src-tauri/tauri.conf.json", grab(await read("apps/web/src-tauri/tauri.conf.json"), /"version":\s*"([^"]+)"/, "tauri version")],
   ["apps/web/src-tauri/Cargo.toml", grab(await read("apps/web/src-tauri/Cargo.toml"), /^version\s*=\s*"([^"]+)"/m, "cargo version")],
   ["apps/web/android/app/build.gradle versionName", grab(await read("apps/web/android/app/build.gradle"), /versionName\s+"([^"]+)"/, "android versionName")],
+  ["apps/web/src/lib/licences/licence-data.generated.ts APP_VERSION", grab(await read("apps/web/src/lib/licences/licence-data.generated.ts"), /export const APP_VERSION = "([^"]+)"/, "APP_VERSION")],
 ];
 
 let failed = false;

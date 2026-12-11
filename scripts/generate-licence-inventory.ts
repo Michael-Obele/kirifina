@@ -78,9 +78,9 @@ const MIT_TEMPLATE = (holder: string) =>
   " CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE" +
   " OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.";
 
-const CANONICAL_TEXTS: Record<string, string> = {
-  MIT: MIT_TEMPLATE("the contributors of this package"),
-};
+// No generic MIT fallback: a shipped MIT package without a LICENSE file
+// must use its actual copyright holder (see copyrightHolderOf below), or
+// generation fails. A fabricated holderless text must never ship.
 
 type LockMeta = { dependencies?: Record<string, string>; peerDependencies?: Record<string, string> };
 type LockEntry = { key: string; name: string; version: string; meta: LockMeta };
@@ -96,7 +96,7 @@ export type InventoryPackage = {
   licenceSource: string;
 };
 
-type InternalPackage = InventoryPackage & { text: string | null; dependencies: string[] };
+type InternalPackage = InventoryPackage & { text: string | null; copyrightHolder: string | null; dependencies: string[] };
 
 async function walk(dir: string, base = dir): Promise<string[]> {
   const out: string[] = [];
@@ -156,7 +156,7 @@ function detectLicenceFromText(text: string): string | null {
   if (/Mozilla Public License/i.test(text)) return "MPL-2.0";
   if (/Boost Software License/i.test(text)) return "BSL-1.0";
   if (/MIT License|Permission is hereby granted, free of charge/i.test(text)) return "MIT";
-  if ((/BSD 3-Clause/i.test(text) || /Redistributions of source code/i.test(text) && /Neither the name/i.test(text)))
+  if ((/BSD 3-Clause/i.test(text) || /Redistributions of source code/i.test(text)) && /Neither the name/i.test(text))
     return "BSD-3-Clause";
   if (/This is free and unencumbered software released into the public domain/i.test(text))
     return "Unlicense";
@@ -205,6 +205,19 @@ function licenceFieldOf(pkg: any): string | null {
   return null;
 }
 
+function copyrightHolderOf(pkg: any): string | null {
+  const person = (v: any): string | null => {
+    if (typeof v === "string") return v.replace(/\s*<[^>]*>.*$/, "").trim() || null;
+    if (v && typeof v === "object" && typeof v.name === "string") return v.name.trim() || null;
+    return null;
+  };
+  return (
+    person(pkg?.author) ??
+    person(Array.isArray(pkg?.contributors) ? pkg.contributors[0] : undefined) ??
+    person(Array.isArray(pkg?.maintainers) ? pkg.maintainers[0] : undefined)
+  );
+}
+
 export async function buildInventory(root: string): Promise<{
   inventory: Record<string, unknown>;
   inventoryJson: string;
@@ -237,6 +250,7 @@ export async function buildInventory(root: string): Promise<{
       scopes: [],
       licenceSource: "unresolved",
       text: null,
+      copyrightHolder: null,
       dependencies: [...deps].sort(),
     });
   }
@@ -286,16 +300,21 @@ export async function buildInventory(root: string): Promise<{
     return null;
   }
 
-  async function licenceFromInstalledDir(dir: string): Promise<{ licence: string | null; text: string | null }> {
+  async function licenceFromInstalledDir(
+    dir: string,
+  ): Promise<{ licence: string | null; text: string | null; copyrightHolder: string | null }> {
     let licence: string | null = null;
+    let copyrightHolder: string | null = null;
     try {
-      licence = licenceFieldOf(JSON.parse(await readFile(path.join(dir, "package.json"), "utf8")));
+      const pkgJson = JSON.parse(await readFile(path.join(dir, "package.json"), "utf8"));
+      licence = licenceFieldOf(pkgJson);
+      copyrightHolder = copyrightHolderOf(pkgJson);
     } catch {
       licence = null;
     }
     const text = await readLicenceFile(dir);
     if (!licence && text) licence = detectLicenceFromText(text);
-    return { licence, text };
+    return { licence, text, copyrightHolder };
   }
 
   // Resolve licences for every package.
@@ -314,9 +333,10 @@ export async function buildInventory(root: string): Promise<{
     }
     const dir = await installedDir(pkg.name, pkg.version);
     if (dir) {
-      const { licence, text } = await licenceFromInstalledDir(dir);
+      const { licence, text, copyrightHolder } = await licenceFromInstalledDir(dir);
       pkg.licence = licence;
       pkg.text = text;
+      pkg.copyrightHolder = copyrightHolder;
       pkg.licenceSource = licence ? "installed package.json/LICENSE" : "unresolved";
       continue;
     }
@@ -399,7 +419,7 @@ export async function buildInventory(root: string): Promise<{
 
   const packages: InventoryPackage[] = [...byId.values()]
     .sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version))
-    .map(({ text: _text, dependencies: _deps, ...rest }) => rest);
+    .map(({ text: _text, dependencies: _deps, copyrightHolder: _holder, ...rest }) => rest);
 
   // Shipped art: every SVG under apps/web/static/art, cross-checked against
   // the shared art manifest so an unlisted file fails generation outright.
@@ -628,7 +648,10 @@ export async function buildInventory(root: string): Promise<{
       throw new Error("shipped web package has no licence: " + pkg.name + "@" + pkg.version);
     }
     let text = pkg.text;
-    if (!text) text = CANONICAL_FALLBACKS[pkg.licence] ?? CANONICAL_TEXTS[pkg.licence] ?? null;
+    if (!text) {
+      if (pkg.licence === "MIT" && pkg.copyrightHolder) text = MIT_TEMPLATE(pkg.copyrightHolder);
+      else text = CANONICAL_FALLBACKS[pkg.licence] ?? null;
+    }
     if (!text) {
       throw new Error(
         "shipped web package has no licence text (no LICENSE file and no canonical fallback): " +

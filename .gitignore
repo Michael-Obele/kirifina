@@ -8,6 +8,10 @@
 # Dependencies
 node_modules/
 
+# Android signing keystores (never commit; see apps/web/android/.gitignore)
+*.jks
+*.keystore
+
 # Generated browser-audit output
 .playwright-mcp/
 
