@@ -20,3 +20,6 @@ node_modules/
 
 # Build evidence (screenshots and gate records stay local)
 /docs/evidence/
+
+# Local signing values (never committed)
+.env.signing
