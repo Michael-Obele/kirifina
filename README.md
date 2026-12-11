@@ -24,7 +24,10 @@ Public source, all rights reserved.
 
 Four standalone GitHub workflows live in `.github/workflows` (D14).
 Each triggers on push and pull request with path filters naming only
-the folders it builds, plus its own workflow file. Push also triggers
+the folders it builds, plus its own workflow file. A fifth workflow,
+`release-please.yml`, is the exception: it triggers only on pushes to
+`main` and carries the write permissions its release job needs (see
+"Packaging and releases" below). Push also triggers
 on `v*` tags (and only those tags): path filters are not evaluated
 for tag pushes, so a `v*` tag builds from the tagged commit regardless
 of which paths that commit touched, while branch pushes still need
@@ -33,7 +36,8 @@ also publish their artifacts to the GitHub Release (see "Packaging and
 releases" below); the server workflow only runs its tests. No workflow
 needs another build workflow, every workflow runs with
 `contents: read` permissions by default — only the tag publish jobs
-carry `contents: write` — and the Bun package cache is keyed on
+and `release-please.yml` carry `contents: write` — and the Bun
+package cache is keyed on
 `bun.lock`. A red workflow blocks only its own gate (and its own
 release asset).
 
@@ -43,6 +47,7 @@ release asset).
 | `android.yml` | `apps/web` (including generated `apps/web/android`), `packages/shared`, `v*` tag | Install, static build, `cap sync`, Gradle build; signed APK on `main` or a `v*` tag, published to the Release on a tag | `android-apk` |
 | `desktop.yml` | `apps/web` (including generated `apps/web/src-tauri`), `packages/shared`, `v*` tag | Tauri build on Windows, macOS and Linux (matrix, fail-fast false); the only workflow with a Cargo cache; on a `v*` tag, publish the bundle files to the Release | `desktop-windows`, `desktop-macos`, `desktop-linux` |
 | `server.yml` | `apps/server`, `packages/shared`, `v*` tag | Install, typecheck, server tests against an ephemeral Postgres service; on a `v*` tag, tests only | None |
+| `release-please.yml` | push to `main` | Opens/updates the release PR from Conventional Commits (`release-please-config.json`, manifest `.release-please-manifest.json`); merging it creates the `v*` tag and GitHub Release, whose publish jobs are the rows above | None |
 
 Notes per workflow:
 
@@ -91,11 +96,15 @@ actionlint .github/workflows/*.yml
 ## Packaging and releases
 
 One static build, four distribution targets (see the platform plan).
-Releases are CI-owned: bump the version (below), commit, then tag
-`vX.Y.Z` and push that one tag. CI builds from the tagged commit on
-the four workflows and publishes the artifacts to the GitHub Release
-for the tag — the web zip, the signed Android APK and the desktop
-bundles — with no local build uploaded by hand. A tag whose version
+Releases are release-please-owned: Conventional Commits on `main`
+make `release-please.yml` open or update a release PR that bumps
+every version site (below), updates `CHANGELOG.md` and
+`.release-please-manifest.json`, and — when you merge it — creates
+the `vX.Y.Z` tag and GitHub Release. That tag push then runs the
+four build workflows on the tagged commit and publishes their
+artifacts to the Release — the web zip, the signed Android APK and
+the desktop bundles — with no local build uploaded by hand. Never
+hand-bump the version or hand-tag for a normal release. A tag whose version
 does not match the mirrored package versions fails its publish jobs
 before anything is uploaded for that workflow. The workflows are
 independent, so check every asset is present before announcing a
@@ -107,13 +116,21 @@ owner's paid Apple certificate (risk R4); neither is supplied by git.
 ### Version: one source
 
 Root `package.json` is the version source of truth (currently
-`0.1.0`). Each toolchain needs the value in its own file, so a bump
-mirrors it into `apps/web/package.json`, `apps/server/package.json`,
-`packages/shared/package.json`, `apps/web/src-tauri/tauri.conf.json`,
-`apps/web/src-tauri/Cargo.toml` and Android's
-`versionName` in `apps/web/android/app/build.gradle` (Android
-`versionCode` is a separate monotonic integer: increment it on every
-release upload). Check for drift with:
+`0.1.0`; its `name`, `kirifina`, is the release package name) and
+`.release-please-manifest.json` records the last released version.
+Do not hand-bump: release-please (manifest mode,
+`release-please-config.json`) bumps the root `package.json` and
+mirrors the value into `apps/web/package.json`,
+`apps/server/package.json`, `packages/shared/package.json` and
+`apps/web/src-tauri/tauri.conf.json` (JSON `$.version`),
+`apps/web/src-tauri/Cargo.toml` (TOML `$.package.version`), Android
+`versionName` in `apps/web/android/app/build.gradle` and
+`APP_VERSION` in `apps/web/src/lib/licences/licence-data.generated.ts`
+(generic `x-release-please-version` annotations; the licence
+generator emits the latter, so regeneration keeps it). Android
+`versionCode` is a separate monotonic integer release-please does
+not touch: increment it on the release PR branch before merging.
+Check for drift with:
 
 ```sh
 bun run version:check
@@ -121,15 +138,34 @@ bun run version:check
 
 ### Publishing a release
 
-Releases are CI-owned: never build locally and upload assets by hand.
-Bump the version (step 1 of the checklist below), commit, then:
+Releases are release-please-owned: never build locally and upload
+assets by hand, and never hand-tag `vX.Y.Z`. Conventional Commits on
+`main` open or update the release PR; check it (bumped version in
+every site below, `CHANGELOG.md` entry, `bun run version:check`
+green — the web workflow path filters include the mirrored files,
+the release-please configs and `CHANGELOG.md`, so the check runs on
+the release PR), then merge it. Merging makes release-please create
+the `vX.Y.Z` tag and the GitHub Release.
 
-```sh
-git tag vX.Y.Z
-git push origin vX.Y.Z
-```
+Owner step (once): create a fine-grained personal access token with
+**Contents: read and write** and **Pull requests: read and write**
+for this repository and store it as the repository secret
+`RELEASE_PLEASE_TOKEN` (referenced by name in `release-please.yml`;
+never commit its value). It must be a PAT, not the default
+`GITHUB_TOKEN`: releases and PRs made with `GITHUB_TOKEN` do not
+trigger other workflows, so without the PAT neither the release PR
+checks nor the tag publish jobs in web/Android/desktop would run.
+Also allow GitHub Actions to create and approve pull requests
+(Settings > Actions > General) if that setting is off.
 
-Pushing the `v*` tag runs the web, Android, desktop and server
+Tag environment note: the tag push runs the signed Android build in
+the protected `release` GitHub Environment (see the Android notes
+above). That environment must allow deployment from `v*` tag refs
+(and `main`); while the tag rule is missing or a required review is
+pending, the signed build — and therefore Android publishing — does
+not run, even though release-please created the tag and Release.
+
+The resulting `v*` tag push runs the web, Android, desktop and server
 workflows on that exact commit (GitHub does not evaluate path filters
 for tag pushes, so the tag always builds). Each build first verifies
 the tag matches the root `package.json` version and that
@@ -233,9 +269,11 @@ no auto-updater ships.
 
 ### Release checklist
 
-1. Bump the version in root `package.json`, mirror it everywhere
-   listed under "Version: one source", increment Android
-   `versionCode`, and run `bun run version:check`.
+1. Let release-please propose the bump: its release PR bumps the
+   root `package.json`, mirrors it everywhere listed under "Version:
+   one source" and updates `CHANGELOG.md`. Add the Android
+   `versionCode` increment as a commit on the release PR branch,
+   then run `bun run version:check`.
 2. `bun install`, `bun run check`, then `bun run build`; serve
    `apps/web/build` locally and confirm an unmatched deep route
    returns the app shell (fallback works). These are local checks
@@ -243,9 +281,9 @@ no auto-updater ships.
    never built locally and uploaded by hand.
 3. `actionlint .github/workflows/*.yml`, then check `git status`:
    no keystore, certificate, env file or built artifact is staged.
-4. With owner approval, tag the release commit `vX.Y.Z` (exactly the
-   bumped version) and push only that tag, e.g.
-   `git push origin vX.Y.Z`. Do not push several release tags at once.
+4. With owner approval, merge the release PR. Release-please then
+   tags `vX.Y.Z` (exactly the bumped version) and creates the GitHub
+   Release; never hand-tag, and never push several release tags at once.
 5. Watch the four workflows on the tag: web, Android and desktop build
    and publish their assets to the GitHub Release (server runs tests
    only). A version mismatch fails the publish jobs before anything is

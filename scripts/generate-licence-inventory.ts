@@ -683,7 +683,7 @@ export async function buildInventory(root: string): Promise<{
     "\tid: string;\n\tkind: \"artwork\" | \"font\" | \"icon\" | \"asset\";\n\tname: string;\n" +
     "\tattribution: string;\n\tlicence: string;\n\tlicenceUrl: string;\n\tdetail: string;\n" +
     "\tchangeNote?: string;\n\ttext: string;\n};\n" +
-    "export const APP_VERSION = " + JSON.stringify(webVersion) + ";\n" +
+    "export const APP_VERSION = " + JSON.stringify(webVersion) + "; // x-release-please-version\n" +
     "export const INVENTORY_COUNTS = " + JSON.stringify(counts) + " as const;\n" +
     "export const FEATURED_SOURCES: FeaturedLicenceSource[] = " + JSON.stringify(featuredSources, null, "\t") + ";\n" +
     "export const LICENCE_TEXTS: string[] = " + JSON.stringify(texts, null, "\t") + ";\n" +

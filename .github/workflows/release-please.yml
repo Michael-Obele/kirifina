@@ -1,0 +1,35 @@
+# Release Please owns versioning and CHANGELOG.md from Conventional
+# Commits (manifest mode: release-please-config.json +
+# .release-please-manifest.json). Pushes to main open or update the
+# release PR; merging it makes release-please create the v* tag and
+# GitHub Release, which triggers the tag publish jobs in
+# web/android/desktop.yml. Those downstream runs only happen because
+# the token below is a PAT: events created with the default
+# GITHUB_TOKEN do not trigger other workflows (see "Packaging and
+# releases" in README.md for the owner setup).
+# Least privilege: contents (tags/releases + release PR commits),
+# issues and pull-requests (release PR management) only.
+
+name: Release Please
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+jobs:
+  release-please:
+    name: Release Please
+    runs-on: ubuntu-latest
+    steps:
+      - name: Release Please
+        uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4.4.1
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json

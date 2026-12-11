@@ -30,7 +30,7 @@ android {
         applicationId "com.michaelobele.kirifina"
         minSdkVersion rootProject.ext.minSdkVersion
         versionCode 1
-        versionName "0.1.0" // mirrors root package.json (bun run version:check)
+        versionName "0.1.0" // mirrors root package.json (bun run version:check); x-release-please-version
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

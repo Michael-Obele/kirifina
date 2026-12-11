@@ -19,7 +19,7 @@ export type FeaturedLicenceSource = {
 	changeNote?: string;
 	text: string;
 };
-export const APP_VERSION = "0.1.0";
+export const APP_VERSION = "0.1.0"; // x-release-please-version
 export const INVENTORY_COUNTS = {"lockfilePackages":424,"runtime":126,"dev":295,"asset":3,"shippedWeb":106,"unresolvedLicences":0,"artExercises":302,"artFiles":906,"featuredSources":6} as const;
 export const FEATURED_SOURCES: FeaturedLicenceSource[] = [
 	{

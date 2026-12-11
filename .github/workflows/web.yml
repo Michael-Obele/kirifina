@@ -29,6 +29,10 @@ on:
       - "scripts/check-licences.ts"
       - "docs/licences/**"
       - "NOTICE"
+      - "apps/server/package.json"
+      - "CHANGELOG.md"
+      - ".release-please-manifest.json"
+      - "release-please-config.json"
       - ".github/workflows/web.yml"
   pull_request:
     paths:
@@ -41,6 +45,10 @@ on:
       - "scripts/check-licences.ts"
       - "docs/licences/**"
       - "NOTICE"
+      - "apps/server/package.json"
+      - "CHANGELOG.md"
+      - ".release-please-manifest.json"
+      - "release-please-config.json"
       - ".github/workflows/web.yml"
 
 permissions:
