@@ -33,6 +33,9 @@
 	--primary: #F97316;
 	--primary-foreground: #0F172A;
 	--primary-text: #C2410C;
+	/* BrandMark flame on the slate disc (currentColor): #F97316 on
+	 * #0F172A = 6.37:1. Dark partner below is the inverse pairing. */
+	--brand-flame: #F97316;
 	--secondary: #E2E8F0;
 	--secondary-foreground: #0F172A;
 	--muted: #EEF2F7;
@@ -105,6 +108,9 @@
 	--primary: #F97316;
 	--primary-foreground: #0F172A;
 	--primary-text: #FB923C;
+	/* BrandMark flame on the light disc (currentColor): #C2410C on
+	 * #F8FAFC = 4.95:1 (the light primary-text pairing, inverted). */
+	--brand-flame: #C2410C;
 	--secondary: #37414F;
 	--secondary-foreground: #F8FAFC;
 	--muted: #37414F;
