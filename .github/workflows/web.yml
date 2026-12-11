@@ -2,17 +2,29 @@ name: Web
 
 # Standalone workflow (D14): no needs on any other workflow.
 # Paths name apps/web and packages/shared plus this file (plan/platforms.md).
+# The lockfile, licence scripts, NOTICE and inventory are included so a
+# dependency-only change still runs the licence gate below.
 
 on:
   push:
     paths:
       - "apps/web/**"
       - "packages/shared/**"
+      - "bun.lock"
+      - "scripts/generate-licence-inventory.ts"
+      - "scripts/check-licences.ts"
+      - "docs/licences/**"
+      - "NOTICE"
       - ".github/workflows/web.yml"
   pull_request:
     paths:
       - "apps/web/**"
       - "packages/shared/**"
+      - "bun.lock"
+      - "scripts/generate-licence-inventory.ts"
+      - "scripts/check-licences.ts"
+      - "docs/licences/**"
+      - "NOTICE"
       - ".github/workflows/web.yml"
 
 permissions:
@@ -39,6 +51,9 @@ jobs:
 
       - name: Install (frozen lockfile)
         run: bun install --frozen-lockfile
+
+      - name: Licence inventory gate
+        run: bun run licences:check
 
       - name: Typecheck
         working-directory: apps/web

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Calculator, DatabaseBackup, NotebookPen, RotateCcw, Ruler, Server } from '@lucide/svelte';
+	import { Calculator, DatabaseBackup, NotebookPen, RotateCcw, Ruler, ScrollText, Server } from '@lucide/svelte';
 	import type { Profile, UnitsPreference } from '@kirifina/shared';
 	import * as Card from '$lib/components/ui/card/index.js';
 	import { Button } from '$lib/components/ui/button/index.js';
@@ -241,6 +241,22 @@
 			<Card.Footer>
 				<Button href="/more/tools" class="min-h-11 w-full px-4 text-base sm:w-auto">
 					<Calculator aria-hidden="true" /> Open tools
+				</Button>
+			</Card.Footer>
+		</Card.Root>
+
+		<Card.Root class="mt-6 w-full">
+			<Card.Header>
+				<Card.Title class="font-heading text-2xl uppercase tracking-wide">About</Card.Title>
+				<Card.Description class="text-base">
+					About Kirifina, its all-rights-reserved code notice, and the licences and attribution
+					for the exercise artwork, fonts, icons and runtime dependencies shipped in this app.
+					All licence texts are bundled in the app and readable offline.
+				</Card.Description>
+			</Card.Header>
+			<Card.Footer>
+				<Button href="/more/about" class="min-h-11 w-full px-4 text-base sm:w-auto">
+					<ScrollText aria-hidden="true" /> About and licences
 				</Button>
 			</Card.Footer>
 		</Card.Root>

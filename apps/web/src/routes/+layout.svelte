@@ -80,6 +80,8 @@
 		if (pathname.startsWith('/more/data')) return 'Data';
 		if (pathname.startsWith('/more/body')) return 'Body';
 		if (pathname.startsWith('/more/journal')) return 'Journal';
+		if (pathname.startsWith('/more/about/licences')) return 'Licences';
+		if (pathname.startsWith('/more/about')) return 'About';
 		if (pathname.startsWith('/more')) return 'More';
 		if (pathname.startsWith('/history')) return 'History';
 		return 'Kirifina';

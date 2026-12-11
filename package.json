@@ -17,6 +17,8 @@
     "catalogue:validate": "bun scripts/validate-catalogue.ts",
     "catalogue:budget": "bun scripts/measure-catalogue.ts",
     "version:check": "bun scripts/verify-versions.ts",
+    "licences:generate": "bun scripts/generate-licence-inventory.ts",
+    "licences:check": "bun scripts/check-licences.ts",
     "perf:measure": "bun scripts/measure-performance.ts",
     "perf:timing": "bun scripts/measure-performance.ts --timing"
   },

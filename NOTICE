@@ -7,3 +7,5 @@ sublicense or sell this software is given by its public availability.
 
 Exercise art, fonts and icons are third-party works under their own licences.
 See the art folders and the in-app licences screen for their attribution.
+The generated dependency and asset inventory is docs/licences/inventory.json,
+checked by scripts/check-licences.ts (bun run licences:check).
