@@ -9,7 +9,8 @@
 		clampRestDurationSec,
 		formatCountdownSec,
 		getRestSnapshot,
-		resumeRestEndsAt
+		resumeRestEndsAt,
+		nudgedRemainingSec
 	} from '$lib/session/rest-timer';
 
 	type RestTimerProps = {
@@ -211,6 +212,34 @@
 		finishedOvershootSec = null;
 	}
 
+	/** Nudge the remaining rest by deltaSec (the -15s/+15s pills). Running
+	 * rests re-arm from the wall clock at the nudged remainder; paused
+	 * rests just change the frozen remainder. Lengthening past the
+	 * original duration raises durationSec too, so the snapshot cap
+	 * never truncates the display. Nudging down to zero skips the rest. */
+	function nudgeRest(deltaSec: number): void {
+		if (disabled) return;
+		if (pausedRemainingSec !== null) {
+			const next = nudgedRemainingSec(pausedRemainingSec, deltaSec);
+			pausedRemainingSec = next;
+			if (next > 0) durationSec = Math.max(clampRestDurationSec(durationSec), next);
+			return;
+		}
+		if (endsAt === null || snapshot.status !== 'running') return;
+		const next = nudgedRemainingSec(snapshot.remainingSec, deltaSec);
+		if (next === 0) {
+			skipRest();
+			return;
+		}
+		const now = Date.now();
+		nowMs = now;
+		durationSec = Math.max(clampRestDurationSec(durationSec), next);
+		endsAt = now + next * 1000;
+		notifiedEndsAt = null;
+		awayEndsAt = null;
+		finishedOvershootSec = null;
+	}
+
 	function resetRest(): void {
 		if (disabled) return;
 		endsAt = null;
@@ -332,6 +361,14 @@
 				{:else}
 					<Button type="button" disabled={disabled} onclick={startRest} class="min-h-11 min-w-11 px-4 text-base">
 						<Play aria-hidden="true" /> Start rest
+					</Button>
+				{/if}
+				{#if snapshot.status === 'running' || snapshot.status === 'paused'}
+					<Button type="button" variant="outline" disabled={disabled} onclick={() => nudgeRest(-15)} aria-label="Rest 15 seconds less" class="min-h-11 min-w-11 px-3 text-base tabular-nums">
+						-15s
+					</Button>
+					<Button type="button" variant="outline" disabled={disabled} onclick={() => nudgeRest(15)} aria-label="Rest 15 seconds more" class="min-h-11 min-w-11 px-3 text-base tabular-nums">
+						+15s
 					</Button>
 				{/if}
 				<Button type="button" variant="outline" disabled={disabled} onclick={resetRest} class="min-h-11 min-w-11 px-4 text-base">

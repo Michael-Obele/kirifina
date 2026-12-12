@@ -185,6 +185,99 @@ export function groupSetsByExercise(sets: readonly WorkoutSet[]): ExerciseSetGro
 	return groups;
 }
 
+/** First set in a group that is not yet completed, if any. */
+export function firstPendingSet(sets: readonly WorkoutSet[]): WorkoutSet | undefined {
+	return sets.find((set) => !set.completed);
+}
+
+/** Done/total counts for one exercise group. */
+export function exerciseProgress(sets: readonly WorkoutSet[]): { done: number; total: number } {
+	return { done: completedSetCount(sets), total: sets.length };
+}
+
+/** An exercise is complete when it has sets and every one is done. */
+export function isExerciseComplete(sets: readonly WorkoutSet[]): boolean {
+	return sets.length > 0 && sets.every((set) => set.completed);
+}
+
+/** Index of the next exercise after currentIndex that still has a pending
+ * set, wrapping around the session order. -1 when every other exercise is
+ * complete (or there is only the current exercise). The current exercise
+ * itself is never returned. */
+export function nextPendingExerciseIndex(
+	groups: readonly ExerciseSetGroup[],
+	currentIndex: number
+): number {
+	if (groups.length <= 1) return -1;
+	const start = Math.min(Math.max(currentIndex, 0), groups.length - 1);
+	for (let offset = 1; offset < groups.length; offset += 1) {
+		const index = (start + offset) % groups.length;
+		if (!isExerciseComplete(groups[index].sets)) return index;
+	}
+	return -1;
+}
+
+/** A planned placeholder row: nothing logged yet and not completed. */
+export function isBlankPlannedSet(
+	set: Pick<WorkoutSet, 'reps' | 'loadKg' | 'durationSec' | 'completed'>
+): boolean {
+	return (
+		set.reps === null && set.loadKg === null && set.durationSec === null && !set.completed
+	);
+}
+
+export interface PrefillValues {
+	reps: number | null;
+	loadKg: number | null;
+	durationSec: number | null;
+}
+
+/** The values a last completed performance offers to pre-fill a planned
+ * first set, or null when it logged none of reps/load/duration. */
+export function prefillValuesFrom(
+	source: Pick<WorkoutSet, 'reps' | 'loadKg' | 'durationSec'>
+): PrefillValues | null {
+	if (source.reps === null && source.loadKg === null && source.durationSec === null) return null;
+	return { reps: source.reps, loadKg: source.loadKg, durationSec: source.durationSec };
+}
+
+export interface SessionRecord {
+	exerciseId: string;
+	reps: number;
+	loadKg: number;
+}
+
+/** Heaviest completed load per exercise in this session that beats the
+ * heaviest completed load from earlier workouts. An exercise with no prior
+ * completed load set has nothing to beat, so it is not counted a record. */
+export function sessionRecords(
+	currentSets: readonly WorkoutSet[],
+	priorSets: readonly WorkoutSet[]
+): SessionRecord[] {
+	const bestLoad = (sets: readonly WorkoutSet[]): Map<string, SessionRecord> => {
+		const best = new Map<string, SessionRecord>();
+		for (const set of sets) {
+			if (!set.completed || set.loadKg === null || set.reps === null) continue;
+			const existing = best.get(set.exerciseId);
+			if (!existing || set.loadKg > existing.loadKg) {
+				best.set(set.exerciseId, {
+					exerciseId: set.exerciseId,
+					reps: set.reps,
+					loadKg: set.loadKg
+				});
+			}
+		}
+		return best;
+	}
+	const priorBest = bestLoad(priorSets);
+	const records: SessionRecord[] = [];
+	for (const record of bestLoad(currentSets).values()) {
+		const prior = priorBest.get(record.exerciseId);
+		if (prior && record.loadKg > prior.loadKg) records.push(record);
+	}
+	return records;
+}
+
 export function nextOrder(sets: readonly WorkoutSet[]): number {
 	if (sets.length === 0) return 0;
 	return Math.max(...sets.map((set) => set.order)) + 1;

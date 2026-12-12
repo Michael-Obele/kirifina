@@ -13,6 +13,12 @@ import {
 	formatDurationSec,
 	formatKg,
 	groupSetsByExercise,
+	firstPendingSet,
+	isBlankPlannedSet,
+	isExerciseComplete,
+	nextPendingExerciseIndex,
+	prefillValuesFrom,
+	sessionRecords,
 	insertSetAfter,
 	nextOrder,
 	parseNullableIntegerInput,
@@ -239,6 +245,57 @@ describe('grouping, duplicates, insertion', () => {
 	test('bumpSetVersion increments version', () => {
 		const bumped = bumpSetVersion(setRecord({ version: 2 }), NOW);
 		expect(bumped.version).toBe(3);
+	});
+});
+
+describe('one-exercise paging helpers', () => {
+	test('firstPendingSet and exercise completeness', () => {
+		const a = setRecord({ exerciseId: 'ex-a', completed: true });
+		const b = setRecord({ exerciseId: 'ex-a' });
+		const c = setRecord({ exerciseId: 'ex-b', completed: true });
+		expect(firstPendingSet([a, b])?.id).toBe(b.id);
+		expect(firstPendingSet([a, c])).toBeUndefined();
+		expect(isExerciseComplete([a])).toBe(true);
+		expect(isExerciseComplete([a, b])).toBe(false);
+		expect(isExerciseComplete([])).toBe(false);
+	});
+
+	test('nextPendingExerciseIndex moves forward, wraps, and reports none', () => {
+		const done = (id: string) => setRecord({ exerciseId: id, completed: true });
+		const todo = (id: string) => setRecord({ exerciseId: id });
+		const groups = groupSetsByExercise([done('a'), todo('b'), done('c'), todo('d')]);
+		expect(nextPendingExerciseIndex(groups, 0)).toBe(1);
+		expect(nextPendingExerciseIndex(groups, 2)).toBe(3);
+		expect(nextPendingExerciseIndex(groups, 3)).toBe(1);
+		expect(nextPendingExerciseIndex(groupSetsByExercise([done('a'), done('b')]), 0)).toBe(-1);
+		expect(nextPendingExerciseIndex(groupSetsByExercise([todo('a')]), 0)).toBe(-1);
+		expect(nextPendingExerciseIndex([], 0)).toBe(-1);
+	});
+
+	test('blank planned sets and prefill values', () => {
+		expect(isBlankPlannedSet(setRecord())).toBe(true);
+		expect(isBlankPlannedSet(setRecord({ reps: 8 }))).toBe(false);
+		expect(isBlankPlannedSet(setRecord({ completed: true }))).toBe(false);
+		expect(prefillValuesFrom(setRecord({ reps: 8, loadKg: 60 }))).toEqual({
+			reps: 8,
+			loadKg: 60,
+			durationSec: null
+		});
+		expect(prefillValuesFrom(setRecord())).toBeNull();
+	});
+
+	test('sessionRecords only counts beating a prior best load', () => {
+		const prior = [setRecord({ reps: 8, loadKg: 60, completed: true })];
+		const heavier = [
+			setRecord({ reps: 5, loadKg: 50, completed: true }),
+			setRecord({ reps: 6, loadKg: 65, completed: true })
+		];
+		expect(sessionRecords(heavier, prior)).toEqual([
+			{ exerciseId: 'exercise-bench-press', reps: 6, loadKg: 65 }
+		]);
+		expect(sessionRecords([setRecord({ reps: 8, loadKg: 60, completed: true })], prior)).toEqual([]);
+		expect(sessionRecords(heavier, [])).toEqual([]);
+		expect(sessionRecords([setRecord({ reps: 6, loadKg: 65 })], prior)).toEqual([]);
 	});
 });
 

@@ -58,6 +58,12 @@ export function resumeRestEndsAt(remainingSec: number, nowMs: number): number {
 	return nowMs + Math.max(0, Math.round(remainingSec)) * 1000;
 }
 
+/** Remaining seconds after a +/- nudge (for example 15s), clamped to the
+ * same 0..MAX_REST_SEC range as every other rest duration. */
+export function nudgedRemainingSec(remainingSec: number, deltaSec: number): number {
+	return clampRestDurationSec(remainingSec + deltaSec);
+}
+
 /** One read of the timer at nowMs. A paused timer ignores its old target
  * and reports the frozen remainder. */
 export function getRestSnapshot(input: {

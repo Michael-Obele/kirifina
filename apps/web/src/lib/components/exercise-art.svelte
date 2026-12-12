@@ -22,6 +22,11 @@
 		cycling?: boolean;
 		/** Show previous / play-pause / next controls (44px each). */
 		controls?: boolean;
+		/** Tapping the artwork itself pauses/plays (in addition to the
+		 * play-pause button). Only rendered while motion is allowed, so
+		 * reduced-motion users keep the still first frame plus step
+		 * buttons and never meet a dead button. */
+		tapToToggle?: boolean;
 		boxClass?: string;
 		imgClass?: string;
 	};
@@ -31,6 +36,7 @@
 		name,
 		cycling = false,
 		controls = false,
+		tapToToggle = false,
 		boxClass = 'flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted text-muted-foreground',
 		imgClass = 'size-12'
 	}: ExerciseArtProps = $props();
@@ -70,11 +76,23 @@
 </script>
 
 <div class="shrink-0">
-	<div class={boxClass} aria-hidden={controls ? undefined : true}>
-		<img src={frameSrc} alt="" loading="lazy" width="512" height="512" class={imgClass} />
-	</div>
+	{#if tapToToggle && !reducedMotion}
+		<button
+			type="button"
+			class={boxClass +
+				' cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2'}
+			onclick={() => (playing = !playing)}
+			aria-label={playing ? 'Pause ' + name + ' animation' : 'Play ' + name + ' animation'}
+		>
+			<img src={frameSrc} alt="" loading="lazy" width="512" height="512" class={imgClass} />
+		</button>
+	{:else}
+		<div class={boxClass} aria-hidden={controls ? undefined : true}>
+			<img src={frameSrc} alt="" loading="lazy" width="512" height="512" class={imgClass} />
+		</div>
+	{/if}
 	{#if controls}
-		<div class="mt-2 flex items-center gap-2">
+		<div class="mt-2 flex items-center justify-center gap-2">
 			<Button
 				type="button"
 				variant="outline"

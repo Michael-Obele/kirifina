@@ -10,7 +10,8 @@ import {
 	pauseRestRemainingSec,
 	remainingSecAt,
 	restProgress,
-	resumeRestEndsAt
+	resumeRestEndsAt,
+	nudgedRemainingSec
 } from './rest-timer.ts';
 
 const START = 1_700_000_000_000;
@@ -105,6 +106,18 @@ describe('pause and resume', () => {
 		const resumed = resumeRestEndsAt(remaining, START + 900_000);
 		expect(resumed).toBe(START + 960_000);
 		expect(remainingSecAt(resumed, 90, START + 900_000)).toBe(60);
+	});
+});
+
+describe('nudgedRemainingSec (+/- 15s rest nudges)', () => {
+	test('adds and subtracts the nudge', () => {
+		expect(nudgedRemainingSec(90, 15)).toBe(105);
+		expect(nudgedRemainingSec(90, -15)).toBe(75);
+	});
+
+	test('clamps at zero and at the maximum rest', () => {
+		expect(nudgedRemainingSec(10, -15)).toBe(0);
+		expect(nudgedRemainingSec(3590, 15)).toBe(3600);
 	});
 });
 
