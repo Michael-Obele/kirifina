@@ -37,6 +37,7 @@
 	import { Input } from '$lib/components/ui/input/index.js';
 	import { Label } from '$lib/components/ui/label/index.js';
 	import * as NativeSelect from '$lib/components/ui/native-select/index.js';
+	import { ScrollArea } from '$lib/components/ui/scroll-area/index.js';
 	import { Switch } from '$lib/components/ui/switch/index.js';
 	import { loadCatalogue } from '$lib/catalogue/data';
 	import {
@@ -45,6 +46,7 @@
 		regionLabel,
 		REGION_LABELS
 	} from '$lib/catalogue/filter';
+	import { capPickerResults, recentlyTrainedExercises } from '$lib/catalogue/picker';
 	import {
 		routineDays as routineDaysRepo,
 		routineExercises as routineExercisesRepo,
@@ -131,6 +133,19 @@
 	let pickerDayId = $state<string | null>(null);
 	let pickerQuery = $state('');
 	let pickerEquipment = $state<Equipment | ''>('');
+	let pickerRegion = $state<BodyRegion | ''>('');
+	let pickerViewport = $state<HTMLElement | null>(null);
+
+	// The ScrollArea viewport is the keyboard-scrollable region: make it
+	// focusable and labelled so arrow keys and screen readers can reach
+	// the results list (the wrapper does not forward viewport props).
+	$effect(() => {
+		if (pickerViewport) {
+			pickerViewport.tabIndex = 0;
+			pickerViewport.setAttribute('role', 'region');
+			pickerViewport.setAttribute('aria-label', 'Catalogue exercises');
+		}
+	});
 
 	let preview = $state<StartPreview | null>(null);
 	let starting = $state(false);
@@ -165,12 +180,23 @@
 	const pickerFiltered = $derived.by(() => {
 		if (pickerDayId === null || catalogueError !== null) return [];
 		return filterExercises(catalogueEntries, {
-			regions: ALL_REGIONS,
+			regions: pickerRegion === '' ? ALL_REGIONS : [pickerRegion],
 			query: pickerQuery,
 			equipment: pickerEquipment === '' ? undefined : [pickerEquipment]
 		});
 	});
-	const pickerResults = $derived(pickerFiltered.slice(0, 60));
+	const pickerCapped = $derived(capPickerResults(pickerFiltered));
+	const pickerResults = $derived(pickerCapped.visible);
+	const pickerHasFilters = $derived(
+		pickerQuery.trim().length > 0 || pickerEquipment !== '' || pickerRegion !== ''
+	);
+	// Recently trained (finished workouts only, via performanceHistory)
+	// heads the list when the user has not filtered anything yet.
+	const pickerRecent = $derived.by(() =>
+		pickerHasFilters || catalogueError !== null
+			? []
+			: recentlyTrainedExercises(performanceHistory, catalogueById)
+	);
 
 	function todayIsoDate(): string {
 		const now = new Date();
@@ -699,9 +725,16 @@
 		pickerDayId = pickerDayId === dayId ? null : dayId;
 		pickerQuery = '';
 		pickerEquipment = '';
+		pickerRegion = '';
 		if (pickerDayId !== null) {
 			announcement = 'Exercise picker open. Search the catalogue, then add an exercise.';
 		}
+	}
+
+	function clearPickerFilters(): void {
+		pickerQuery = '';
+		pickerEquipment = '';
+		pickerRegion = '';
 	}
 
 	async function addExerciseToDay(day: RoutineDay, entry: ExerciseCatalogueEntry): Promise<void> {
@@ -1855,105 +1888,110 @@
 												</Card.Footer>
 											</Card.Root>
 										{:else}
-											<div class="mt-3 grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
-												<div class="min-w-0">
-													<Label for="picker-search" class="text-base font-medium">
-														Search exercises
-													</Label>
-													<div class="relative mt-2">
-														<Search
-															aria-hidden="true"
-															class="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground"
-														/>
-														<Input
-															id="picker-search"
-															type="search"
-															bind:value={pickerQuery}
-															placeholder="Try bench, press-up or air squat"
-															autocomplete="off"
-															class="min-h-11 pl-11 pr-3 text-base md:text-base"
-														/>
+											<div class="mt-3 rounded-lg border border-border bg-background">
+												<div class="border-b border-border bg-card px-3 py-3">
+													<div class="mt-3 grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
+														<div class="min-w-0">
+															<Label for="picker-search" class="text-base font-medium">
+																Search exercises
+															</Label>
+															<div class="relative mt-2">
+																<Search
+																	aria-hidden="true"
+																	class="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground"
+																/>
+																<Input
+																	id="picker-search"
+																	type="search"
+																	bind:value={pickerQuery}
+																	placeholder="Try bench, press-up or air squat"
+																	autocomplete="off"
+																	class="min-h-11 pl-11 pr-3 text-base md:text-base"
+																/>
+															</div>
+														</div>
+														<div>
+															<Label for="picker-equipment" class="text-base font-medium">
+																Equipment
+															</Label>
+															<NativeSelect.Root
+																id="picker-equipment"
+																value={pickerEquipment}
+																onchange={(event: Event) => {
+																	pickerEquipment = (event.currentTarget as HTMLSelectElement)
+																		.value as Equipment | '';
+																}}
+																class="mt-2 min-h-11 w-full sm:w-52 [&_select]:h-11 [&_select]:min-h-11"
+															>
+																<NativeSelect.Option value="">All equipment</NativeSelect.Option>
+																{#each Equipments as equipment (equipment)}
+																	<NativeSelect.Option value={equipment}>
+																		{equipmentLabel(equipment)}
+																	</NativeSelect.Option>
+																{/each}
+															</NativeSelect.Root>
+														</div>
 													</div>
+													<div class="mt-3" role="group" aria-label="Filter by muscle">
+														<div class="flex gap-2 overflow-x-auto pb-1">
+															<Button
+																type="button"
+																variant={pickerRegion === '' ? 'default' : 'outline'}
+																aria-pressed={pickerRegion === ''}
+																onclick={() => (pickerRegion = '')}
+																class="min-h-11 shrink-0 px-4 text-base"
+															>
+																All muscles
+															</Button>
+															{#each ALL_REGIONS as region (region)}
+																<Button
+																	type="button"
+																	variant={pickerRegion === region ? 'default' : 'outline'}
+																	aria-pressed={pickerRegion === region}
+																	onclick={() => (pickerRegion = pickerRegion === region ? '' : region)}
+																	class="min-h-11 shrink-0 px-4 text-base"
+																>
+																	{regionLabel(region)}
+																</Button>
+															{/each}
+														</div>
+													</div>
+													<div class="mt-3 flex flex-wrap items-center gap-3">
+														<p class="text-base font-medium" role="status" aria-live="polite">
+															{#if pickerCapped.capped}
+																Showing {pickerCapped.visible.length} of {pickerCapped.total} exercises
+															{:else}
+																{pickerFiltered.length}
+																{pickerFiltered.length === 1 ? ' exercise found' : ' exercises found'}
+															{/if}
+														</p>
+														{#if pickerHasFilters}
+															<Button
+																type="button"
+																variant="outline"
+																onclick={clearPickerFilters}
+																class="min-h-11 px-4 text-base"
+															>
+																Clear filters
+															</Button>
+														{/if}
+													</div>
+													{#if pickerCapped.capped && !pickerHasFilters}
+														<p class="mt-2 text-base text-muted-foreground">
+															Pick a muscle above or search by name to see the rest.
+														</p>
+													{/if}
 												</div>
-												<div>
-													<Label for="picker-equipment" class="text-base font-medium">
-														Equipment
-													</Label>
-													<NativeSelect.Root
-														id="picker-equipment"
-														value={pickerEquipment}
-														onchange={(event: Event) => {
-															pickerEquipment = (event.currentTarget as HTMLSelectElement)
-																.value as Equipment | '';
-														}}
-														class="mt-2 min-h-11 w-full sm:w-52 [&_select]:h-11 [&_select]:min-h-11"
-													>
-														<NativeSelect.Option value="">All equipment</NativeSelect.Option>
-														{#each Equipments as equipment (equipment)}
-															<NativeSelect.Option value={equipment}>
-																{equipmentLabel(equipment)}
-															</NativeSelect.Option>
-														{/each}
-													</NativeSelect.Root>
-												</div>
-											</div>
-
-											<p class="mt-3 text-base font-medium" role="status" aria-live="polite">
-												{pickerFiltered.length}
-												{pickerFiltered.length === 1 ? 'exercise found' : 'exercises found'}{pickerFiltered.length >
-												pickerResults.length
-													? ' · showing the first ' + pickerResults.length + ', refine the search to narrow down'
-													: ''}
-											</p>
-
-											{#if pickerResults.length === 0}
-												<p class="mt-2 text-base text-muted-foreground">
-													No exercises match that search. Try a different name, or clear the
-													search or equipment filter:
-												</p>
-												<div class="mt-3 flex flex-col gap-3 sm:flex-row">
-													<Button
-														type="button"
-														variant="outline"
-														disabled={pickerQuery === ''}
-														onclick={() => (pickerQuery = '')}
-														class="min-h-11 px-4 text-base"
-													>
-														Clear search
-													</Button>
-													<Button
-														type="button"
-														variant="outline"
-														disabled={pickerEquipment === ''}
-														onclick={() => (pickerEquipment = '')}
-														class="min-h-11 px-4 text-base"
-													>
-														Clear equipment filter
-													</Button>
-													<Button
-														type="button"
-														disabled={pickerQuery === '' && pickerEquipment === ''}
-														onclick={() => {
-															pickerQuery = '';
-															pickerEquipment = '';
-														}}
-														class="min-h-11 px-4 text-base"
-													>
-														Clear search and filter
-													</Button>
-												</div>
-											{:else}
-												<ul
-													class="mt-3 list-none space-y-2 p-0"
-													aria-label={'Catalogue exercises for ' + day.name}
+												<ScrollArea
+													bind:viewportRef={pickerViewport}
+													class="h-[60svh] w-full rounded-b-lg sm:h-[65svh]"
 												>
-													{#each pickerResults as entry (entry.id)}
+												<div class="px-3 py-3">
+													{#snippet pickerRow(entry: ExerciseCatalogueEntry)}
 														{@const alreadyInDay = dayExercises.some(
 															(exercise) => exercise.exerciseId === entry.id
 														)}
-														<li
-															class="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-background p-3"
-														>
+														<li class="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-background p-3">
 															<div
 																class="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted text-muted-foreground"
 																aria-hidden="true"
@@ -1974,7 +2012,7 @@
 															{#if alreadyInDay}
 																<Button
 																	type="button"
-                                                                    disabled
+																	disabled
 																	aria-label={entry.name + ' is already in ' + day.name}
 																	class="min-h-11 shrink-0 px-4 text-base"
 																>
@@ -1992,10 +2030,52 @@
 																</Button>
 															{/if}
 														</li>
-													{/each}
-												</ul>
+													{/snippet}
+													{#if pickerResults.length === 0}
+														<p class="text-base text-muted-foreground">
+															No exercises match that search. Try a different name, or clear the search,
+															equipment or muscle filter:
+														</p>
+														<div class="mt-3 flex flex-col gap-3 sm:flex-row">
+															<Button
+																type="button"
+																variant="outline"
+																onclick={clearPickerFilters}
+																class="min-h-11 px-4 text-base"
+															>
+																Clear filters
+															</Button>
+														</div>
+													{:else}
+														{#if pickerRecent.length > 0}
+															<h5 class="font-heading text-base font-semibold uppercase tracking-wide">
+																Recently trained
+															</h5>
+															<ul class="mt-3 list-none space-y-2 p-0" aria-label="Recently trained exercises">
+																{#each pickerRecent as entry (entry.id)}
+																	{@render pickerRow(entry)}
+																{/each}
+															</ul>
+															<h5 class="mt-5 font-heading text-base font-semibold uppercase tracking-wide">
+																All exercises
+															</h5>
+														{/if}
+														<ul class="mt-3 list-none space-y-2 p-0" aria-label={'Catalogue exercises for ' + day.name}>
+															{#each pickerResults as entry (entry.id)}
+																{@render pickerRow(entry)}
+															{/each}
+														</ul>
+														{#if pickerCapped.capped}
+															<p class="mt-3 text-base text-muted-foreground">
+																Showing {pickerCapped.visible.length} of {pickerCapped.total} exercises. Pick a
+																muscle above or search by name to see the rest.
+															</p>
+														{/if}
+													{/if}
+												</div>
+												</ScrollArea>
+											</div>
 											{/if}
-										{/if}
 									</section>
 								{/if}
 							</Card.Content>

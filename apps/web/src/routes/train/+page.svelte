@@ -11,6 +11,7 @@
 	import * as Card from '$lib/components/ui/card/index.js';
 	import { Checkbox } from '$lib/components/ui/checkbox/index.js';
 	import { Input } from '$lib/components/ui/input/index.js';
+	import { ScrollArea } from '$lib/components/ui/scroll-area/index.js';
 	import { loadCatalogue } from '$lib/catalogue/data';
 	import {
 		equipmentLabel,
@@ -18,8 +19,12 @@
 		regionLabel,
 		toggleBodyRegion,
 		toggleEquipment,
-		toggleExerciseId
+		toggleExerciseId,
+		exerciseMatchesRegions
 	} from '$lib/catalogue/filter';
+	import { capPickerResults, recentlyTrainedExercises } from '$lib/catalogue/picker';
+	import { performanceSetsFrom, type PerformanceSet } from '$lib/routine/routine';
+	import { withDatabaseTimeout } from '$lib/data/db-timeout';
 	import { sets, workouts } from '$lib/data/repository';
 
 	type Step = 'regions' | 'picker';
@@ -32,6 +37,7 @@
 	let equipmentFilter = $state<Equipment[]>([]);
 
 	let catalogue = $state<ExerciseCatalogueEntry[]>([]);
+	let trainedHistory = $state.raw<PerformanceSet[]>([]);
 	let catalogueStatus = $state<CatalogueStatus>('loading');
 	let catalogueError = $state<string | null>(null);
 
@@ -45,6 +51,18 @@
 	let pendingStart = $state<StartAttempt | null>(null);
 	let startError = $state<string | null>(null);
 	let stepHeading = $state<HTMLHeadingElement | null>(null);
+	let resultsViewport = $state<HTMLElement | null>(null);
+
+	// The ScrollArea viewport is the keyboard-scrollable region: make it
+	// focusable and labelled so arrow keys and screen readers can reach
+	// the results list (the wrapper does not forward viewport props).
+	$effect(() => {
+		if (resultsViewport) {
+			resultsViewport.tabIndex = 0;
+			resultsViewport.setAttribute('role', 'region');
+			resultsViewport.setAttribute('aria-label', 'Matching exercises');
+		}
+	});
 
 	const results = $derived(
 		catalogueStatus === 'ready'
@@ -73,6 +91,18 @@
 	const canContinue = $derived(selectedRegions.length > 0);
 	const canStart = $derived(selectedExerciseIds.length > 0 && !starting);
 	const hasActiveFilters = $derived(query.trim().length > 0 || equipmentFilter.length > 0);
+	const cappedResults = $derived(capPickerResults(results));
+	const visibleResults = $derived(cappedResults.visible);
+	// Recently trained exercises (finished workouts only) head the list
+	// when no search or equipment filter is active, narrowed to the
+	// muscles picked on the body-map step like every other result.
+	const recentExercises = $derived.by(() => {
+		if (hasActiveFilters || catalogueStatus !== 'ready') return [];
+		const byId = new Map(catalogue.map((entry) => [entry.id, entry]));
+		return recentlyTrainedExercises(trainedHistory, byId).filter((entry) =>
+			exerciseMatchesRegions(entry, selectedRegions)
+		);
+	});
 
 	function loadCatalogueData(): void {
 		catalogueStatus = 'loading';
@@ -86,8 +116,24 @@
 		}
 	}
 
+	/** Recently trained picks come from finished-workout history. The
+	 * waits are bounded and a failure just leaves the section out: the
+	 * picker itself must never hang or fail on history reads. */
+	async function loadTrainedHistory(): Promise<void> {
+		try {
+			const [workoutResult, setResult] = await Promise.all([
+				withDatabaseTimeout(workouts.list()),
+				withDatabaseTimeout(sets.list())
+			]);
+			trainedHistory = performanceSetsFrom(workoutResult.records, setResult.records);
+		} catch {
+			trainedHistory = [];
+		}
+	}
+
 	onMount(() => {
 		loadCatalogueData();
+		void loadTrainedHistory();
 	});
 
 	function captureStepHeading(node: HTMLHeadingElement) {
@@ -294,14 +340,12 @@
 			<p class="mt-3 text-base" role="status" aria-live="polite">{selectedRegionSummary}</p>
 		</div>
 
-		<Card.Root class="mt-6 w-full">
-			<Card.Header>
-				<Card.Title class="font-heading text-2xl uppercase tracking-wide">Find exercises</Card.Title>
-				<Card.Description class="text-base">
+		<div class="mt-6 rounded-xl border border-border bg-card">
+			<div class="border-b border-border px-4 py-4 sm:px-6">
+				<h2 class="font-heading text-2xl font-semibold uppercase tracking-wide">Find exercises</h2>
+				<p class="mt-1 text-base text-muted-foreground">
 					Search by name or alias, then narrow by equipment if you need to.
-				</Card.Description>
-			</Card.Header>
-			<Card.Content>
+				</p>
 				<div class="flex flex-col gap-2 sm:flex-row sm:items-end">
 					<div class="min-w-0 flex-1">
 						<label for="exercise-search" class="text-base font-medium">Search exercises</label>
@@ -337,7 +381,30 @@
 					{/if}
 				</div>
 
-				<fieldset class="mt-6">
+				{#if catalogueStatus === 'ready'}
+					<div class="mt-3 flex flex-wrap items-center gap-3">
+						<p class="text-base font-medium" role="status" aria-live="polite">
+							{#if cappedResults.capped}
+								Showing {cappedResults.visible.length} of {cappedResults.total} exercises
+							{:else}
+								{results.length}
+								{results.length === 1 ? ' exercise found' : ' exercises found'}
+							{/if}
+						</p>
+						{#if hasActiveFilters}
+							<Button
+								type="button"
+								variant="outline"
+								onclick={clearSearchAndEquipment}
+								class="min-h-11 px-4 text-base"
+							>
+								Clear filters
+							</Button>
+						{/if}
+					</div>
+				{/if}
+
+				<fieldset class="mt-5">
 					<legend class="text-base font-medium">Equipment</legend>
 					<p class="mt-1 text-sm leading-snug text-muted-foreground">
 						Leave everything off to include all equipment.
@@ -363,9 +430,13 @@
 						{/each}
 					</ul>
 				</fieldset>
-			</Card.Content>
-		</Card.Root>
+			</div>
 
+			<ScrollArea
+				bind:viewportRef={resultsViewport}
+				class="h-[60svh] w-full rounded-b-xl sm:h-[65svh]"
+			>
+			<div class="px-4 py-4 sm:px-6">
 		{#if catalogueStatus === 'loading'}
 			<div aria-busy="true" aria-label="Loading exercises" class="mt-6">
 				<p class="text-base text-muted-foreground">Loading exercises…</p>
@@ -405,11 +476,6 @@
 				</Card.Footer>
 			</Card.Root>
 		{:else}
-			<p class="mt-6 text-base font-medium">
-				{results.length}
-				{results.length === 1 ? 'exercise found' : 'exercises found'}
-			</p>
-
 			{#if results.length === 0}
 				<Card.Root class="mt-4 w-full">
 					<Card.Header>
@@ -443,54 +509,82 @@
 					</Card.Footer>
 				</Card.Root>
 			{:else}
-				<ul class="mt-4 list-none space-y-3 p-0" aria-label="Matching exercises">
-					{#each results as exercise (exercise.id)}
-						{@const isPicked = selectedExerciseIds.includes(exercise.id)}
-						<li class="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card p-3">
-							<ExerciseArt
-								artId={exercise.artId}
-								name={exercise.name}
-								boxClass="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted text-muted-foreground"
-								imgClass="size-16"
-							/>
-							<div class="min-w-0 flex-1 basis-44">
-								<h2
-									title={exercise.name}
-									class="line-clamp-2 text-base font-semibold leading-snug"
-								>
-									{exercise.name}
-								</h2>
-								<p class="mt-1 text-sm leading-snug text-muted-foreground">
-									Primary: {exercise.primaryMuscles.map(regionLabel).join(', ')}
-								</p>
-								<div class="mt-2">
-									<Badge variant="secondary">{equipmentLabel(exercise.equipment)}</Badge>
-								</div>
+				{#snippet exerciseRow(exercise: ExerciseCatalogueEntry)}
+					{@const isPicked = selectedExerciseIds.includes(exercise.id)}
+					<li class="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card p-3">
+						<ExerciseArt
+							artId={exercise.artId}
+							name={exercise.name}
+							boxClass="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted text-muted-foreground"
+							imgClass="size-16"
+						/>
+						<div class="min-w-0 flex-1 basis-44">
+							<h4 title={exercise.name} class="line-clamp-2 text-base font-semibold leading-snug">
+								{exercise.name}
+							</h4>
+							<p class="mt-1 text-sm leading-snug text-muted-foreground">
+								Primary: {exercise.primaryMuscles.map(regionLabel).join(', ')}
+							</p>
+							<div class="mt-2">
+								<Badge variant="secondary">{equipmentLabel(exercise.equipment)}</Badge>
 							</div>
-							<Button
-								type="button"
-								variant={isPicked ? 'default' : 'outline'}
-								aria-pressed={isPicked}
-								aria-label={isPicked ? 'Selected ' + exercise.name + ', activate to remove' : 'Select ' + exercise.name}
-								onclick={() => {
-									selectedExerciseIds = toggleExerciseId(selectedExerciseIds, exercise.id);
-								}}
-								class="min-h-11 min-w-11 shrink-0 gap-2 px-4 text-base"
-							>
-								{#if isPicked}
-									<Check aria-hidden="true" />
-									Selected
-								{:else}
-									<Plus aria-hidden="true" />
-									Select
-								{/if}
-							</Button>
-						</li>
+						</div>
+						<Button
+							type="button"
+							variant={isPicked ? 'default' : 'outline'}
+							aria-pressed={isPicked}
+							aria-label={isPicked
+								? 'Selected ' + exercise.name + ', activate to remove'
+								: 'Select ' + exercise.name}
+							onclick={() => {
+								selectedExerciseIds = toggleExerciseId(selectedExerciseIds, exercise.id);
+							}}
+							class="min-h-11 min-w-11 shrink-0 gap-2 px-4 text-base"
+						>
+							{#if isPicked}
+								<Check aria-hidden="true" />
+								Selected
+							{:else}
+								<Plus aria-hidden="true" />
+								Select
+							{/if}
+						</Button>
+					</li>
+				{/snippet}
+				{#if recentExercises.length > 0}
+					<h3 class="mt-4 font-heading text-base font-semibold uppercase tracking-wide">
+						Recently trained
+					</h3>
+					<ul class="mt-3 list-none space-y-3 p-0" aria-label="Recently trained exercises">
+						{#each recentExercises as exercise (exercise.id)}
+							{@render exerciseRow(exercise)}
+						{/each}
+					</ul>
+					<h3 class="mt-6 font-heading text-base font-semibold uppercase tracking-wide">
+						All exercises
+					</h3>
+				{/if}
+				<ul class="mt-4 list-none space-y-3 p-0" aria-label="Matching exercises">
+					{#each visibleResults as exercise (exercise.id)}
+						{@render exerciseRow(exercise)}
 					{/each}
 				</ul>
+				{#if cappedResults.capped}
+					<p class="mt-3 text-base text-muted-foreground">
+						Showing {cappedResults.visible.length} of {cappedResults.total} exercises. Search
+						by name or clear filters to see the rest.
+					</p>
+				{/if}
 			{/if}
+		{/if}
+			</div>
+		</ScrollArea>
 
-			<section aria-labelledby="workout-picks-heading" class="mt-8">
+		{#if catalogueStatus === 'ready'}
+			<section
+				aria-labelledby="workout-picks-heading"
+				class="border-t border-border px-4 py-4 sm:px-6"
+			>
 				<h2 id="workout-picks-heading" class="font-heading text-2xl font-semibold uppercase tracking-wide">
 					In your workout
 				</h2>
@@ -550,6 +644,7 @@
 				</div>
 			</section>
 		{/if}
+		</div>
 	{/if}
 
 	<section aria-labelledby="train-history-heading" class="mt-10">
