@@ -35,6 +35,96 @@ trusted by Better Auth in addition to `TRUSTED_ORIGINS`.
 Browser and WebView clients always send `Origin` on POSTs, which the
 auth cookie endpoints require.
 
+## Deploy on Fly.io
+
+Optional hosted path; the Docker Postgres above stays the local
+default. The Fly config is the root `fly.toml` (app
+`kirifina-server`), and the image is `apps/server/Dockerfile` built
+with the repo root as the Docker context, so the Bun workspace
+install (server plus `packages/shared`) works. Deploy from the repo
+root only, so the context stays the root:
+
+```sh
+flyctl deploy --config fly.toml
+```
+
+Local image check with no Fly account needed:
+
+```sh
+docker build -f apps/server/Dockerfile .
+```
+
+### Owner setup (one time; values never committed)
+
+1. Create the app. The name must be free on Fly.io; if
+   `kirifina-server` is taken, pick a free name and change `app =`
+   in `fly.toml` to match before deploying.
+
+   ```sh
+   flyctl apps create kirifina-server
+   ```
+
+   The first deploy lands in the organisation default region unless
+   you pass `--primary-region <region>` to `flyctl deploy`. Put the
+   database (step 2) in the same region.
+
+2. Provision Postgres separately (for example Fly Postgres, or any
+   hosted Postgres the machines can reach). This config runs only
+   the server machine; it provisions no database and no volume.
+   The connection string goes in the `DATABASE_URL` secret below,
+   in your shell only.
+
+3. Set the secrets by name before the first deploy. The deploy runs
+   migrations through the release command (see below), and startup
+   config requires these names, so the first deploy fails closed
+   without them:
+
+   ```sh
+   flyctl secrets set --stage --config fly.toml DATABASE_URL=<connection-string> BETTER_AUTH_SECRET=<long-random-secret> TRUSTED_ORIGINS=https://your-web-origin.example
+   ```
+
+   `NODE_ENV=production`, `MODE=multi` and `PORT=8080` are already
+   in `fly.toml` (`[env]`), and the HTTP service forwards to
+   internal port 8080. For optional AI drafts, add the `AI_*`
+   secret names the same way (names only here; see AI drafts above).
+
+4. Run the first deploy from the repo root (above). After it
+   succeeds, set `BETTER_AUTH_URL` to the public origin (the app's
+   `fly.dev` hostname; match the name from step 1 if you renamed):
+
+   ```sh
+   flyctl secrets set --config fly.toml BETTER_AUTH_URL=https://kirifina-server.fly.dev
+   ```
+
+   Without it, Better Auth derives the origin from the incoming
+   request and logs a warning that callbacks and redirects may not
+   work correctly.
+
+5. For CI deploys, add a `FLY_API_TOKEN` repository secret (a Fly
+   deploy token for this app/org). A `v*` tag push then runs the
+   test job first and, on the same commit, the deploy job
+   (`flyctl deploy . --config fly.toml --remote-only`). Branch and
+   PR runs never deploy.
+
+### Migrations, rollback, scale to zero
+
+- **Migrations**: `[deploy] release_command` runs
+  `bun run src/migrate.ts` once before new machines replace the
+  old ones. A non-zero exit stops the deploy and the old version
+  keeps serving. Code rollback does not undo applied migrations;
+  applied migrations are never hand-edited (see Schema above).
+- **Rollback**: find the previous release image with
+  `flyctl releases --config fly.toml --image`, then redeploy it
+  with `flyctl deploy --config fly.toml --image <previous-image>`.
+- **Scale to zero**: `auto_stop_machines = "stop"` with
+  `min_machines_running = 0` stops idle machines to save cost. The
+  first request after idle pays a cold start (machine boot, Bun
+  startup, DB check), so expect extra seconds on that request. Set
+  `min_machines_running = 1` in `fly.toml` if that latency matters
+  more than the idle cost.
+- **Health**: Fly checks `GET /health` (200 with the applied
+  schema version and migration count; 503 when the DB is down).
+
 ## Android local drill (debug build, loopback HTTP)
 
 Production clients must use HTTPS: the client rejects plain HTTP to

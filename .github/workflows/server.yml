@@ -1,15 +1,17 @@
 name: Server
 
 # Standalone workflow (D14): no needs on any other workflow.
-# Paths name apps/server and packages/shared plus this file
-# (plan/platforms.md).
+# Paths name apps/server, packages/shared, the Fly config at the
+# root, plus this file (plan/platforms.md).
 #
-# A v* tag push runs the tests on the tagged commit; this workflow
-# publishes no release asset (tests only, see README).
+# A v* tag push runs the tests on the tagged commit, then the
+# deploy job ships that commit to Fly.io (see the Fly section in
+# apps/server/README.md). Branch and PR runs never deploy. This
+# workflow publishes no release asset.
 #
-# No container image job: M6 shipped a Docker Postgres for local
-# development and tests (apps/server/docker-compose.yml) but no server
-# Dockerfile or image, so per plan this workflow builds no image.
+# The deploy builds apps/server/Dockerfile with the repo root as the
+# Docker context (fly.toml at the root; the Bun workspace install
+# needs the root manifests).
 
 on:
   push:
@@ -23,11 +25,15 @@ on:
     paths:
       - "apps/server/**"
       - "packages/shared/**"
+      - "fly.toml"
+      - ".dockerignore"
       - ".github/workflows/server.yml"
   pull_request:
     paths:
       - "apps/server/**"
       - "packages/shared/**"
+      - "fly.toml"
+      - ".dockerignore"
       - ".github/workflows/server.yml"
 
 permissions:
@@ -86,3 +92,25 @@ jobs:
       - name: Test
         working-directory: apps/server
         run: bun run test
+
+  deploy:
+    name: Deploy to Fly.io
+    # Tag pushes only: branch and PR runs are tests-only. Needs the
+    # test job on the same tagged commit first.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up flyctl
+        uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # v1.6
+
+      - name: Deploy (remote build, repo-root context)
+        run: flyctl deploy . --config fly.toml --remote-only
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}

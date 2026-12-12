@@ -1,0 +1,34 @@
+# Fly config for the server. This file lives at the repo root on purpose:
+# the Docker build context must be the repo root so the Bun workspace
+# install (apps/server + packages/shared) works. Deploy from the root:
+#   flyctl deploy --config fly.toml
+app = "kirifina-server"
+
+[build]
+  dockerfile = "apps/server/Dockerfile"
+
+[deploy]
+  release_command = "bun run src/migrate.ts"
+
+[env]
+  NODE_ENV = "production"
+  MODE = "multi"
+  PORT = "8080"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "15s"
+    method = "GET"
+    timeout = "5s"
+    path = "/health"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

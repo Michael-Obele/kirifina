@@ -1,0 +1,38 @@
+# Build context for apps/server/Dockerfile (repo root) and the Fly
+# remote builder. Keep secrets and local build state out of the context;
+# never exclude packages/shared or apps/server sources.
+.git
+.gitignore
+
+# Dependencies and build output
+node_modules
+**/node_modules
+apps/app/build
+apps/app/.svelte-kit
+
+# Tauri / Android build outputs
+apps/app/src-tauri/target
+**/target
+apps/app/build
+apps/app/android/build
+apps/app/android/app/build
+apps/app/android/.gradle
+**/.gradle
+
+# Local-only trees
+plan/
+.nonstop/
+docs/evidence/
+.playwright-mcp/
+.fixtures/
+.delta/
+
+# Local env / signing values (names only in docs; never in the image)
+.env
+.env.*
+*.jks
+*.keystore
+
+# Misc local files
+*.log
+.DS_Store
