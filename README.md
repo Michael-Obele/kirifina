@@ -141,6 +141,13 @@ the web zip, the signed Android APK and the desktop bundles. Nothing
 is built locally and uploaded by hand, and a normal release is never
 hand-versioned or hand-tagged.
 
+Versioning policy (owner, 2026-12-12): while the app is pre-1.0,
+**every commit bumps the patch version, and only a breaking change
+(`type!:`) bumps minor** (`bump-patch-for-minor-pre-major` +
+`bump-minor-pre-major` in `release-please-config.json`). Reaching
+1.0.0 later is a deliberate one-off `release-as`, not an accident of
+accumulated features.
+
 ### Version: one source
 
 Root `package.json` is the version source of truth (its `name`,
