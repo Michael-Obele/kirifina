@@ -7,7 +7,7 @@
 
 [build]
   base = "apps/web"
-  command = "((command -v bun >/dev/null 2>&1) || (curl -fsSL https://bun.sh/install | bash -s -- bun-v1.4.5)) && export PATH="$HOME/.bun/bin:$PATH" && cd ../.. && bun install --frozen-lockfile && cd apps/web && bun run build"
+  command = '((command -v bun >/dev/null 2>&1) || (curl -fsSL https://bun.sh/install | bash -s -- bun-v1.4.5)) && export PATH="$HOME/.bun/bin:$PATH" && cd ../.. && bun install --frozen-lockfile && cd apps/web && bun run build'
   publish = "build"
 
 # SPA fallback: every unmatched route serves the app shell.
