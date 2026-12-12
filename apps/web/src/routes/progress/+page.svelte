@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { CalendarDays, ChartColumn, Flame, RotateCcw, Target, Trophy } from '@lucide/svelte';
 	import type { BodyRegion, Profile, Workout, WorkoutSet } from '@kirifina/shared';
 	import EmptyState from '$lib/components/empty-state.svelte';
@@ -20,6 +21,11 @@
 		sets as setsRepo,
 		workouts as workoutsRepo
 	} from '#lib/data/repository.ts';
+	import {
+		PROGRESS_ONE_REP_MAX_KEY,
+		ProgressExerciseIdSchema,
+		uiState
+	} from '$lib/data/ui-state';
 	import {
 		buildHeatmap,
 		currentWeekRange,
@@ -58,6 +64,8 @@
 	let corruptRowCount = $state(0);
 	let reloadCount = $state(0);
 	let chosenExerciseId = $state('');
+	// Persisted 1RM chart pick (ui-state.ts), hydrated once below.
+	let exerciseUiHydrated = $state(false);
 	let loadGeneration = 0;
 
 	const units = $derived(profile?.unitsPreference ?? 'metric');
@@ -97,6 +105,25 @@
 	function onExerciseChange(event: Event): void {
 		chosenExerciseId = (event.currentTarget as HTMLSelectElement).value;
 	}
+
+	onMount(() => {
+		void (async () => {
+			try {
+				const saved = await uiState.get(PROGRESS_ONE_REP_MAX_KEY, ProgressExerciseIdSchema);
+				if (saved !== null) chosenExerciseId = saved;
+			} catch {
+				// Storage unavailable: fall back to the most recent exercise.
+			} finally {
+				exerciseUiHydrated = true;
+			}
+		})();
+	});
+
+	$effect(() => {
+		const pick = chosenExerciseId;
+		if (!exerciseUiHydrated) return;
+		void uiState.set(PROGRESS_ONE_REP_MAX_KEY, pick, ProgressExerciseIdSchema).catch(() => undefined);
+	});
 
 	async function loadProgress(): Promise<void> {
 		today = localDateString();

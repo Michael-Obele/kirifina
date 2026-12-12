@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { BarChart } from 'layerchart';
+	import { onMount } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
+	import { PROGRESS_SET_TYPE_HIDDEN_KEY, SetTypeHiddenSchema, uiState } from '$lib/data/ui-state';
 	import type { SetTypeWeekBucket } from '$lib/progress/progress';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import { chartMotionProp } from '$lib/components/chart-motion.svelte';
@@ -26,6 +28,29 @@
 
 	const hiddenKeys = new SvelteSet<string>();
 	const visibleSeries = $derived(SERIES.filter((series) => !hiddenKeys.has(series.key)));
+
+	// Persisted hidden series (ui-state.ts), hydrated once on mount.
+	let setTypeUiHydrated = false;
+	onMount(() => {
+		void (async () => {
+			try {
+				const saved = await uiState.get(PROGRESS_SET_TYPE_HIDDEN_KEY, SetTypeHiddenSchema);
+				if (saved !== null) {
+					for (const key of saved) hiddenKeys.add(key);
+				}
+			} catch {
+				// Storage unavailable: every series starts shown.
+			} finally {
+				setTypeUiHydrated = true;
+			}
+		})();
+	});
+
+	$effect(() => {
+		const hidden = [...hiddenKeys];
+		if (!setTypeUiHydrated) return;
+		void uiState.set(PROGRESS_SET_TYPE_HIDDEN_KEY, hidden, SetTypeHiddenSchema).catch(() => undefined);
+	});
 
 	function toggleSeries(key: string): void {
 		if (hiddenKeys.has(key)) hiddenKeys.delete(key);

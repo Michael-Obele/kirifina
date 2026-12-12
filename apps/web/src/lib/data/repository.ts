@@ -417,6 +417,23 @@ export function createProofMarkerRepository(
 }
 
 export const proofMarkers: Repository<ProofMarker> = createProofMarkerRepository();
+
+/** Device-local UI-state row for the uiState store (DB v3, see
+ * ui-state.ts). Web-local shape like ProofMarker: not a sync record
+ * (never backed up, never synced, no tombstone semantics), cleared by
+ * delete-everything through STORE_NAMES. The per-key value shape is
+ * validated by the caller-provided schema in ui-state.ts. */
+export const UiStateRowSchema = v.strictObject({
+	key: v.pipe(v.string(), v.minLength(1)),
+	value: v.unknown(),
+	updatedAt: IsoDateTimeSchema
+});
+export type UiStateRow = v.InferOutput<typeof UiStateRowSchema>;
+
+export const uiStateRows: Repository<UiStateRow> = createRepository<UiStateRow>(
+	'uiState',
+	UiStateRowSchema
+);
 export const workouts = createSyncRepository<Workout>('workouts', WorkoutSchema);
 export const sets = createSyncRepository<WorkoutSet>('sets', WorkoutSetSchema);
 export const routines = createSyncRepository<Routine>('routines', RoutineSchema);

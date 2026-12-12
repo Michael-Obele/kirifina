@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { BarChart } from 'layerchart';
+	import { RECAP_METRIC_KEY, RecapMetricSchema, uiState } from '$lib/data/ui-state';
 	import { convertKgToDisplay, displayUnitLabel, formatDisplayNumberCompact } from '$lib/progress/progress';
 	import { monthLabel, type MonthlySeriesPoint } from '$lib/recap/recap';
 	import { Button } from '$lib/components/ui/button/index.js';
@@ -19,6 +21,8 @@
 	const unit = $derived(displayUnitLabel(units));
 
 	let metric = $state<'volume' | 'workouts'>('volume');
+	// Persisted chart metric (ui-state.ts), hydrated once on mount.
+	let metricHydrated = $state(false);
 
 	const rows = $derived(
 		points.map((point) => ({
@@ -69,6 +73,25 @@
 			rows.length +
 			' months shown.'
 		);
+	});
+
+	onMount(() => {
+		void (async () => {
+			try {
+				const saved = await uiState.get(RECAP_METRIC_KEY, RecapMetricSchema);
+				if (saved !== null) metric = saved;
+			} catch {
+				// Storage unavailable: keep the default metric.
+			} finally {
+				metricHydrated = true;
+			}
+		})();
+	});
+
+	$effect(() => {
+		const current = metric;
+		if (!metricHydrated) return;
+		void uiState.set(RECAP_METRIC_KEY, current, RecapMetricSchema).catch(() => undefined);
 	});
 
 	function formatMonthTick(value: unknown): string {

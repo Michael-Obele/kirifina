@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import { onMount, tick } from 'svelte';
 	import { ArrowLeft, ArrowRight, Check, Plus, RotateCcw, Search, X } from '@lucide/svelte';
-	import { Equipments, type BodyRegion, type Equipment, type ExerciseCatalogueEntry, type Workout, type WorkoutSet } from '@kirifina/shared';
+	import { BodyRegions, Equipments, type BodyRegion, type Equipment, type ExerciseCatalogueEntry, type Workout, type WorkoutSet } from '@kirifina/shared';
 	import BodyMap from '$lib/components/body-map.svelte';
 	import ExerciseArt from '$lib/components/exercise-art.svelte';
 	import WorkoutHistory from '$lib/components/workout-history.svelte';
@@ -26,15 +27,44 @@
 	import { performanceSetsFrom, type PerformanceSet } from '$lib/routine/routine';
 	import { withDatabaseTimeout } from '$lib/data/db-timeout';
 	import { sets, workouts } from '$lib/data/repository';
+	import { TRAIN_BUILDER_KEY, TrainUiStateSchema, uiState } from '$lib/data/ui-state';
 
 	type Step = 'regions' | 'picker';
 	type CatalogueStatus = 'loading' | 'ready' | 'error';
 
+	/** Regions requested by link (Today's suggested focus passes
+	 * ?regions=chest,shoulders,...). Invalid values are dropped, and a
+	 * request wins over the restored builder pick below. */
+	function regionsFromParam(raw: string | null): BodyRegion[] {
+		if (raw === null || raw.length === 0) return [];
+		const valid = new Set<string>(BodyRegions);
+		const seen = new Set<BodyRegion>();
+		const regions: BodyRegion[] = [];
+		for (const part of raw.split(',')) {
+			const value = part.trim().toLowerCase();
+			if (valid.has(value) && !seen.has(value as BodyRegion)) {
+				seen.add(value as BodyRegion);
+				regions.push(value as BodyRegion);
+			}
+		}
+		return regions;
+	}
+
+	function initialUrlRegions(): BodyRegion[] {
+		return regionsFromParam(page.url.searchParams.get('regions'));
+	}
+
+	let lastAppliedRegionsParam: string | null = null;
+
 	let step = $state<Step>('regions');
-	let selectedRegions = $state<BodyRegion[]>([]);
+	let selectedRegions = $state<BodyRegion[]>(initialUrlRegions());
 	let selectedExerciseIds = $state<string[]>([]);
 	let query = $state('');
 	let equipmentFilter = $state<Equipment[]>([]);
+	// Persisted builder state (ui-state.ts): hydrated once on mount, then
+	// every change writes through. The flag keeps defaults from
+	// overwriting the stored copy before hydration lands.
+	let builderUiHydrated = $state(false);
 
 	let catalogue = $state<ExerciseCatalogueEntry[]>([]);
 	let trainedHistory = $state.raw<PerformanceSet[]>([]);
@@ -134,6 +164,49 @@
 	onMount(() => {
 		loadCatalogueData();
 		void loadTrainedHistory();
+		void (async () => {
+			try {
+				const saved = await uiState.get(TRAIN_BUILDER_KEY, TrainUiStateSchema);
+				if (saved !== null && initialUrlRegions().length === 0) {
+					selectedRegions = saved.selectedRegions;
+					selectedExerciseIds = saved.selectedExerciseIds;
+					query = saved.query;
+					equipmentFilter = saved.equipment;
+					// The picker step is only reachable with a region pick.
+					step = saved.step === 'picker' && saved.selectedRegions.length > 0 ? 'picker' : 'regions';
+				}
+			} catch {
+				// Storage unavailable: start from the defaults above.
+			} finally {
+				builderUiHydrated = true;
+			}
+		})();
+	});
+
+	// A regions param arriving while mounted (Today's suggested-focus
+	// link) replaces the pick once per distinct value; manual toggles
+	// afterwards are untouched, and an absent param never clears them.
+	$effect(() => {
+		const raw = page.url.searchParams.get('regions');
+		if (raw === null || raw === lastAppliedRegionsParam) return;
+		lastAppliedRegionsParam = raw;
+		const regions = regionsFromParam(raw);
+		if (regions.length > 0) {
+			selectedRegions = regions;
+			step = 'regions';
+		}
+	});
+
+	$effect(() => {
+		const snapshot = {
+			step,
+			selectedRegions,
+			selectedExerciseIds,
+			query,
+			equipment: equipmentFilter
+		};
+		if (!builderUiHydrated) return;
+		void uiState.set(TRAIN_BUILDER_KEY, snapshot, TrainUiStateSchema).catch(() => undefined);
 	});
 
 	function captureStepHeading(node: HTMLHeadingElement) {

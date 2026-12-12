@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { ArrowLeft, CalendarDays, Copy, Dumbbell, Flame, RotateCcw, Share, Trophy } from '@lucide/svelte';
 	import type { Profile, Workout, WorkoutSet } from '@kirifina/shared';
 	import { Button } from '$lib/components/ui/button/index.js';
@@ -13,6 +14,7 @@
 		sets as setsRepo,
 		workouts as workoutsRepo
 	} from '#lib/data/repository.ts';
+	import { RECAP_MONTH_KEY, RecapMonthSchema, uiState } from '$lib/data/ui-state';
 	import MonthlyRecapChart from '$lib/components/monthly-recap-chart.svelte';
 	import { localDateString } from '$lib/progress/progress';
 	import {
@@ -41,6 +43,10 @@
 	let corruptRowCount = $state(0);
 	let reloadCount = $state(0);
 	let chosenMonth = $state('');
+	// Persisted month pick (ui-state.ts), hydrated once below; the
+	// effectiveMonth derived still falls back when the saved month has
+	// no workouts.
+	let monthUiHydrated = $state(false);
 	let sharing = $state(false);
 	let shareAnnouncement = $state('');
 	let shareError = $state<string | null>(null);
@@ -63,6 +69,25 @@
 	function exerciseName(exerciseId: string): string {
 		return customNamesById.get(exerciseId) ?? catalogueById.get(exerciseId) ?? exerciseId;
 	}
+
+	onMount(() => {
+		void (async () => {
+			try {
+				const saved = await uiState.get(RECAP_MONTH_KEY, RecapMonthSchema);
+				if (saved !== null) chosenMonth = saved;
+			} catch {
+				// Storage unavailable: fall back to the latest month.
+			} finally {
+				monthUiHydrated = true;
+			}
+		})();
+	});
+
+	$effect(() => {
+		const month = chosenMonth;
+		if (!monthUiHydrated || month.length === 0) return;
+		void uiState.set(RECAP_MONTH_KEY, month, RecapMonthSchema).catch(() => undefined);
+	});
 
 	function onMonthChange(event: Event): void {
 		chosenMonth = (event.currentTarget as HTMLSelectElement).value;

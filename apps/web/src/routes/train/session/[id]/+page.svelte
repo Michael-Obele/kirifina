@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { tick } from 'svelte';
 	import { page } from '$app/state';
-	import { ArrowLeft, Copy, Flag, Plus, Trash } from '@lucide/svelte';
+	import { ArrowLeft, Check, ChevronLeft, ChevronRight, Copy, Flag, Plus, Trash } from '@lucide/svelte';
 	import {
 		SetTypes,
 		type ExerciseCatalogueEntry,
@@ -31,6 +31,11 @@
 		routines as routinesRepo,
 		type CorruptRow
 	} from '$lib/data/repository';
+	import {
+		SessionEffortModesSchema,
+		sessionEffortModesKey,
+		uiState
+	} from '$lib/data/ui-state';
 	import { resolveUnits } from '$lib/body/body';
 	import {
 		displayToCanonicalValue,
@@ -38,7 +43,7 @@
 		displayWeightUnitLabel,
 		formatDisplayWeight
 	} from '$lib/body/units';
-	import { parseRoutineProvenance } from '$lib/routine/routine';
+	import { mostRecentPerformance, parseRoutineProvenance, performanceSetsFrom } from '$lib/routine/routine';
 	import {
 		applyEffort,
 		bumpSetVersion,
@@ -47,24 +52,41 @@
 		completedSetCount,
 	corruptRowsForWorkout,
 		duplicateSourceFor,
+	elapsedSecBetween,
 		effortModeForSet,
 		formatDurationSec,
 		groupSetsByExercise,
+	exerciseProgress,
+	firstPendingSet,
+	isBlankPlannedSet,
+	isExerciseComplete,
+	nextPendingExerciseIndex,
 		insertSetAfter,
 		nextOrder,
 		parseNullableIntegerInput,
 		parseNullableNumberInput,
 		plannedSetFrom,
+	prefillValuesFrom,
 	resolveEffortMode,
-		sessionVolumeKg,
+		sessionRecords,
+	sessionVolumeKg,
 		setTypeLabel,
 		validateWorkoutSet,
-		type EffortMode
+		type EffortMode,
+	type SessionRecord
 	} from '$lib/session/session';
 	import { DEFAULT_REST_SEC, clampRestDurationSec } from '$lib/session/rest-timer';
 
 	type SessionStatus = 'loading' | 'ready' | 'not-found' | 'error';
 	type NumericField = 'reps' | 'loadKg' | 'durationSec' | 'restSec';
+	type SummarySnapshot = {
+		durationSec: number;
+		volumeKg: number;
+		completed: number;
+		total: number;
+		exercises: number;
+		records: SessionRecord[];
+	};
 
 	const workoutId = $derived(page.params.id ?? '');
 
@@ -79,6 +101,10 @@
 	let showNoCompletedConfirm = $state(false);
 	let nowMs = $state(Date.now());
 	let effortModes = $state<Record<string, EffortMode>>({});
+	// Persisted per-set RPE/RIR choices (ui-state.ts), merged over the
+	// seeded modes in loadSession; plain flag gating the persist effect
+	// so a workout switch cannot save stale modes under the new id.
+	let effortUiHydrated = false;
 	let corruptSets = $state<CorruptRow[]>([]);
 	let routineName = $state<string | null>(null);
 	let unitsPreference = $state<UnitsPreference>('metric');
@@ -89,6 +115,13 @@
 	let deleteSetIndex = $state(0);
 	let deleteAnnouncement = $state('');
 	let setAnnouncement = $state('');
+	let currentExerciseId = $state<string | null>(null);
+	let exerciseAnnouncement = $state('');
+	let historyWorkouts = $state.raw<Workout[]>([]);
+	let historySets = $state.raw<WorkoutSet[]>([]);
+	let prefilledExerciseIds = $state<string[]>([]);
+	let showSummary = $state(false);
+	let summarySnapshot = $state<SummarySnapshot | null>(null);
 
 	// Write coordination (not reactive): one chain per set so writes land in
 	// order, the pending set so Finish can flush, and deleted ids so a late
@@ -101,6 +134,9 @@
 	// picks this up (tagged with its workout) and re-raises it after reload.
 	let deferredSaveError: { workoutId: string; message: string } | null = null;
 	let loadGeneration = 0;
+	let autoAdvanceTimer: number | null = null;
+	let swipeStartX: number | null = null;
+	let swipeStartY: number | null = null;
 	const SET_DELETED = '__kirifina_set_deleted__';
 
 	let restDurationSec = $state(DEFAULT_REST_SEC);
@@ -119,6 +155,22 @@
 	// land after finishedAt (or fail on the page we are leaving).
 	const controlsDisabled = $derived(readOnly || finishing);
 	const groups = $derived(groupSetsByExercise(allSets));
+	const currentIndex = $derived.by(() => {
+		const index = groups.findIndex((group) => group.exerciseId === currentExerciseId);
+		return index >= 0 ? index : 0;
+	});
+	const currentGroup = $derived(groups[currentIndex] ?? null);
+	const currentExercise = $derived(
+		currentGroup ? catalogueById.get(currentGroup.exerciseId) : undefined
+	);
+	const currentProgress = $derived(
+		currentGroup ? exerciseProgress(currentGroup.sets) : { done: 0, total: 0 }
+	);
+	const firstPendingInCurrent = $derived(
+		currentGroup ? firstPendingSet(currentGroup.sets) : undefined
+	);
+	const nextPendingIndex = $derived(nextPendingExerciseIndex(groups, currentIndex));
+	const performanceHistory = $derived(performanceSetsFrom(historyWorkouts, historySets));
 	const exerciseCount = $derived(groups.length);
 	const completedCount = $derived(completedSetCount(allSets));
 	const volumeKg = $derived(sessionVolumeKg(allSets));
@@ -224,6 +276,19 @@
 		}
 	});
 
+	// Persist the focused exercise so a reload mid-session restores where
+	// the user was (brief verify: reload mid-session restores position).
+	$effect(() => {
+		const id = workout?.id;
+		const exerciseId = currentExerciseId;
+		if (!id || !exerciseId) return;
+		try {
+			window.localStorage.setItem(currentExerciseStorageKey(id), exerciseId);
+		} catch {
+			// Ignore: position restore is a nicety, logging never blocks on it.
+		}
+	});
+
 	// Tick elapsed time once a second while the workout is live.
 	$effect(() => {
 		if (status !== 'ready' || workout === null || workout.finishedAt !== null) return;
@@ -233,6 +298,159 @@
 		}, 1000);
 		return () => window.clearInterval(interval);
 	});
+
+	function currentExerciseStorageKey(id: string): string {
+		return 'kirifina:session-current-exercise:' + id;
+	}
+
+	function prefilledStorageKey(id: string): string {
+		return 'kirifina:prefilled-exercises:' + id;
+	}
+
+	function readPrefilledIds(id: string): string[] {
+		try {
+			const raw = window.localStorage.getItem(prefilledStorageKey(id));
+			if (!raw) return [];
+			const parsed: unknown = JSON.parse(raw);
+			return Array.isArray(parsed)
+				? parsed.filter((value): value is string => typeof value === 'string')
+				: [];
+		} catch {
+			return [];
+		}
+	}
+
+	function markPrefilled(id: string, exerciseId: string): void {
+		const next = readPrefilledIds(id);
+		if (!next.includes(exerciseId)) next.push(exerciseId);
+		prefilledExerciseIds = next;
+		try {
+			window.localStorage.setItem(prefilledStorageKey(id), JSON.stringify(next));
+		} catch {
+			// Storage unavailable: the note simply will not survive a reload.
+		}
+	}
+
+	function exerciseNameFor(exerciseId: string): string {
+		return catalogueById.get(exerciseId)?.name ?? exerciseId;
+	}
+
+	/** Move the focused exercise, announce it, and (by default) move focus
+	 * to its heading so keyboard and screen-reader users land on the newly
+	 * presented exercise instead of hunting for it. */
+	async function goToExercise(
+		index: number,
+		options: { prefix?: string; focus?: boolean } = {}
+	): Promise<void> {
+		const group = groups[index];
+		if (!group) return;
+		currentExerciseId = group.exerciseId;
+		const progress = exerciseProgress(group.sets);
+		exerciseAnnouncement =
+			(options.prefix ?? '') +
+			'Exercise ' +
+			(index + 1) +
+			' of ' +
+			groups.length +
+			': ' +
+			exerciseNameFor(group.exerciseId) +
+			'. ' +
+			progress.done +
+			' of ' +
+			progress.total +
+			' sets done.';
+		if (options.focus ?? true) {
+			await tick();
+			document.getElementById('exercise-' + group.exerciseId + '-heading')?.focus();
+		}
+	}
+
+	function goToPreviousExercise(): void {
+		if (currentIndex > 0) void goToExercise(currentIndex - 1);
+	}
+
+	function goToNextExercise(): void {
+		if (currentIndex < groups.length - 1) void goToExercise(currentIndex + 1);
+	}
+
+	function goToNextPendingExercise(): void {
+		if (nextPendingIndex >= 0) void goToExercise(nextPendingIndex);
+	}
+
+	function onSwipeStart(event: TouchEvent): void {
+		const target = event.target as HTMLElement | null;
+		if (target?.closest('input, select, textarea, button')) return;
+		const touch = event.changedTouches[0];
+		if (!touch) return;
+		swipeStartX = touch.clientX;
+		swipeStartY = touch.clientY;
+	}
+
+	function onSwipeEnd(event: TouchEvent): void {
+		const startX = swipeStartX;
+		const startY = swipeStartY;
+		swipeStartX = null;
+		swipeStartY = null;
+		if (startX === null || startY === null) return;
+		const touch = event.changedTouches[0];
+		if (!touch) return;
+		const deltaX = touch.clientX - startX;
+		const deltaY = touch.clientY - startY;
+		if (Math.abs(deltaX) < 60 || Math.abs(deltaY) >= Math.abs(deltaX)) return;
+		if (deltaX < 0) goToNextExercise();
+		else goToPreviousExercise();
+	}
+
+	/** "Last time: 8 reps @ 60 kg" for the focused exercise, from the most
+	 * recent earlier finished workout. Empty when never performed. */
+	function lastPerformanceText(exerciseId: string): string {
+		const performance = mostRecentPerformance(performanceHistory, exerciseId);
+		const source = performance.find((set) => set.setType === 'working') ?? performance[0];
+		if (!source) return '';
+		const parts: string[] = [];
+		if (source.reps !== null && source.loadKg !== null) {
+			parts.push(
+				source.reps + ' reps @ ' + formatDisplayWeight(source.loadKg, unitsPreference) + ' ' + loadUnit
+			);
+		} else if (source.reps !== null) {
+			parts.push(source.reps + ' reps');
+		} else if (source.loadKg !== null) {
+			parts.push(formatDisplayWeight(source.loadKg, unitsPreference) + ' ' + loadUnit);
+		}
+		if (source.durationSec !== null) parts.push(source.durationSec + ' seconds');
+		return parts.length > 0 ? 'Last time: ' + parts.join(' · ') + '.' : '';
+	}
+
+	/** RestTimer fired: when the focused exercise is fully done, present the
+	 * next pending exercise. Finishing is never automatic: when nothing is
+	 * pending the morphing action offers Finish and the user chooses. */
+	function onRestFinished(): void {
+		if (readOnly || finishing || showSummary) return;
+		if (!currentGroup || !isExerciseComplete(currentGroup.sets)) return;
+		const next = nextPendingExerciseIndex(groups, currentIndex);
+		if (next < 0) return;
+		void goToExercise(next, { prefix: 'Rest finished. ' });
+	}
+
+	/** With the rest timer off (zero-length rest), a completed exercise
+	 * advances shortly afterwards instead of waiting for a rest end that
+	 * will never fire. Re-checked at fire time, so uncompleting a set or
+	 * navigating away in between cancels the move. */
+	function scheduleAutoAdvanceAfterCompletion(exerciseId: string): void {
+		if (autoAdvanceTimer !== null) window.clearTimeout(autoAdvanceTimer);
+		autoAdvanceTimer = window.setTimeout(() => {
+			autoAdvanceTimer = null;
+			if (readOnly || finishing || showSummary) return;
+			if (currentExerciseId !== exerciseId) return;
+			const currentGroups = groupSetsByExercise(allSets);
+			const index = currentGroups.findIndex((group) => group.exerciseId === exerciseId);
+			if (index < 0) return;
+			const group = currentGroups[index];
+			if (!group || !isExerciseComplete(group.sets)) return;
+			const next = nextPendingExerciseIndex(currentGroups, index);
+			if (next >= 0) void goToExercise(next, { prefix: 'Exercise complete. ' });
+		}, 900);
+	}
 
 	async function loadSession(id: string): Promise<void> {
 		const generation = ++loadGeneration;
@@ -267,6 +485,18 @@
 		restPausedRemainingSec = null;
 		restNotifiedEndsAt = null;
 		restStartedBySet = null;
+		currentExerciseId = null;
+		exerciseAnnouncement = '';
+		historyWorkouts = [];
+		historySets = [];
+		prefilledExerciseIds = [];
+		showSummary = false;
+		summarySnapshot = null;
+		effortUiHydrated = false;
+		if (autoAdvanceTimer !== null) {
+			window.clearTimeout(autoAdvanceTimer);
+			autoAdvanceTimer = null;
+		}
 		try {
 			catalogueById = new Map(loadCatalogue().map((entry) => [entry.id, entry]));
 			const record = await workoutsRepo.get(id);
@@ -293,7 +523,84 @@
 				.filter((set) => set.workoutId === id)
 				.sort((a, b) => a.order - b.order);
 			corruptSets = corruptRowsForWorkout(setResult.corrupt, id);
+			// Earlier finished workouts drive the last-time note, the first-set
+			// prefill and the summary records. Best effort only: a history read
+			// failing must never block opening this session.
+			try {
+				const historyResult = await workoutsRepo.list();
+				if (!isCurrent()) return;
+				historyWorkouts = historyResult.records.filter(
+					(candidate) => candidate.id !== id && candidate.deletedAt === null
+				);
+				historySets = setResult.records.filter((set) => set.workoutId !== id);
+			} catch {
+				historyWorkouts = [];
+				historySets = [];
+			}
 			seedEffortModes(allSets);
+			try {
+				const savedModes = await uiState.get(
+					sessionEffortModesKey(id),
+					SessionEffortModesSchema
+				);
+				if (!isCurrent()) return;
+				if (savedModes !== null) {
+					const merged = { ...effortModes };
+					for (const set of allSets) {
+						const mode = savedModes[set.id];
+						if (mode) merged[set.id] = mode;
+					}
+					effortModes = merged;
+				}
+			} catch {
+				// Storage unavailable: seeded modes from stored ratings stand.
+			}
+			effortUiHydrated = true;
+			prefilledExerciseIds = readPrefilledIds(id);
+			// Pre-fill each exercise's blank first set from its last completed
+			// performance (reps/load/duration), persisted like any other edit.
+			// The per-workout marker means a first set the user later cleared
+			// is not refilled on the next reload. Finished workouts are
+			// read-only, so they are never pre-filled.
+			if (record.finishedAt === null) {
+				const history = performanceSetsFrom(historyWorkouts, historySets);
+				for (const group of groupSetsByExercise(allSets)) {
+					if (!isCurrent()) return;
+					if (prefilledExerciseIds.includes(group.exerciseId)) continue;
+					const first = group.sets[0];
+					if (!first || !isBlankPlannedSet(first)) continue;
+					const performance = mostRecentPerformance(history, group.exerciseId);
+					const source =
+						performance.find((set) => set.setType === 'working') ?? performance[0];
+					const values = source ? prefillValuesFrom(source) : null;
+					if (!source || !values) continue;
+					const candidate = bumpSetVersion(
+						{ ...first, ...values },
+						new Date().toISOString()
+					);
+					const saved = await persistSet(candidate, first);
+					if (saved && isCurrent()) markPrefilled(id, group.exerciseId);
+				}
+			}
+			// Restore the focused exercise: the saved position when it still
+			// exists, else the first exercise with pending sets, else the first.
+			{
+				const loadedGroups = groupSetsByExercise(allSets);
+				let restoredId: string | null = null;
+				try {
+					const stored = window.localStorage.getItem(currentExerciseStorageKey(id));
+					if (stored && loadedGroups.some((group) => group.exerciseId === stored)) {
+						restoredId = stored;
+					}
+				} catch {
+					// Storage unavailable: fall through to the pending default.
+				}
+				if (restoredId === null) {
+					const pending = loadedGroups.find((group) => !isExerciseComplete(group.sets));
+					restoredId = pending?.exerciseId ?? loadedGroups[0]?.exerciseId ?? null;
+				}
+				currentExerciseId = restoredId;
+			}
 			nowMs = Date.now();
 			loadRestState(id);
 			status = 'ready';
@@ -370,6 +677,17 @@
 	function effortModeFor(set: WorkoutSet): EffortMode {
 		return resolveEffortMode(set, effortModes[set.id]);
 	}
+
+	// Write through every effort-mode toggle (including rollbacks, which
+	// reassign effortModes) once hydration has merged the stored choices.
+	$effect(() => {
+		const modes = { ...effortModes };
+		const id = workout?.id;
+		if (!effortUiHydrated || !id) return;
+		void uiState
+			.set(sessionEffortModesKey(id), modes, SessionEffortModesSchema)
+			.catch(() => undefined);
+	});
 
 	/** Optimistic persist: the row updates on tap, the repository write follows
 	 * serialized per set. A saved or rolled-back result is only applied while
@@ -567,6 +885,13 @@
 				restEndsAt = endsAt;
 				restPausedRemainingSec = null;
 				restNotifiedEndsAt = null;
+			} else {
+				const groupNow = groupSetsByExercise(allSets).find(
+					(group) => group.exerciseId === candidate.exerciseId
+				);
+				if (groupNow && isExerciseComplete(groupNow.sets)) {
+					scheduleAutoAdvanceAfterCompletion(candidate.exerciseId);
+				}
 			}
 		});
 	}
@@ -713,6 +1038,7 @@
 			await enqueueSetWrite(set.id, () => setsRepo.delete(set.id));
 			saveError = null;
 			deleteAnnouncement = 'Set ' + (index + 1) + ' deleted.';
+			if (!focusTarget && firstRemainingGroupId) currentExerciseId = firstRemainingGroupId;
 			await tick();
 			const targetId = focusTarget
 				? 'set-' + focusTarget.id + '-heading'
@@ -773,11 +1099,60 @@
 			} catch {
 				// Storage cleanup is optional.
 			}
-			await goto('/history');
+			// Show the completion summary on this page before leaving, with
+			// the numbers frozen at finish time. Done leaves for History (the
+			// previous behaviour); Keep training reopens the workout below.
+			summarySnapshot = {
+				durationSec: elapsedSecBetween(candidate.createdAt, candidate.finishedAt ?? nowIso),
+				volumeKg: sessionVolumeKg(allSets),
+				completed: completedSetCount(allSets),
+				total: allSets.length,
+				exercises: exerciseCount,
+				records: sessionRecords(allSets, historySets)
+			};
+			workout = candidate;
+			finishing = false;
+			showSummary = true;
+			await tick();
+			document.getElementById('workout-summary-heading')?.focus();
 		} catch (cause) {
 			finishing = false;
 			saveError =
 				'Workout could not be finished on this device. Nothing was lost; try again. ' +
+				describeSaveError(cause);
+		}
+	}
+
+	async function leaveToHistory(): Promise<void> {
+		await goto('/history');
+	}
+
+	/** Undo a just-finished workout from the summary: reopen it with its
+	 * sets as they were. On failure the summary stays up and nothing about
+	 * the finished workout changes silently. */
+	async function keepTraining(): Promise<void> {
+		if (workout === null || !showSummary || finishing) return;
+		const current = workout;
+		finishing = true;
+		saveError = null;
+		const nowIso = new Date().toISOString();
+		const candidate = bumpWorkoutVersion({ ...current, finishedAt: null }, nowIso);
+		try {
+			await workoutsRepo.put(candidate);
+			workout = candidate;
+			summarySnapshot = null;
+			showSummary = false;
+			finishing = false;
+			nowMs = Date.now();
+			await tick();
+			const headingId = currentExerciseId
+				? 'exercise-' + currentExerciseId + '-heading'
+				: null;
+			if (headingId) document.getElementById(headingId)?.focus();
+		} catch (cause) {
+			finishing = false;
+			saveError =
+				'Workout could not be reopened on this device. It stays finished; try again. ' +
 				describeSaveError(cause);
 		}
 	}
@@ -847,6 +1222,91 @@
 			</Card.Footer>
 		</Card.Root>
 	{:else}
+		{#if showSummary && summarySnapshot}
+			<h1
+				id="workout-summary-heading"
+				tabindex="-1"
+				class="mt-2 font-heading text-4xl font-semibold uppercase leading-none tracking-wide sm:text-5xl"
+			>
+				Workout complete
+			</h1>
+			<p class="mt-3 max-w-prose text-base leading-relaxed text-muted-foreground">
+				{workout.title || 'Workout'} is finished and saved on this device.
+			</p>
+			<dl class="mt-6 grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4" aria-label="Workout summary">
+				<div class="rounded-lg border border-border bg-card px-3 py-3">
+					<dt class="text-sm font-medium text-muted-foreground">Duration</dt>
+					<dd class="mt-1 font-heading text-2xl font-semibold tabular-nums leading-none">
+						{formatDurationSec(summarySnapshot.durationSec)}
+					</dd>
+				</div>
+				<div class="rounded-lg border border-border bg-card px-3 py-3">
+					<dt class="text-sm font-medium text-muted-foreground">Volume</dt>
+					<dd class="mt-1 font-heading text-2xl font-semibold tabular-nums leading-none">
+						{formatDisplayWeight(summarySnapshot.volumeKg, unitsPreference)}
+						<span class="text-base font-medium text-muted-foreground">{loadUnit}</span>
+					</dd>
+				</div>
+				<div class="rounded-lg border border-border bg-card px-3 py-3">
+					<dt class="text-sm font-medium text-muted-foreground">Sets done</dt>
+					<dd class="mt-1 font-heading text-2xl font-semibold tabular-nums leading-none">
+						{summarySnapshot.completed}
+						<span class="text-base font-medium text-muted-foreground">/ {summarySnapshot.total}</span>
+					</dd>
+				</div>
+				<div class="rounded-lg border border-border bg-card px-3 py-3">
+					<dt class="text-sm font-medium text-muted-foreground">Exercises</dt>
+					<dd class="mt-1 font-heading text-2xl font-semibold tabular-nums leading-none">
+						{summarySnapshot.exercises}
+					</dd>
+				</div>
+			</dl>
+			<Card.Root class="mt-4 w-full">
+				<Card.Header>
+					<Card.Title class="font-heading text-2xl uppercase tracking-wide">Records</Card.Title>
+				</Card.Header>
+				<Card.Content>
+					{#if summarySnapshot.records.length > 0}
+						<ul class="list-none space-y-2 p-0">
+							{#each summarySnapshot.records as record (record.exerciseId)}
+								<li class="text-base">
+									<Badge variant="secondary" class="mr-2">New record</Badge>
+									{exerciseNameFor(record.exerciseId)} — {record.reps} reps @ {formatDisplayWeight(
+										record.loadKg,
+										unitsPreference
+									)} {loadUnit}
+								</li>
+							{/each}
+						</ul>
+					{:else if historySets.length > 0}
+						<p class="text-base text-muted-foreground">No new records this time.</p>
+					{:else}
+						<p class="text-base text-muted-foreground">
+							No earlier workouts on this device to compare against yet.
+						</p>
+					{/if}
+				</Card.Content>
+			</Card.Root>
+			{#if saveError}
+				<p role="alert" class="mt-4 rounded-lg border border-destructive bg-destructive/10 px-4 py-3 text-base text-destructive">
+					{saveError}
+				</p>
+			{/if}
+			<div class="mt-6 flex flex-col gap-3 sm:flex-row">
+				<Button type="button" onclick={() => void leaveToHistory()} class="min-h-11 w-full px-5 text-base sm:w-auto">
+					Done
+				</Button>
+				<Button
+					type="button"
+					variant="outline"
+					disabled={finishing}
+					onclick={() => void keepTraining()}
+					class="min-h-11 w-full px-5 text-base sm:w-auto"
+				>
+					{finishing ? 'Reopening…' : 'Keep training'}
+				</Button>
+			</div>
+		{:else}
 		<div class="flex flex-wrap items-start justify-between gap-4">
 			<div class="min-w-0 flex-1 basis-64">
 				<h1
@@ -928,6 +1388,7 @@
 
 		<p class="sr-only" role="status" aria-live="polite">{deleteAnnouncement}</p>
 		<p class="sr-only" role="status" aria-live="polite">{setAnnouncement}</p>
+		<p class="sr-only" role="status" aria-live="polite">{exerciseAnnouncement}</p>
 
 		{#if corruptSets.length > 0}
 			<Card.Root class="mt-4 w-full" role="alert">
@@ -977,8 +1438,9 @@
 			</p>
 		{:else}
 			<p class="mt-4 rounded-lg border border-border bg-muted px-4 py-3 text-base" role="note">
-				Blank rows are planned sets from your picks. Fill in reps, load or duration, mark a set complete,
-				and it saves right away on this device.
+				One exercise at a time, with the rest timer above. Blank rows are planned sets from your picks;
+				a first set filled from your last performance says so under the exercise name. Fill in reps,
+				load or duration, mark a set complete, and it saves right away on this device.
 			</p>
 			<div class="mt-4">
 				<RestTimer
@@ -988,6 +1450,7 @@
 					bind:notifiedEndsAt={restNotifiedEndsAt}
 					bind:soundEnabled={soundEnabled}
 					bind:vibrationEnabled={vibrationEnabled}
+					onFinish={onRestFinished}
 					disabled={finishing}
 				/>
 			</div>
@@ -1009,18 +1472,85 @@
 				</Card.Footer>
 			</Card.Root>
 		{:else}
-			{#each groups as group (group.exerciseId)}
-				{@const exercise = catalogueById.get(group.exerciseId)}
-				<section aria-labelledby={'exercise-' + group.exerciseId + '-heading'} class="mt-8">
-					<div class="flex flex-wrap items-center gap-3">
+			{#if currentGroup}
+				{@const group = currentGroup}
+				{@const exercise = currentExercise}
+				<div class="mt-6">
+					<p class="text-sm font-medium text-muted-foreground">
+						Exercise {currentIndex + 1} of {groups.length} · {currentProgress.done} of {currentProgress.total} sets done
+					</p>
+					<div role="group" aria-label="Choose exercise" class="mt-2 flex flex-wrap gap-2">
+						{#each groups as switchGroup, switchIndex (switchGroup.exerciseId)}
+							{@const switchName = exerciseNameFor(switchGroup.exerciseId)}
+							{@const switchComplete = isExerciseComplete(switchGroup.sets)}
+							<Button
+								type="button"
+								variant={switchIndex === currentIndex ? 'default' : 'outline'}
+								disabled={finishing}
+								aria-current={switchIndex === currentIndex ? 'true' : undefined}
+								aria-label={'Exercise ' +
+									(switchIndex + 1) +
+									' of ' +
+									groups.length +
+									': ' +
+									switchName +
+									(switchComplete ? ', complete' : '')}
+								title={switchName}
+								onclick={() => void goToExercise(switchIndex)}
+								class="min-h-11 min-w-11 px-3 text-base tabular-nums"
+							>
+								{switchIndex + 1}
+								{#if switchComplete}
+									<Check aria-hidden="true" class="size-4" />
+								{/if}
+							</Button>
+						{/each}
+					</div>
+					<div class="mt-2 flex gap-1" aria-hidden="true">
+						{#each groups as segmentGroup, segmentIndex (segmentGroup.exerciseId + ':segment')}
+							<div
+								class="flex-1 overflow-hidden rounded-full bg-muted {segmentIndex === currentIndex
+									? 'h-3 self-center'
+									: 'h-2 self-center'}"
+							>
+								<div
+									class="h-full rounded-full bg-chart-1"
+									style="width: {segmentGroup.sets.length > 0
+										? Math.round(
+												(exerciseProgress(segmentGroup.sets).done / segmentGroup.sets.length) * 100
+											)
+										: 0}%"
+								></div>
+							</div>
+						{/each}
+					</div>
+				</div>
+
+				<section
+					aria-labelledby={'exercise-' + group.exerciseId + '-heading'}
+					class="mt-6"
+					ontouchstart={onSwipeStart}
+					ontouchend={onSwipeEnd}
+				>
+					<div class="flex flex-col items-center gap-4 text-center">
 						{#if exercise}
-							<ExerciseArt artId={exercise.artId} name={exercise.name} cycling={true} controls={true} />
-							<div class="min-w-0 flex-1 basis-52">
+							<div class="w-full max-w-sm">
+								<ExerciseArt
+									artId={exercise.artId}
+									name={exercise.name}
+									cycling={true}
+									controls={true}
+									tapToToggle={true}
+									boxClass="flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg bg-muted text-muted-foreground"
+									imgClass="size-full object-contain"
+								/>
+							</div>
+							<div class="min-w-0">
 								<h2
 									id={'exercise-' + group.exerciseId + '-heading'}
 									title={exercise.name}
-								tabindex="-1"
-									class="line-clamp-2 font-heading text-2xl font-semibold uppercase leading-tight tracking-wide"
+									tabindex="-1"
+									class="line-clamp-2 font-heading text-3xl font-semibold uppercase leading-tight tracking-wide"
 								>
 									{exercise.name}
 								</h2>
@@ -1030,14 +1560,22 @@
 								<div class="mt-2">
 									<Badge variant="secondary">{equipmentLabel(exercise.equipment)}</Badge>
 								</div>
+								{#if lastPerformanceText(group.exerciseId)}
+									<p class="mt-2 text-sm leading-snug text-muted-foreground">
+										{lastPerformanceText(group.exerciseId)}
+										{#if prefilledExerciseIds.includes(group.exerciseId)}
+											First set filled in from last time.
+										{/if}
+									</p>
+								{/if}
 							</div>
 						{:else}
-							<div class="min-w-0 flex-1 basis-52">
+							<div class="min-w-0">
 								<h2
 									id={'exercise-' + group.exerciseId + '-heading'}
 									title={group.exerciseId}
-								tabindex="-1"
-									class="line-clamp-2 font-heading text-2xl font-semibold uppercase leading-tight tracking-wide"
+									tabindex="-1"
+									class="line-clamp-2 font-heading text-3xl font-semibold uppercase leading-tight tracking-wide"
 								>
 									{group.exerciseId}
 								</h2>
@@ -1292,7 +1830,62 @@
 						</Button>
 					{/if}
 				</section>
-			{/each}
+
+					<div class="mt-6 flex items-center gap-2">
+						<Button
+							type="button"
+							variant="outline"
+							aria-label="Previous exercise"
+							disabled={currentIndex === 0 || finishing}
+							onclick={goToPreviousExercise}
+							class="min-h-11 min-w-11 shrink-0 px-3 text-base"
+						>
+							<ChevronLeft aria-hidden="true" class="size-5" />
+						</Button>
+						{#if !readOnly}
+							{#if firstPendingInCurrent}
+								{@const pendingSet = firstPendingInCurrent}
+								<Button
+									type="button"
+									disabled={controlsDisabled || isSaving}
+									onclick={() => onCompletedChange(true, pendingSet)}
+									class="min-h-11 flex-1 px-4 text-base"
+								>
+									Set done
+								</Button>
+							{:else if nextPendingIndex >= 0}
+								<Button
+									type="button"
+									disabled={finishing}
+									onclick={goToNextPendingExercise}
+									class="min-h-11 flex-1 px-4 text-base"
+								>
+									Next exercise
+								</Button>
+							{:else}
+								<Button
+									type="button"
+									disabled={finishing || isSaving || hasCorruptSets}
+									onclick={onFinishClick}
+									class="min-h-11 flex-1 px-4 text-base"
+								>
+									<Flag aria-hidden="true" />
+									Finish workout
+								</Button>
+							{/if}
+						{/if}
+						<Button
+							type="button"
+							variant="outline"
+							aria-label="Next exercise"
+							disabled={currentIndex >= groups.length - 1 || finishing}
+							onclick={goToNextExercise}
+							class="min-h-11 min-w-11 shrink-0 px-3 text-base"
+						>
+							<ChevronRight aria-hidden="true" class="size-5" />
+						</Button>
+					</div>
+			{/if}
 		{/if}
 
 		<div class="mt-8 flex flex-wrap gap-3">
@@ -1305,6 +1898,7 @@
 				</Button>
 			{/if}
 		</div>
+		{/if}
 	{/if}
 </div>
 

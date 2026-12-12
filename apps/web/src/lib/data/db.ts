@@ -24,8 +24,14 @@ export const DB_NAME = 'kirifina';
  * every v1 store, index and row is left untouched and the new stores
  * start empty. Existing records gain outbox entries only through new
  * mutations or the first-connect backfill in src/lib/sync/store.ts.
+ *
+ * Version 3 adds the uiState store (device-local UI preferences that
+ * must survive a reload; see ui-state.ts). The v2 -> v3 migration is
+ * additive in exactly the same way: svelte-idb creates the missing
+ * uiState store during onupgradeneeded and every existing store,
+ * index and row is left untouched.
  */
-export const DB_VERSION = 2;
+export const DB_VERSION = 3;
 
 export const stores = {
 	workouts: {
@@ -85,7 +91,8 @@ export const stores = {
 	proofMarkers: {
 		keyPath: 'id',
 		indexes: { byAt: { keyPath: 'at' } }
-	}
+	},
+	uiState: { keyPath: 'key' }
 } as const;
 
 export type StoreName = keyof typeof stores;

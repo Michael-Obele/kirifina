@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { LineChart } from 'layerchart';
+	import { BODY_CHART_KIND_KEY, BodyChartKindSchema, uiState } from '$lib/data/ui-state';
 	import type { BodyRecord, BodyRecordKind, UnitsPreference } from '@kirifina/shared';
 	import {
 		bodyKindLabel,
@@ -25,6 +27,9 @@
 	const descId = uid + '-body-desc';
 
 	let chosenKind = $state<BodyRecordKind>('weight');
+	// Persisted metric pick (ui-state.ts), hydrated once on mount. The
+	// derived selectedKind still falls back when the saved kind has no data.
+	let bodyKindHydrated = $state(false);
 	const kindsWithData = $derived(bodyTrends(records).map((trend) => trend.kind));
 	const selectedKind = $derived(
 		kindsWithData.includes(chosenKind)
@@ -84,6 +89,25 @@
 	function onKindChange(event: Event): void {
 		chosenKind = (event.currentTarget as HTMLSelectElement).value as BodyRecordKind;
 	}
+
+	onMount(() => {
+		void (async () => {
+			try {
+				const saved = await uiState.get(BODY_CHART_KIND_KEY, BodyChartKindSchema);
+				if (saved !== null) chosenKind = saved;
+			} catch {
+				// Storage unavailable: keep the default metric.
+			} finally {
+				bodyKindHydrated = true;
+			}
+		})();
+	});
+
+	$effect(() => {
+		const kind = chosenKind;
+		if (!bodyKindHydrated) return;
+		void uiState.set(BODY_CHART_KIND_KEY, kind, BodyChartKindSchema).catch(() => undefined);
+	});
 
 	function formatDateLong(isoDate: string): string {
 		const parsed = new Date(isoDate + 'T00:00:00');

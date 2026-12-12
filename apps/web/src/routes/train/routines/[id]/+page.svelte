@@ -55,6 +55,7 @@
 		profiles as profilesRepo,
 		workouts as workoutsRepo
 	} from '$lib/data/repository';
+	import { RoutinePickerUiStateSchema, routinePickerKey, uiState } from '$lib/data/ui-state';
 	import { resolveUnits } from '$lib/body/body';
 	import { formatLoadKg } from '$lib/body/units';
 	import {
@@ -135,6 +136,24 @@
 	let pickerEquipment = $state<Equipment | ''>('');
 	let pickerRegion = $state<BodyRegion | ''>('');
 	let pickerViewport = $state<HTMLElement | null>(null);
+	// Persisted picker filters + open day (ui-state.ts), hydrated in
+	// loadBuilder once the routine's days are known (plain flag: the
+	// persist effect below only reads picker state and routineId).
+	let pickerUiHydrated = false;
+
+	$effect(() => {
+		const snapshot = {
+			query: pickerQuery,
+			equipment: pickerEquipment,
+			region: pickerRegion,
+			openDayId: pickerDayId
+		};
+		const id = routineId;
+		if (!pickerUiHydrated || id.length === 0) return;
+		void uiState
+			.set(routinePickerKey(id), snapshot, RoutinePickerUiStateSchema)
+			.catch(() => undefined);
+	});
 
 	// The ScrollArea viewport is the keyboard-scrollable region: make it
 	// focusable and labelled so arrow keys and screen readers can reach
@@ -255,6 +274,7 @@
 		fieldErrors = {};
 		corruptCount = 0;
 		preview = null;
+		pickerUiHydrated = false;
 		pickerDayId = null;
 		try {
 			try {
@@ -303,6 +323,22 @@
 			);
 			lastStartedDayId = mostRecentRoutineDayId(ownWorkouts, ordered);
 			performanceHistory = performanceSetsFrom(workoutResult.records, setResult.records);
+			try {
+				const savedPicker = await uiState.get(routinePickerKey(id), RoutinePickerUiStateSchema);
+				if (!isCurrent()) return;
+				if (savedPicker !== null) {
+					pickerQuery = savedPicker.query;
+					pickerEquipment = savedPicker.equipment;
+					pickerRegion = savedPicker.region;
+					pickerDayId =
+						savedPicker.openDayId !== null && ownDayIds.has(savedPicker.openDayId)
+							? savedPicker.openDayId
+							: null;
+				}
+			} catch {
+				// Storage unavailable: picker starts closed and unfiltered.
+			}
+			pickerUiHydrated = isCurrent();
 			status = 'ready';
 		} catch (cause) {
 			if (!isCurrent()) return;
