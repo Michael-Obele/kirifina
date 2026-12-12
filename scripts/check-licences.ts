@@ -60,13 +60,13 @@ const inventory = built.inventory as {
   assets: Array<Record<string, any>>;
   featuredSources: Array<Record<string, any>>;
 };
-const artRoot = path.join(root, "apps/web/static/art");
+const artRoot = path.join(root, "apps/app/static/art");
 const shippedArt = (await walk(artRoot)).filter((f) => f.endsWith(".png"));
 const listedArt = inventory.assets
   .filter((a) => a.kind === "artwork")
-  .map((a) => String(a.path).replace("apps/web/static/art/", ""));
+  .map((a) => String(a.path).replace("apps/app/static/art/", ""));
 for (const file of shippedArt) {
-  check(listedArt.includes(file), "shipped art file missing from inventory: apps/web/static/art/" + file);
+  check(listedArt.includes(file), "shipped art file missing from inventory: apps/app/static/art/" + file);
 }
 for (const file of listedArt) {
   check(shippedArt.includes(file), "inventory lists art file that does not ship: " + file);
@@ -124,8 +124,8 @@ check(
 // 5. The art folder keeps its licence texts beside the shipped art.
 const licenceAssets = path.join(artRoot, "LICENSE-ASSETS");
 const attribution = path.join(artRoot, "ATTRIBUTION.md");
-check(existsSync(licenceAssets), "apps/web/static/art/LICENSE-ASSETS is missing");
-check(existsSync(attribution), "apps/web/static/art/ATTRIBUTION.md is missing");
+check(existsSync(licenceAssets), "apps/app/static/art/LICENSE-ASSETS is missing");
+check(existsSync(attribution), "apps/app/static/art/ATTRIBUTION.md is missing");
 if (existsSync(licenceAssets)) {
   const text = await readFile(licenceAssets, "utf8");
   check(text.includes("CC BY-SA 4.0"), "LICENSE-ASSETS must name CC BY-SA 4.0");

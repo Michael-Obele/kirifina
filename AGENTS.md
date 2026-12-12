@@ -10,14 +10,14 @@ and `plan/architecture.md` before non-trivial work; use `plan/ux.md`,
   describe Kirifina as open source.
 - `plan/` is a local, gitignored snapshot and `.nonstop/` is build scratch:
   never commit either.
-- Bun workspaces monorepo: `apps/web`, `apps/server`, `packages/shared`
+- Bun workspaces monorepo: `apps/app`, `apps/server`, `packages/shared`
   (see root `package.json`).
 - Use Bun only: `bun install`, `bun run <script>`, `bunx <package>`.
   No npm, yarn, pnpm, or Node scripts.
 
 ## Cross-cutting rules
 
-- Client code uses Svelte 5 runes; details in `apps/web/AGENTS.md`.
+- Client code uses Svelte 5 runes; details in `apps/app/AGENTS.md`.
 - Shared Valibot schemas validate every boundary: client-server JSON,
   stored records, imports, exports, and AI output. Never invent ad-hoc
   payload shapes on either side.
@@ -33,6 +33,6 @@ and `plan/architecture.md` before non-trivial work; use `plan/ux.md`,
 
 ## Package rules
 
-- `apps/web/AGENTS.md`, `apps/server/AGENTS.md`, and
+- `apps/app/AGENTS.md`, `apps/server/AGENTS.md`, and
   `packages/shared/AGENTS.md` hold folder-specific rules only.
 - Package files add specifics; they never loosen the hard limits above.

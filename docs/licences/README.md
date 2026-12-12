@@ -13,13 +13,13 @@ bun run licences:check      # gate: exit 1 if anything is unlisted or stale
 ```
 
 Run `licences:generate` after any lockfile change (`bun install` /`bun add`),
-any art change under `apps/web/static/art`, or any font/icon source change,
+any art change under `apps/app/static/art`, or any font/icon source change,
 then commit both generated files:
 
 - `docs/licences/inventory.json` — every package in `bun.lock` (name, version,
   licence, kind: runtime / dev / asset, whether it ships in the web build),
   every shipped art file, and the featured art/font/icon sources.
-- `apps/web/src/lib/licences/licence-data.generated.ts` — the bundled copy
+- `apps/app/src/lib/licences/licence-data.generated.ts` — the bundled copy
   the licences screen renders, including full licence texts.
 
 The web workflow (`.github/workflows/web.yml`) runs `licences:check` after
@@ -67,7 +67,7 @@ artwork by Greg Priday (CC BY-SA 4.0), Barlow and Barlow Condensed
 `NOTICE` covers original Kirifina code only (all rights reserved); it states
 that exercise art, fonts and icons are third-party works under their own
 licences and points at the art folders, the in-app licences screen and this
-inventory. `apps/web/static/art/` keeps `LICENSE-ASSETS` and
+inventory. `apps/app/static/art/` keeps `LICENSE-ASSETS` and
 `ATTRIBUTION.md` beside the shipped art; the gate fails if either goes
 missing or stops naming CC BY-SA 4.0 / Bryl Lim / Everkinetic.
 

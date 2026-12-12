@@ -1,6 +1,6 @@
 // M8 performance budget measurement (plan/ux.md "Performance budgets").
 //
-// Static mode (default) audits the production build in apps/web/build:
+// Static mode (default) audits the production build in apps/app/build:
 //   - initial shell: index.html + every JS/CSS asset it preloads, gzipped
 //     per file and summed (the HTML+CSS+JS needed before first interaction
 //     on the SPA fallback page, decision D7);
@@ -16,7 +16,7 @@
 // "/" in a fresh headless Chrome context three times, reporting the time
 // until the Today screen's heading is visible (cold cache each run).
 //
-// Run after `bun run build` in apps/web:
+// Run after `bun run build` in apps/app:
 //   bun scripts/measure-performance.ts [--timing]
 import { existsSync } from "node:fs";
 import { readFile, readdir, stat } from "node:fs/promises";
@@ -50,10 +50,10 @@ async function assetOf(buildDir: string, rel: string): Promise<Asset> {
 async function main(): Promise<void> {
   const timing = process.argv.includes("--timing");
   const repoRoot = path.resolve(import.meta.dir, "..");
-  const buildDir = path.join(repoRoot, "apps/web/build");
+  const buildDir = path.join(repoRoot, "apps/app/build");
   const cataloguePath = path.join(repoRoot, "packages/shared/src/catalogue.generated.json");
   if (!existsSync(path.join(buildDir, "index.html"))) {
-    throw new Error("missing apps/web/build/index.html; run bun run build in apps/web first");
+    throw new Error("missing apps/app/build/index.html; run bun run build in apps/app first");
   }
   if (!existsSync(cataloguePath)) throw new Error("missing catalogue; run bun run catalogue:import first");
 
@@ -134,7 +134,7 @@ async function main(): Promise<void> {
 
   console.log("# M8 performance budgets");
   console.log("");
-  console.log("## Initial shell (apps/web/build/index.html preloads)");
+  console.log("## Initial shell (apps/app/build/index.html preloads)");
   console.log("");
   console.log("| Asset | Raw bytes | Gzip bytes |");
   console.log("| --- | ---: | ---: |");

@@ -1,7 +1,7 @@
 name: Web
 
 # Standalone workflow (D14): no needs on any other workflow.
-# Paths name apps/web and packages/shared plus this file (plan/platforms.md).
+# Paths name apps/app and packages/shared plus this file (plan/platforms.md).
 # The lockfile, licence scripts, NOTICE and inventory are included so a
 # dependency-only change still runs the licence gate below.
 # On a push to main the deploy job additionally publishes the static
@@ -20,7 +20,7 @@ on:
     tags:
       - "v*"
     paths:
-      - "apps/web/**"
+      - "apps/app/**"
       - "packages/shared/**"
       - "bun.lock"
       - "package.json"
@@ -36,7 +36,7 @@ on:
       - ".github/workflows/web.yml"
   pull_request:
     paths:
-      - "apps/web/**"
+      - "apps/app/**"
       - "packages/shared/**"
       - "bun.lock"
       - "package.json"
@@ -97,18 +97,18 @@ jobs:
         run: bun run version:check
 
       - name: Typecheck
-        working-directory: apps/web
+        working-directory: apps/app
         run: bun run check
 
       - name: Build static site
-        working-directory: apps/web
+        working-directory: apps/app
         run: bun run build
 
       - name: Upload web-static artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: web-static
-          path: apps/web/build
+          path: apps/app/build
           if-no-files-found: error
 
   deploy:
@@ -147,13 +147,13 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Build static site for GitHub Pages
-        working-directory: apps/web
+        working-directory: apps/app
         env:
           BASE_PATH: "/${{ github.event.repository.name }}"
         run: bun run build
 
       - name: SPA fallback for GitHub Pages
-        run: cp apps/web/build/index.html apps/web/build/404.html
+        run: cp apps/app/build/index.html apps/app/build/404.html
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
@@ -161,7 +161,7 @@ jobs:
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
         with:
-          path: apps/web/build
+          path: apps/app/build
 
       - name: Deploy to GitHub Pages
         id: deployment

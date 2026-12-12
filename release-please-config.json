@@ -11,7 +11,7 @@
       "extra-files": [
         {
           "type": "json",
-          "path": "apps/web/package.json",
+          "path": "apps/app/package.json",
           "jsonpath": "$.version"
         },
         {
@@ -26,21 +26,21 @@
         },
         {
           "type": "json",
-          "path": "apps/web/src-tauri/tauri.conf.json",
+          "path": "apps/app/src-tauri/tauri.conf.json",
           "jsonpath": "$.version"
         },
         {
           "type": "toml",
-          "path": "apps/web/src-tauri/Cargo.toml",
+          "path": "apps/app/src-tauri/Cargo.toml",
           "jsonpath": "$.package.version"
         },
         {
           "type": "generic",
-          "path": "apps/web/android/app/build.gradle"
+          "path": "apps/app/android/app/build.gradle"
         },
         {
           "type": "generic",
-          "path": "apps/web/src/lib/licences/licence-data.generated.ts"
+          "path": "apps/app/src/lib/licences/licence-data.generated.ts"
         }
       ]
     }

@@ -93,7 +93,7 @@ Checks and the static build:
 
 ```sh
 bun run check   # typecheck the web app
-bun run build   # static build into apps/web/build
+bun run build   # static build into apps/app/build
 bun run licences:check
 bun run version:check
 ```
@@ -116,7 +116,7 @@ every platform; the server is optional.
 
 | Path | What it is |
 | --- | --- |
-| `apps/web` | SvelteKit static SPA (Tailwind, shadcn-svelte). The same build runs on the web, in Android via Capacitor and on desktop via Tauri. |
+| `apps/app` | SvelteKit static SPA (Tailwind, shadcn-svelte). The same build runs on the web, in Android via Capacitor and on desktop via Tauri. |
 | `apps/server` | Optional Bun server: accounts, sync and consent-gated AI drafting. |
 | `packages/shared` | Valibot schemas, types and catalogue data shared by client and server. Every boundary — stored records, sync, imports, exports — validates against these schemas. |
 
@@ -154,12 +154,12 @@ Root `package.json` is the version source of truth (its `name`,
 `kirifina`, is the release package name) and
 `.release-please-manifest.json` records the last released version.
 Release-please (manifest mode, `release-please-config.json`) bumps
-the root and mirrors the value into `apps/web/package.json`,
+the root and mirrors the value into `apps/app/package.json`,
 `apps/server/package.json`, `packages/shared/package.json`,
-`apps/web/src-tauri/tauri.conf.json` (`$.version`),
-`apps/web/src-tauri/Cargo.toml` (`$.package.version`), Android
-`versionName` in `apps/web/android/app/build.gradle`, and
-`APP_VERSION` in `apps/web/src/lib/licences/licence-data.generated.ts`
+`apps/app/src-tauri/tauri.conf.json` (`$.version`),
+`apps/app/src-tauri/Cargo.toml` (`$.package.version`), Android
+`versionName` in `apps/app/android/app/build.gradle`, and
+`APP_VERSION` in `apps/app/src/lib/licences/licence-data.generated.ts`
 (the licence generator emits the latter, so regeneration keeps it).
 Android `versionCode` is a separate monotonic integer release-please
 does not touch — increment it on the release PR branch before
@@ -216,9 +216,9 @@ cache is keyed on `bun.lock`. A red workflow blocks only its own gate
 
 | File | Triggers on | Does | Artifact |
 | --- | --- | --- | --- |
-| `web.yml` | `apps/web`, `packages/shared`, `v*` tag | Install, licence check, typecheck, static build; on a tag, publish `kirifina-vX.Y.Z-web.zip` | `web-static` |
-| `android.yml` | `apps/web` (including generated `apps/web/android`), `packages/shared`, `v*` tag | Install, static build, `cap sync`, Gradle build; signed APK on `main` or a tag, published to the Release on a tag | `android-apk` |
-| `desktop.yml` | `apps/web` (including generated `apps/web/src-tauri`), `packages/shared`, `v*` tag | Tauri build on Windows, macOS and Linux (matrix, fail-fast false); the only workflow with a Cargo cache; on a tag, publish the bundle files | `desktop-windows`, `desktop-macos`, `desktop-linux` |
+| `web.yml` | `apps/app`, `packages/shared`, `v*` tag | Install, licence check, typecheck, static build; on a tag, publish `kirifina-vX.Y.Z-web.zip` | `web-static` |
+| `android.yml` | `apps/app` (including generated `apps/app/android`), `packages/shared`, `v*` tag | Install, static build, `cap sync`, Gradle build; signed APK on `main` or a tag, published to the Release on a tag | `android-apk` |
+| `desktop.yml` | `apps/app` (including generated `apps/app/src-tauri`), `packages/shared`, `v*` tag | Tauri build on Windows, macOS and Linux (matrix, fail-fast false); the only workflow with a Cargo cache; on a tag, publish the bundle files | `desktop-windows`, `desktop-macos`, `desktop-linux` |
 | `server.yml` | `apps/server`, `packages/shared`, `v*` tag | Install, typecheck, server tests against an ephemeral Postgres service; on a tag, tests only | None |
 | `release-please.yml` | Push to `main` | Opens/updates the release PR from Conventional Commits; merging it creates the tag and Release | None |
 
@@ -235,7 +235,7 @@ Notes per workflow:
   as the owner chooses) and adds these repository secrets by name:
   `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEY_ALIAS`,
   `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_PASSWORD`. The signing
-  config in `apps/web/android/app/build.gradle` reads those names
+  config in `apps/app/android/app/build.gradle` reads those names
   from the environment, never values from git; the release job
   decodes the keystore to a runner-temp file named by
   `ANDROID_KEYSTORE_FILE` and runs `:app:assembleRelease`. Until the
@@ -266,7 +266,7 @@ actionlint .github/workflows/*.yml
 
 ### Building each target
 
-**Web.** `bun run build` writes the static site to `apps/web/build`.
+**Web.** `bun run build` writes the static site to `apps/app/build`.
 Deploy that folder to any static host over HTTPS with a SPA fallback
 rewrite: unmatched routes serve `index.html`, real files serve
 directly — for example nginx `try_files $uri $uri/ /index.html;` or a
@@ -277,14 +277,14 @@ same folder as the `web-static` artifact, and on a tag publishes
 **Android (debug, no secrets):**
 
 ```sh
-cd apps/web
+cd apps/app
 bun run build
 bunx cap sync android
 cd android
 ./gradlew :app:assembleDebug
 ```
 
-Output: `apps/web/android/app/build/outputs/apk/debug/app-debug.apk`.
+Output: `apps/app/android/app/build/outputs/apk/debug/app-debug.apk`.
 Debug builds only may use plain HTTP to a loopback server for a local
 sync drill (`adb reverse tcp:3100 tcp:3100`, server address
 `http://localhost:3100` in the app); release builds stay HTTPS-only
@@ -299,14 +299,14 @@ four, the release build stays unsigned.
 **Desktop (Linux locally; Windows and macOS build in CI):**
 
 ```sh
-cd apps/web
+cd apps/app
 bunx tauri build
 ```
 
 Linux prerequisites are the WebKitGTK 4.1, ayatana-appindicator,
 librsvg, patchelf, libssl, libdbus and libxdo dev packages named in
 `desktop.yml`. Bundles land in
-`apps/web/src-tauri/target/release/bundle/`. All desktop builds are
+`apps/app/src-tauri/target/release/bundle/`. All desktop builds are
 unsigned; updates are manual (replace the installer or package).
 
 ### Release checklist
@@ -317,7 +317,7 @@ unsigned; updates are manual (replace the installer or package).
    as a commit on the release PR branch, then run
    `bun run version:check`.
 2. `bun install`, `bun run check`, then `bun run build`; serve
-   `apps/web/build` locally and confirm an unmatched deep route
+   `apps/app/build` locally and confirm an unmatched deep route
    returns the app shell (fallback works). These are local checks
    only — release artifacts are built by CI from the tagged commit.
 3. `actionlint .github/workflows/*.yml`, then check `git status`:

@@ -1,8 +1,8 @@
 name: Desktop
 
 # Standalone workflow (D14): no needs on any other workflow.
-# Paths name apps/web, packages/shared, the generated Tauri project
-# (apps/web/src-tauri, generated inside apps/web per D6) and this file
+# Paths name apps/app, packages/shared, the generated Tauri project
+# (apps/app/src-tauri, generated inside apps/app per D6) and this file
 # (plan/platforms.md). One OS failing never cancels the others.
 # On a v* tag push one publish job (the only job with contents:
 # write) uploads every OS bundle from the matrix above to the
@@ -21,14 +21,14 @@ on:
     tags:
       - "v*"
     paths:
-      - "apps/web/**"
-      - "apps/web/src-tauri/**"
+      - "apps/app/**"
+      - "apps/app/src-tauri/**"
       - "packages/shared/**"
       - ".github/workflows/desktop.yml"
   pull_request:
     paths:
-      - "apps/web/**"
-      - "apps/web/src-tauri/**"
+      - "apps/app/**"
+      - "apps/app/src-tauri/**"
       - "packages/shared/**"
       - ".github/workflows/desktop.yml"
 
@@ -89,8 +89,8 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/registry/index
             ~/.cargo/git/db
-            apps/web/src-tauri/target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('apps/web/src-tauri/Cargo.lock') }}
+            apps/app/src-tauri/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('apps/app/src-tauri/Cargo.lock') }}
           restore-keys: |
             ${{ runner.os }}-cargo-
 
@@ -104,14 +104,14 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Build Tauri bundle
-        working-directory: apps/web
+        working-directory: apps/app
         run: bunx tauri build
 
       - name: Upload ${{ matrix.artifact }} artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ matrix.artifact }}
-          path: apps/web/src-tauri/target/release/bundle/**
+          path: apps/app/src-tauri/target/release/bundle/**
           if-no-files-found: error
 
   publish:

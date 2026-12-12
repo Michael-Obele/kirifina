@@ -2,7 +2,7 @@ import * as v from 'valibot';
 import { ExerciseCatalogueEntrySchema, type ExerciseCatalogueEntry } from '@kirifina/shared';
 // The shared package exports schemas from its root only, so the generated
 // catalogue data is imported read-only by relative path. The file stays the
-// single source of truth in packages/shared; nothing is copied into apps/web.
+// single source of truth in packages/shared; nothing is copied into apps/app.
 import rawCatalogue from '../../../../../packages/shared/src/catalogue.generated.json';
 
 /** Validate the generated catalogue at the boundary with the shared schema

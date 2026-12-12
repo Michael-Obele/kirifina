@@ -8,9 +8,9 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "cd apps/web && bun run dev",
-    "build": "cd apps/web && bun run build",
-    "check": "cd apps/web && bun run check",
+    "dev": "cd apps/app && bun run dev",
+    "build": "cd apps/app && bun run build",
+    "check": "cd apps/app && bun run check",
     "server": "cd apps/server && bun run dev",
     "server:start": "cd apps/server && bun run start",
     "catalogue:import": "bun scripts/import-catalogue.ts",

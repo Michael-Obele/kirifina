@@ -8,7 +8,7 @@
 # Dependencies
 node_modules/
 
-# Android signing keystores (never commit; see apps/web/android/.gitignore)
+# Android signing keystores (never commit; see apps/app/android/.gitignore)
 *.jks
 *.keystore
 

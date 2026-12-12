@@ -46,7 +46,7 @@ async function main(): Promise<void> {
   const repoRoot = path.resolve(import.meta.dir, "..");
   const cataloguePath = path.join(repoRoot, "packages/shared/src/catalogue.generated.json");
   const manifestPath = path.join(repoRoot, "packages/shared/src/art-manifest.generated.json");
-  const artRoot = path.join(repoRoot, "apps/web/static/art");
+  const artRoot = path.join(repoRoot, "apps/app/static/art");
 
   const catalogueRaw = await readJson(cataloguePath);
   const manifestRaw = await readJson(manifestPath);
@@ -95,21 +95,21 @@ async function main(): Promise<void> {
   // The licence text must sit beside the shipped art.
   const licenceAssets = path.join(artRoot, "LICENSE-ASSETS");
   const attributionFile = path.join(artRoot, "ATTRIBUTION.md");
-  check(existsSync(licenceAssets), "apps/web/static/art lacks LICENSE-ASSETS beside the shipped art");
-  check(existsSync(attributionFile), "apps/web/static/art lacks ATTRIBUTION.md beside the shipped art");
+  check(existsSync(licenceAssets), "apps/app/static/art lacks LICENSE-ASSETS beside the shipped art");
+  check(existsSync(attributionFile), "apps/app/static/art lacks ATTRIBUTION.md beside the shipped art");
   let shippedFiles: string[] = [];
   if (existsSync(artRoot)) {
     shippedFiles = await walk(artRoot);
     if (existsSync(licenceAssets)) {
       const text = await readFile(licenceAssets, "utf8");
-      check(text.includes(LICENCE), "apps/web/static/art/LICENSE-ASSETS does not name CC BY-SA 4.0");
+      check(text.includes(LICENCE), "apps/app/static/art/LICENSE-ASSETS does not name CC BY-SA 4.0");
     }
     if (existsSync(attributionFile)) {
       const text = await readFile(attributionFile, "utf8");
-      check(text.trim().length > 0, "apps/web/static/art/ATTRIBUTION.md is empty");
+      check(text.trim().length > 0, "apps/app/static/art/ATTRIBUTION.md is empty");
     }
   } else {
-    errors.push("apps/web/static/art folder is missing");
+    errors.push("apps/app/static/art folder is missing");
   }
 
   // Every shipped file needs a manifest row; every row needs its shipped file.

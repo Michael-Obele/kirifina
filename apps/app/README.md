@@ -15,7 +15,7 @@ To recreate this project with the same configuration:
 
 ```sh
 # recreate this project
-npx sv@1.9.0 create --template minimal --types ts --add sveltekit-adapter="adapter:static" --no-install apps/web
+npx sv@1.9.0 create --template minimal --types ts --add sveltekit-adapter="adapter:static" --no-install apps/app
 ```
 
 ## Adding features

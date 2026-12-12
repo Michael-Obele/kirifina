@@ -47,7 +47,7 @@ in one colour on any surface. Colour is second: the flame's orange
 - kirifina-mark-maskable.svg — full-bleed slate tile, light plate
   inside the maskable safe zone (central 80 percent circle).
 - kirifina-icon.svg — full-bleed slate tile at 512, source for app icons.
-- static/favicon.svg (apps/web/static/favicon.svg) — the rounded slate
+- static/favicon.svg (apps/app/static/favicon.svg) — the rounded slate
   tile favicon, the only shipped copy (referenced by src/app.html).
   There is no src/lib/assets/ copy to keep in sync; edit this file
   directly.

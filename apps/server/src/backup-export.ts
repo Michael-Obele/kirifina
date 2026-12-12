@@ -6,7 +6,7 @@ import { createStoredZip } from "./zip.ts";
 
 /**
  * Owner-scoped backup export in the device backup shape
- * (apps/web src/lib/backup/backup.ts): manifest.json plus one JSON
+ * (apps/app src/lib/backup/backup.ts): manifest.json plus one JSON
  * array file per entity, sorted by record id, with SHA-256 and
  * byte size per file in the manifest. Tombstoned records are
  * excluded because the device backup holds the live copy (its

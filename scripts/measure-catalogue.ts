@@ -36,7 +36,7 @@ function fmt(n: number): string {
 async function main(): Promise<void> {
   const repoRoot = path.resolve(import.meta.dir, "..");
   const cataloguePath = path.join(repoRoot, "packages/shared/src/catalogue.generated.json");
-  const artRoot = path.join(repoRoot, "apps/web/static/art");
+  const artRoot = path.join(repoRoot, "apps/app/static/art");
   if (!existsSync(cataloguePath)) throw new Error(`missing ${cataloguePath}; run bun run catalogue:import first`);
   if (!existsSync(artRoot)) throw new Error(`missing ${artRoot}; run bun run catalogue:import first`);
 
@@ -58,7 +58,7 @@ async function main(): Promise<void> {
     }
     if (exerciseTotal > 0) perExercise.set(folder.name, exerciseTotal);
   }
-  if (frameSizes.length === 0) throw new Error("no shipped art frames found under apps/web/static/art");
+  if (frameSizes.length === 0) throw new Error("no shipped art frames found under apps/app/static/art");
 
   const frameStats = stats(frameSizes);
   const exerciseSizes = [...perExercise.values()];

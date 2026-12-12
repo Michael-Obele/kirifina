@@ -6,7 +6,7 @@ still applies.
 ## Single source of truth
 
 - Valibot schemas and their types here are the single source of truth for
-  client and server shapes. Define each shape once, here; `apps/web` and
+  client and server shapes. Define each shape once, here; `apps/app` and
   `apps/server` import it and never redefine or copy it.
 - Schemas reject unknown fields unless the plan specifies otherwise.
 - A schema change updates every consumer in the same task.

@@ -18,13 +18,13 @@ function grab(text: string, re: RegExp, label: string) {
 
 const expected = JSON.parse(await read("package.json")).version as string;
 const sites: Array<[string, string]> = [
-  ["apps/web/package.json", grab(await read("apps/web/package.json"), /"version":\s*"([^"]+)"/, "web version")],
+  ["apps/app/package.json", grab(await read("apps/app/package.json"), /"version":\s*"([^"]+)"/, "app version")],
   ["apps/server/package.json", grab(await read("apps/server/package.json"), /"version":\s*"([^"]+)"/, "server version")],
   ["packages/shared/package.json", grab(await read("packages/shared/package.json"), /"version":\s*"([^"]+)"/, "shared version")],
-  ["apps/web/src-tauri/tauri.conf.json", grab(await read("apps/web/src-tauri/tauri.conf.json"), /"version":\s*"([^"]+)"/, "tauri version")],
-  ["apps/web/src-tauri/Cargo.toml", grab(await read("apps/web/src-tauri/Cargo.toml"), /^version\s*=\s*"([^"]+)"/m, "cargo version")],
-  ["apps/web/android/app/build.gradle versionName", grab(await read("apps/web/android/app/build.gradle"), /versionName\s+"([^"]+)"/, "android versionName")],
-  ["apps/web/src/lib/licences/licence-data.generated.ts APP_VERSION", grab(await read("apps/web/src/lib/licences/licence-data.generated.ts"), /export const APP_VERSION = "([^"]+)"/, "APP_VERSION")],
+  ["apps/app/src-tauri/tauri.conf.json", grab(await read("apps/app/src-tauri/tauri.conf.json"), /"version":\s*"([^"]+)"/, "tauri version")],
+  ["apps/app/src-tauri/Cargo.toml", grab(await read("apps/app/src-tauri/Cargo.toml"), /^version\s*=\s*"([^"]+)"/m, "cargo version")],
+  ["apps/app/android/app/build.gradle versionName", grab(await read("apps/app/android/app/build.gradle"), /versionName\s+"([^"]+)"/, "android versionName")],
+  ["apps/app/src/lib/licences/licence-data.generated.ts APP_VERSION", grab(await read("apps/app/src/lib/licences/licence-data.generated.ts"), /export const APP_VERSION = "([^"]+)"/, "APP_VERSION")],
 ];
 
 let failed = false;

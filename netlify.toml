@@ -2,12 +2,12 @@
 #
 # Deploy from this repo: Netlify reads this file, installs the Bun
 # workspace at the repo root, builds the static web app, and publishes
-# apps/web/build. The live site URL gets added to README.md and the
+# apps/app/build. The live site URL gets added to README.md and the
 # repo About links once the site exists.
 
 [build]
-  base = "apps/web"
-  command = '((command -v bun >/dev/null 2>&1) || (curl -fsSL https://bun.sh/install | bash -s -- bun-v1.4.5)) && export PATH="$HOME/.bun/bin:$PATH" && cd ../.. && bun install --frozen-lockfile && cd apps/web && bun run build'
+  base = "apps/app"
+  command = '((command -v bun >/dev/null 2>&1) || (curl -fsSL https://bun.sh/install | bash -s -- bun-v1.4.5)) && export PATH="$HOME/.bun/bin:$PATH" && cd ../.. && bun install --frozen-lockfile && cd apps/app && bun run build'
   publish = "build"
 
 # SPA fallback: every unmatched route serves the app shell.

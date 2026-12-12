@@ -162,8 +162,8 @@ async function main(): Promise<void> {
   const manifestRaw: unknown = JSON.parse(await readFile(path.join(pkg, "manifest.json"), "utf8"));
   if (!Array.isArray(manifestRaw)) fail("upstream manifest.json is not an array");
 
-  const artRoot = path.join(repoRoot, "apps", "web", "static", "art");
-  if (artRoot !== path.join(repoRoot, "apps/web/static/art")) fail("art output path is not the expected static/art folder");
+  const artRoot = path.join(repoRoot, "apps", "app", "static", "art");
+  if (artRoot !== path.join(repoRoot, "apps/app/static/art")) fail("art output path is not the expected static/art folder");
   await rm(artRoot, { recursive: true, force: true });
   await mkdir(artRoot, { recursive: true });
 

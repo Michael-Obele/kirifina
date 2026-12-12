@@ -43,7 +43,7 @@ import {
 
 /**
  * One definition per sync entity: its table, shared schema, and the
- * name/file it carries in the device backup ZIP (apps/web
+ * name/file it carries in the device backup ZIP (apps/app
  * src/lib/backup/entities.ts). Sync, export and account deletion all
  * read this list so the three can never drift apart; the order is
  * the device backup order.

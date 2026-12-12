@@ -1,6 +1,6 @@
-# Kirifina web — agent rules
+# Kirifina app — agent rules
 
-Applies to `apps/web/`; root `AGENTS.md` still applies.
+Applies to `apps/app/`; root `AGENTS.md` still applies.
 
 ## Stack
 
@@ -41,7 +41,7 @@ Applies to `apps/web/`; root `AGENTS.md` still applies.
   floor from `plan/ux.md`, keyboard-operable flows, labelled icon-only
   controls, and recorded contrast measurements for both themes.
 
-## Commands (in `apps/web/`, with Bun)
+## Commands (in `apps/app/`, with Bun)
 
 - `bun run dev` — port 5173 unless the owner agrees another port first.
 - `bun run build`

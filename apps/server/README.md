@@ -40,7 +40,7 @@ auth cookie endpoints require.
 Production clients must use HTTPS: the client rejects plain HTTP to
 any non-loopback host, and release Android builds permit no cleartext
 traffic. For an emulator drill against this server, use a debug
-Android build (see `apps/web/README.md`), start this server on port
+Android build (see `apps/app/README.md`), start this server on port
 3100, run `adb reverse tcp:3100 tcp:3100`, then set the server
 address in the app to `http://localhost:3100`. The debug build allows
 that loopback cleartext and mixed-content fetch only; nothing about
