@@ -12,6 +12,7 @@
 		workouts as workoutsRepo,
 		type CorruptRow
 	} from '$lib/data/repository';
+	import { runStarterRoutineCreation } from '$lib/routine/create-starter-routine';
 	import {
 		anchorDateOf,
 		isDeloadWeek,
@@ -133,51 +134,26 @@
 	 * tombstones the routine again rather than leaving a day-less shell. */
 	async function createRoutine(): Promise<void> {
 		if (creating) return;
-		creating = true;
 		createError = null;
-		const now = new Date().toISOString();
-		const routineId = crypto.randomUUID();
-		const dayId = crypto.randomUUID();
-		const routine: Routine = {
-			id: routineId,
-			version: 1,
-			createdAt: now,
-			updatedAt: now,
-			deletedAt: null,
-			name: 'New routine',
-			days: [dayId],
-			isRotation: true,
-			weeklyTarget: 3,
-			deloadEveryWeeks: null
-		};
-		const day: RoutineDay = {
-			id: dayId,
-			version: 1,
-			createdAt: now,
-			updatedAt: now,
-			deletedAt: null,
-			routineId,
-			name: 'Day 1',
-			lightDay: false
-		};
 		try {
-			await routinesRepo.put(routine);
-			await routineDaysRepo.put(day);
+			// Bounded writes with a busy flag that always resets (finally in
+			// the runner): a blocked device database surfaces the actionable
+			// message instead of leaving the button stuck on "Creating…".
+			const { routine } = await runStarterRoutineCreation(
+				{ routines: routinesRepo, routineDays: routineDaysRepo },
+				{
+					setCreating: (value) => {
+						creating = value;
+					}
+				}
+			);
+			await goto('/train/routines/' + routine.id);
 		} catch (cause) {
-			try {
-				await routinesRepo.delete(routineId);
-			} catch {
-				// Best-effort: the error below is what the user acts on.
-			}
-			creating = false;
 			createError =
 				'The routine could not be saved on this device yet. ' +
 				(cause instanceof Error ? cause.message : String(cause)) +
 				' Try creating it again.';
-			return;
 		}
-		creating = false;
-		await goto('/train/routines/' + routineId);
 	}
 
 	function weekSummary(row: RoutineRow): string {

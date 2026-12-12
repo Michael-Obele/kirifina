@@ -1,4 +1,13 @@
 import { createDB, type Database, type IStore } from 'svelte-idb';
+import { DatabaseBlockedSignal } from './db-timeout';
+
+export {
+	DATABASE_NOT_RESPONDING_MESSAGE,
+	DATABASE_TIMEOUT_MS,
+	DatabaseTimeoutError,
+	isDatabaseTimeoutError,
+	withDatabaseTimeout
+} from './db-timeout';
 
 /**
  * The one on-device database (plan/architecture.md, device copy D8/D9).
@@ -86,6 +95,12 @@ export const STORE_NAMES: readonly StoreName[] = Object.keys(stores) as StoreNam
 
 let database: KirifinaDatabase | undefined;
 
+/** Fires when svelte-idb reports a blocked open (another tab holds an
+ * older connection): databaseReady() rejects with the actionable
+ * message instead of waiting silently forever. Reset whenever an open
+ * settles, so a successful open after the block clears is not poisoned. */
+const blockedOpen = new DatabaseBlockedSignal();
+
 /** Open the single connection (created once). The declarative schema
  * above creates every store and index, including the stores version 2
  * adds, inside onupgradeneeded; nothing else needs a manual migration. */
@@ -94,6 +109,9 @@ export function openDatabase(): KirifinaDatabase {
 		name: DB_NAME,
 		version: DB_VERSION,
 		stores,
+		onBlocked() {
+			blockedOpen.fire();
+		},
 		onUpgrade(_database, oldVersion, newVersion) {
 			if (oldVersion > newVersion) {
 				throw new Error(
@@ -105,9 +123,14 @@ export function openDatabase(): KirifinaDatabase {
 	return database;
 }
 
-/** Resolves once the database is open and migrations have run. */
+/** Resolves once the database is open and migrations have run. Rejects
+ * promptly with the actionable message when the open is blocked by
+ * another tab, instead of waiting silently forever. */
 export function databaseReady(): Promise<IDBDatabase> {
-	return openDatabase().getRawDB();
+	const raw = openDatabase().getRawDB();
+	const settle = () => blockedOpen.reset();
+	raw.then(settle, settle);
+	return Promise.race([raw, blockedOpen.promise]);
 }
 
 /** Typed handle for one store. svelte-idb types every store as
@@ -260,6 +283,7 @@ function deleteIndexedDatabase(name: string): Promise<void> {
 export async function closeDatabase(): Promise<void> {
 	const current = database;
 	database = undefined;
+	blockedOpen.reset();
 	if (current === undefined) return;
 	current.getRawDB().catch(() => undefined);
 	try {
