@@ -612,7 +612,11 @@ export async function buildInventory(root: string): Promise<{
     },
   ];
 
-  const webVersion = String((webWorkspace as any).version ?? "0.1.0");
+  // APP_VERSION follows the root package.json (the single version source).
+  // The lockfile workspace entry lags release-please bumps until the next
+  // bun install, which made the generated file stale on every release.
+  const rootPackage = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
+  const webVersion = String(rootPackage.version ?? "0.1.0");
   const counts = {
     lockfilePackages: packages.length,
     runtime: packages.filter((p) => p.kind === "runtime").length,

@@ -1,7 +1,7 @@
 {
   "generatedBy": "scripts/generate-licence-inventory.ts",
   "generatedFrom": "bun.lock",
-  "lockfileSha256": "f570789709002d641d2da691f6a0aa9032a7ea73ea0f512816b538b35487999b",
+  "lockfileSha256": "6ccb3f5f567bb9a9f3a5d1bddfbdc04721ec539820ce08ae2d916e4c08692f65",
   "counts": {
     "lockfilePackages": 424,
     "runtime": 126,
