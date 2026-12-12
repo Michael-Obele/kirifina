@@ -23,3 +23,6 @@ node_modules/
 
 # Local signing values (never committed)
 .env.signing
+
+# Local release-please token (never committed)
+.env.release-please
