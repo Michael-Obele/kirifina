@@ -61,7 +61,7 @@ const inventory = built.inventory as {
   featuredSources: Array<Record<string, any>>;
 };
 const artRoot = path.join(root, "apps/web/static/art");
-const shippedArt = (await walk(artRoot)).filter((f) => f.endsWith(".svg"));
+const shippedArt = (await walk(artRoot)).filter((f) => f.endsWith(".png"));
 const listedArt = inventory.assets
   .filter((a) => a.kind === "artwork")
   .map((a) => String(a.path).replace("apps/web/static/art/", ""));

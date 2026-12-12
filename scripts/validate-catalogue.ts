@@ -10,7 +10,7 @@ import {
 
 const LICENCE = "CC BY-SA 4.0";
 const ATTRIBUTION = "Workout Guide by Bryl Lim; pose art Everkinetic by Greg Priday";
-const CHANGE = "converted to tinted path, geometry unchanged";
+const CHANGE = "copied unchanged from upstream PNG rendition, geometry unchanged";
 const EXCLUDED_SOURCE = /open[ -]?exercise[ -]?art/i;
 
 const errors: string[] = [];
@@ -113,12 +113,12 @@ async function main(): Promise<void> {
   }
 
   // Every shipped file needs a manifest row; every row needs its shipped file.
-  const shippedSvg = shippedFiles.filter((f) => f.endsWith(".svg"));
+  const shippedPng = shippedFiles.filter((f) => f.endsWith(".png"));
   const unexpected = shippedFiles.filter(
-    (f) => !f.endsWith(".svg") && f !== "LICENSE-ASSETS" && f !== "ATTRIBUTION.md",
+    (f) => !f.endsWith(".png") && f !== "LICENSE-ASSETS" && f !== "ATTRIBUTION.md",
   );
   for (const file of unexpected) errors.push(`unexpected shipped art file "${file}" has no manifest row`);
-  for (const rel of shippedSvg) {
+  for (const rel of shippedPng) {
     const [folder, filename] = rel.split("/");
     const upstreamPath = `assets/${rel}`;
     const row = rowsByUpstream.get(upstreamPath);
@@ -127,14 +127,15 @@ async function main(): Promise<void> {
       continue;
     }
     check(row.artId === folder, `shipped art file "${rel}" manifest row artId "${String(row.artId)}" does not match its folder`);
-    check(/^frame-\d+\.svg$/.test(filename ?? ""), `shipped art file "${rel}" is not a frame-<n>.svg`);
+    check(/^frame-\d+\.png$/.test(filename ?? ""), `shipped art file "${rel}" is not a frame-<n>.png`);
     const full = path.join(artRoot, rel);
     const size = (await stat(full)).size;
     check(row.bytes === size, `shipped art file "${rel}" is ${size} bytes but its manifest row says ${String(row.bytes)}`);
-    const svg = await readFile(full, "utf8");
-    check(svg.includes('fill="currentColor"'), `shipped art file "${rel}" is not converted to a tinted path`);
-    check(!svg.includes('fill="#fff"'), `shipped art file "${rel}" still carries the white fill`);
-    check(svg.includes('viewBox="0 0 512 512"'), `shipped art file "${rel}" lost its 512 viewBox`);
+    const png = await readFile(full);
+    check(
+      png.length >= 4 && png[0] === 0x89 && png[1] === 0x50 && png[2] === 0x4e && png[3] === 0x47,
+      `shipped art file "${rel}" is not a PNG`,
+    );
   }
   for (const row of manifest) {
     if (typeof row.upstreamPath !== "string" || !row.upstreamPath.startsWith("assets/")) {
@@ -142,14 +143,14 @@ async function main(): Promise<void> {
       continue;
     }
     const rel = row.upstreamPath.slice("assets/".length);
-    check(shippedSvg.includes(rel), `art manifest row for "${rel}" has no shipped file`);
+    check(shippedPng.includes(rel), `art manifest row for "${rel}" has no shipped file`);
   }
   for (const [artId, entry] of artIds) {
     const frames = typeof entry.frames === "number" ? entry.frames : 0;
     for (let n = 1; n <= frames; n++) {
-      check(shippedSvg.includes(`${artId}/frame-${n}.svg`), `catalogue artId "${artId}" is missing shipped frame-${n}.svg`);
+      check(shippedPng.includes(`${artId}/frame-${n}.png`), `catalogue artId "${artId}" is missing shipped frame-${n}.png`);
     }
-    const inFolder = shippedSvg.filter((f) => f.startsWith(`${artId}/`)).length;
+    const inFolder = shippedPng.filter((f) => f.startsWith(`${artId}/`)).length;
     check(inFolder === frames, `catalogue artId "${artId}" has ${inFolder} shipped frames, expected ${frames}`);
   }
 
@@ -160,10 +161,8 @@ async function main(): Promise<void> {
     const text = await readFile(file, "utf8");
     check(!EXCLUDED_SOURCE.test(text), `${path.relative(repoRoot, file)} contains the excluded Open Exercise Art source`);
   }
-  for (const rel of shippedSvg) {
-    const text = await readFile(path.join(artRoot, rel), "utf8");
-    check(!EXCLUDED_SOURCE.test(text), `shipped art file "${rel}" contains the excluded Open Exercise Art source`);
-  }
+  // Binary PNG frames carry no text to scan; the manifest and licence
+  // scans above cover the excluded-source rule.
 
   if (errors.length > 0) {
     console.error(`catalogue:validate failed with ${errors.length} error(s):`);
@@ -171,7 +170,7 @@ async function main(): Promise<void> {
     process.exit(1);
   }
   console.log(
-    `catalogue:validate ok: ${catalogue.length} catalogue entries, ${manifest.length} manifest rows, ${shippedSvg.length} shipped art frames.`,
+    `catalogue:validate ok: ${catalogue.length} catalogue entries, ${manifest.length} manifest rows, ${shippedPng.length} shipped art frames.`,
   );
 }
 

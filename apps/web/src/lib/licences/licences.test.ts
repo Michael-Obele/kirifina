@@ -18,7 +18,7 @@ describe('bundled licence data', () => {
 		expect(workoutGuide.attribution).toContain('Bryl Lim');
 		expect(workoutGuide.licence).toBe('CC BY-SA 4.0');
 		expect(workoutGuide.licenceUrl).toBe('https://creativecommons.org/licenses/by-sa/4.0/');
-		expect(workoutGuide.changeNote).toBe('converted to tinted path, geometry unchanged');
+		expect(workoutGuide.changeNote).toBe('copied unchanged from upstream PNG rendition, geometry unchanged');
 		expect(workoutGuide.text).toContain('Attribution-ShareAlike 4.0 International');
 
 		const everkinetic = featured('everkinetic');

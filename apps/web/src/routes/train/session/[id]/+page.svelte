@@ -1541,8 +1541,8 @@
 									cycling={true}
 									controls={true}
 									tapToToggle={true}
-									boxClass="flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg bg-muted text-muted-foreground"
-									imgClass="size-full object-contain"
+									boxClass="flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg bg-muted ring-1 ring-border"
+									imgClass="size-full object-contain p-3"
 								/>
 							</div>
 							<div class="min-w-0">

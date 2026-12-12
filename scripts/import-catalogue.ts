@@ -20,7 +20,7 @@ const PACKAGE_PATH = "packages/workout-guide";
 const LICENCE = "CC BY-SA 4.0";
 const LICENCE_URL = "https://creativecommons.org/licenses/by-sa/4.0/";
 const ATTRIBUTION = "Workout Guide by Bryl Lim; pose art Everkinetic by Greg Priday";
-const CHANGE = "converted to tinted path, geometry unchanged";
+const CHANGE = "copied unchanged from upstream PNG rendition, geometry unchanged";
 const DEFAULT_UPSTREAM = "/tmp/opencode/workout-guide";
 
 // Upstream muscle names (lowercased) -> BodyRegion enum. Unknown names fail
@@ -221,27 +221,35 @@ async function main(): Promise<void> {
         fail(`frame path "${frame.path}" escapes the upstream package`);
       }
       if (!existsSync(sourcePath)) fail(`upstream art file missing: ${frame.path}`);
-      const svg = await readFile(sourcePath, "utf8");
-      const whiteFills = svg.split('fill="#fff"').length - 1;
-      if (whiteFills === 0) fail(`upstream frame ${frame.path} has no fill="#fff" to convert`);
-      if (!svg.includes('viewBox="0 0 512 512"')) fail(`upstream frame ${frame.path} lost its 512 viewBox`);
-      const transformed = svg.replaceAll('fill="#fff"', 'fill="currentColor"');
-      if (transformed.includes('fill="#fff"')) fail(`conversion left a white fill in ${frame.path}`);
+      // Ship the upstream PNG rendition (owner choice, 2026-12-12): the PNGs
+      // are the pack's own renders of the same frames and read softer at
+      // small sizes than the traced SVG paths. The white silhouette is
+      // presented in the active theme's colour by ExerciseArt (inverted
+      // on light surfaces), so the shipped files stay byte-identical to
+      // upstream and the change note says copied, not converted.
+      const pngRelativePath = frame.path.replace(/\.svg$/, ".png");
+      if (pngRelativePath === frame.path) fail(`frame ${frame.path} for "${slug}" has no .png rendition`);
+      const pngSourcePath = path.join(pkg, pngRelativePath);
+      if (!existsSync(pngSourcePath)) fail(`upstream PNG frame missing: ${pngRelativePath}`);
+      const png = await readFile(pngSourcePath);
+      if (png.length < 4 || png[0] !== 0x89 || png[1] !== 0x50 || png[2] !== 0x4e || png[3] !== 0x47) {
+        fail(`upstream frame ${pngRelativePath} is not a PNG`);
+      }
 
       const destDir = path.join(artRoot, slug);
       await mkdir(destDir, { recursive: true });
-      const destPath = path.join(destDir, `frame-${frame.index}.svg`);
-      await writeFile(destPath, transformed, "utf8");
+      const destPath = path.join(destDir, `frame-${frame.index}.png`);
+      await writeFile(destPath, png);
 
       const row = {
         artId: slug,
-        upstreamPath: frame.path,
-        sourceUrl: `${REPO_URL}/blob/${PINNED_COMMIT}/${PACKAGE_PATH}/${frame.path}`,
+        upstreamPath: pngRelativePath,
+        sourceUrl: `${REPO_URL}/blob/${PINNED_COMMIT}/${PACKAGE_PATH}/${pngRelativePath}`,
         licence: LICENCE,
         licenceUrl: LICENCE_URL,
         attribution: ATTRIBUTION,
         frameCount: frames.length,
-        bytes: Buffer.byteLength(transformed, "utf8"),
+        bytes: png.length,
         change: CHANGE,
       };
       const parsedRow = v.safeParse(ArtManifestRowSchema, row);

@@ -27,7 +27,7 @@ const CC_TEXT_PATH = "apps/web/src/lib/licences/texts/cc-by-sa-4.0.txt";
 const ART_LICENCE = "CC BY-SA 4.0";
 const ART_LICENCE_URL = "https://creativecommons.org/licenses/by-sa/4.0/";
 const ART_ATTRIBUTION = "Workout Guide by Bryl Lim; pose art Everkinetic by Greg Priday";
-const ART_CHANGE = "converted to tinted path, geometry unchanged";
+const ART_CHANGE = "copied unchanged from upstream PNG rendition, geometry unchanged";
 
 // Parent package per platform-binary family (licence taken from the parent).
 const PLATFORM_PARENTS: Array<[string, string]> = [
@@ -433,7 +433,7 @@ export async function buildInventory(root: string): Promise<{
     const shipped = upstream.replace(/^assets\//, "");
     manifestByPath.set(shipped, row);
   }
-  const artFiles = (await walk(artRoot)).filter((f) => f.endsWith(".svg")).sort();
+  const artFiles = (await walk(artRoot)).filter((f) => f.endsWith(".png")).sort();
   const artAssets: Array<Record<string, unknown>> = [];
   const artIds = new Set<string>();
   for (const file of artFiles) {

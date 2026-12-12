@@ -51,7 +51,7 @@ async function main(): Promise<void> {
     if (!folder.isDirectory()) continue;
     let exerciseTotal = 0;
     for (const file of await readdir(path.join(artRoot, folder.name), { withFileTypes: true })) {
-      if (!file.isFile() || !/^frame-\d+\.svg$/.test(file.name)) continue;
+      if (!file.isFile() || !/^frame-\d+\.png$/.test(file.name)) continue;
       const size = (await stat(path.join(artRoot, folder.name, file.name))).size;
       frameSizes.push(size);
       exerciseTotal += size;
@@ -73,7 +73,7 @@ async function main(): Promise<void> {
     "# M2 catalogue budget evidence",
     "",
     "Measured by `scripts/measure-catalogue.ts` from the generated catalogue index",
-    "and the shipped SVG frames (raw bytes on disk).",
+    "and the shipped PNG frames (raw bytes on disk).",
     "",
     `Upstream pin: workout-guide commit aac599224bb9780305239607ef98540b7e0ce389.`,
     "",
@@ -93,7 +93,7 @@ async function main(): Promise<void> {
     `| catalogue.generated.json raw | ${fmt(catalogueRaw.length)} | - | - |`,
     `| catalogue.generated.json gzip | ${fmt(catalogueGzip)} | ${fmt(CATALOGUE_GZIP_BUDGET)} (400 KB) | ${catalogueVerdict} |`,
     "",
-    "## Art frames (per shipped SVG file)",
+    "## Art frames (per shipped PNG file)",
     "",
     "| Measure | Bytes |",
     "| --- | --- |",

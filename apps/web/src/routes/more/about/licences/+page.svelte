@@ -87,7 +87,7 @@
 			<Card.Title class="font-heading text-2xl uppercase tracking-wide">Exercise artwork</Card.Title>
 			<Card.Description class="text-base">
 				{INVENTORY_COUNTS.artExercises} exercise art sets, {INVENTORY_COUNTS.artFiles} frames,
-				drawn as tinted paths that follow the active theme.
+				upstream PNG frames, shown in the active theme's foreground colour.
 			</Card.Description>
 		</Card.Header>
 		<Card.Content>

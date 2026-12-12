@@ -108,7 +108,7 @@ async function main(): Promise<void> {
   const sampleDir = artDirs.map((d) => d.name).sort()[0]!;
   const sampleFrames: Asset[] = [];
   for (const n of [1, 2, 3]) {
-    const rel = path.join("art", sampleDir, `frame-${n}.svg`);
+    const rel = path.join("art", sampleDir, `frame-${n}.png`);
     if (existsSync(path.join(buildDir, rel))) sampleFrames.push(await assetOf(buildDir, rel));
   }
   // Which build chunk references /art/? (must exist, must not be initial)

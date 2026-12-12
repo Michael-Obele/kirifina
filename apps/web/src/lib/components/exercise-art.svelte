@@ -37,8 +37,8 @@
 		cycling = false,
 		controls = false,
 		tapToToggle = false,
-		boxClass = 'flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted text-muted-foreground',
-		imgClass = 'size-12'
+		boxClass = 'flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted ring-1 ring-border',
+		imgClass = 'size-14 p-1'
 	}: ExerciseArtProps = $props();
 
 	const FRAME_COUNT = 3;
@@ -49,7 +49,7 @@
 	let playing = $state(true);
 	let reducedMotion = $state(false);
 
-	const frameSrc = $derived('/art/' + artId + '/frame-' + (frameIndex + 1) + '.svg');
+	const frameSrc = $derived('/art/' + artId + '/frame-' + (frameIndex + 1) + '.png');
 
 	onMount(() => {
 		const query = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -84,11 +84,11 @@
 			onclick={() => (playing = !playing)}
 			aria-label={playing ? 'Pause ' + name + ' animation' : 'Play ' + name + ' animation'}
 		>
-			<img src={frameSrc} alt="" loading="lazy" width="512" height="512" class={imgClass} />
+			<img src={frameSrc} alt="" loading="lazy" width="512" height="512" class={imgClass + ' invert dark:invert-0'} />
 		</button>
 	{:else}
 		<div class={boxClass} aria-hidden={controls ? undefined : true}>
-			<img src={frameSrc} alt="" loading="lazy" width="512" height="512" class={imgClass} />
+			<img src={frameSrc} alt="" loading="lazy" width="512" height="512" class={imgClass + ' invert dark:invert-0'} />
 		</div>
 	{/if}
 	{#if controls}
