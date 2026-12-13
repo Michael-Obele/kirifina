@@ -1,19 +1,79 @@
 {
   "generatedBy": "scripts/generate-licence-inventory.ts",
   "generatedFrom": "bun.lock",
-  "lockfileSha256": "a82dc1c43914449860928da3b4a68231e65d49d997c63d4f50d934d8eb16446e",
+  "lockfileSha256": "18df696b3ee591941ba9eeef76087e305c68c37a93151c9379e92aa268aea709",
   "counts": {
-    "lockfilePackages": 424,
-    "runtime": 126,
+    "lockfilePackages": 439,
+    "runtime": 141,
     "dev": 295,
     "asset": 3,
-    "shippedWeb": 106,
+    "shippedWeb": 122,
     "unresolvedLicences": 0,
     "artExercises": 302,
     "artFiles": 906,
     "featuredSources": 6
   },
   "packages": [
+    {
+      "name": "@ai-sdk/gateway",
+      "version": "4.0.167",
+      "licence": "Apache-2.0",
+      "kind": "runtime",
+      "shippedWeb": true,
+      "scopes": [
+        "web"
+      ],
+      "licenceSource": "installed package.json/LICENSE",
+      "licenceUrl": "https://www.apache.org/licenses/LICENSE-2.0"
+    },
+    {
+      "name": "@ai-sdk/openai-compatible",
+      "version": "3.0.105",
+      "licence": "Apache-2.0",
+      "kind": "runtime",
+      "shippedWeb": true,
+      "scopes": [
+        "web"
+      ],
+      "licenceSource": "installed package.json/LICENSE",
+      "licenceUrl": "https://www.apache.org/licenses/LICENSE-2.0"
+    },
+    {
+      "name": "@ai-sdk/provider",
+      "version": "4.0.40",
+      "licence": "Apache-2.0",
+      "kind": "runtime",
+      "shippedWeb": true,
+      "scopes": [
+        "web"
+      ],
+      "licenceSource": "installed package.json/LICENSE",
+      "licenceUrl": "https://www.apache.org/licenses/LICENSE-2.0"
+    },
+    {
+      "name": "@ai-sdk/provider-utils",
+      "version": "5.0.92",
+      "licence": "Apache-2.0",
+      "kind": "runtime",
+      "shippedWeb": true,
+      "scopes": [
+        "web"
+      ],
+      "licenceSource": "installed package.json/LICENSE",
+      "licenceUrl": "https://www.apache.org/licenses/LICENSE-2.0"
+    },
+    {
+      "name": "@aparajita/capacitor-secure-storage",
+      "version": "8.0.1",
+      "licence": "MIT",
+      "kind": "runtime",
+      "shippedWeb": true,
+      "scopes": [
+        "web"
+      ],
+      "licenceSource": "installed package.json/LICENSE",
+      "licenceUrl": "https://opensource.org/license/mit"
+    },
     {
       "name": "@better-auth/core",
       "version": "1.7.30",
@@ -124,7 +184,31 @@
     },
     {
       "name": "@capacitor/android",
+      "version": "8.7.1",
+      "licence": "MIT",
+      "kind": "runtime",
+      "shippedWeb": true,
+      "scopes": [
+        "web"
+      ],
+      "licenceSource": "installed package.json/LICENSE",
+      "licenceUrl": "https://opensource.org/license/mit"
+    },
+    {
+      "name": "@capacitor/android",
       "version": "9.1.1",
+      "licence": "MIT",
+      "kind": "runtime",
+      "shippedWeb": true,
+      "scopes": [
+        "web"
+      ],
+      "licenceSource": "installed package.json/LICENSE",
+      "licenceUrl": "https://opensource.org/license/mit"
+    },
+    {
+      "name": "@capacitor/app",
+      "version": "8.1.2",
       "licence": "MIT",
       "kind": "runtime",
       "shippedWeb": true,
@@ -148,6 +232,18 @@
     },
     {
       "name": "@capacitor/core",
+      "version": "8.7.1",
+      "licence": "MIT",
+      "kind": "runtime",
+      "shippedWeb": true,
+      "scopes": [
+        "web"
+      ],
+      "licenceSource": "installed package.json/LICENSE",
+      "licenceUrl": "https://opensource.org/license/mit"
+    },
+    {
+      "name": "@capacitor/core",
       "version": "9.1.1",
       "licence": "MIT",
       "kind": "runtime",
@@ -161,6 +257,30 @@
     {
       "name": "@capacitor/filesystem",
       "version": "9.0.0",
+      "licence": "MIT",
+      "kind": "runtime",
+      "shippedWeb": true,
+      "scopes": [
+        "web"
+      ],
+      "licenceSource": "installed package.json/LICENSE",
+      "licenceUrl": "https://opensource.org/license/mit"
+    },
+    {
+      "name": "@capacitor/ios",
+      "version": "8.7.1",
+      "licence": "MIT",
+      "kind": "runtime",
+      "shippedWeb": true,
+      "scopes": [
+        "web"
+      ],
+      "licenceSource": "installed package.json/LICENSE",
+      "licenceUrl": "https://opensource.org/license/mit"
+    },
+    {
+      "name": "@capacitor/keyboard",
+      "version": "8.0.6",
       "licence": "MIT",
       "kind": "runtime",
       "shippedWeb": true,
@@ -1602,10 +1722,11 @@
       "version": "1.1.0",
       "licence": "MIT",
       "kind": "runtime",
-      "shippedWeb": false,
+      "shippedWeb": true,
       "scopes": [
         "dev",
-        "server"
+        "server",
+        "web"
       ],
       "licenceSource": "installed package.json/LICENSE",
       "licenceUrl": "https://opensource.org/license/mit"
@@ -2235,6 +2356,30 @@
       "licenceUrl": "https://www.apache.org/licenses/LICENSE-2.0"
     },
     {
+      "name": "@vercel/oidc",
+      "version": "3.2.0",
+      "licence": "Apache-2.0",
+      "kind": "runtime",
+      "shippedWeb": true,
+      "scopes": [
+        "web"
+      ],
+      "licenceSource": "installed package.json/LICENSE",
+      "licenceUrl": "https://www.apache.org/licenses/LICENSE-2.0"
+    },
+    {
+      "name": "@workflow/serde",
+      "version": "4.1.0",
+      "licence": "Apache-2.0",
+      "kind": "runtime",
+      "shippedWeb": true,
+      "scopes": [
+        "web"
+      ],
+      "licenceSource": "installed package.json/LICENSE",
+      "licenceUrl": "https://www.apache.org/licenses/LICENSE-2.0"
+    },
+    {
       "name": "@xmldom/xmldom",
       "version": "0.9.12",
       "licence": "MIT",
@@ -2270,6 +2415,18 @@
       ],
       "licenceSource": "installed package.json/LICENSE",
       "licenceUrl": "https://opensource.org/license/mit"
+    },
+    {
+      "name": "ai",
+      "version": "7.1.5",
+      "licence": "Apache-2.0",
+      "kind": "runtime",
+      "shippedWeb": true,
+      "scopes": [
+        "web"
+      ],
+      "licenceSource": "installed package.json/LICENSE",
+      "licenceUrl": "https://www.apache.org/licenses/LICENSE-2.0"
     },
     {
       "name": "ansi-regex",
@@ -3174,6 +3331,18 @@
       "licenceUrl": "https://opensource.org/license/mit"
     },
     {
+      "name": "eventsource-parser",
+      "version": "3.1.1",
+      "licence": "MIT",
+      "kind": "runtime",
+      "shippedWeb": true,
+      "scopes": [
+        "web"
+      ],
+      "licenceSource": "installed package.json/LICENSE",
+      "licenceUrl": "https://opensource.org/license/mit"
+    },
+    {
       "name": "fd-slicer",
       "version": "1.1.0",
       "licence": "MIT",
@@ -3438,6 +3607,17 @@
       ],
       "licenceSource": "installed package.json/LICENSE",
       "licenceUrl": "https://opensource.org/license/mit"
+    },
+    {
+      "name": "json-schema",
+      "version": "0.4.0",
+      "licence": "(AFL-2.1 OR BSD-3-Clause)",
+      "kind": "runtime",
+      "shippedWeb": true,
+      "scopes": [
+        "web"
+      ],
+      "licenceSource": "installed package.json/LICENSE"
     },
     {
       "name": "jsonfile",
