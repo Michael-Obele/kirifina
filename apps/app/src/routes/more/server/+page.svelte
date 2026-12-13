@@ -25,6 +25,7 @@
 	} from '$lib/sync/wiring';
 	import { describeExportOutcome, exportFile } from '$lib/backup/export-file';
 	import AiConsentCard from '$lib/ai/ai-consent-card.svelte';
+	import DirectAiProviderCard from '$lib/ai/direct-ai-provider-card.svelte';
 	import * as AlertDialog from '$lib/components/ui/alert-dialog/index.js';
 	import { Badge } from '$lib/components/ui/badge/index.js';
 	import { Button } from '$lib/components/ui/button/index.js';
@@ -640,6 +641,8 @@ async function confirmDeleteAccount(): Promise<void> {
 		{/if}
 
 		<AiConsentCard serverUrl={settings?.serverUrl ?? null} signedInEmail={signedInEmail} />
+
+		<DirectAiProviderCard />
 
 		{#if conflicts.length > 0}
 			<Card.Root class="mt-6 w-full" role="alert">

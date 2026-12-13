@@ -13,6 +13,7 @@
 	import {
 		Equipments,
 		Levels,
+		type AIDraft,
 		type Equipment,
 		type ExerciseCatalogueEntry,
 		type Level,
@@ -47,6 +48,8 @@
 	import {
 		AI_DRAFT_CLIENT_TIMEOUT_MS,
 		AI_PROBE_TIMEOUT_MS,
+		AI_PROVIDER_CATEGORY,
+		MANUAL_BUILDER_HINT,
 		buildAIDraftPlanRequest,
 		buildRecentTrainingSummary,
 		describeAIDraftError,
@@ -61,6 +64,17 @@
 		type EditableDraft,
 		type MappedAIDraftRecords
 	} from './draft.ts';
+	import {
+		DIRECT_AI_PROVIDER_CATEGORY,
+		DirectAIDraftError,
+		requestDirectAIDraft
+	} from './direct-draft.ts';
+	import {
+		getDirectAIProviderStore,
+		isDirectAIConfigured,
+		type AIDraftMode,
+		type DirectAIProviderConfig
+	} from './secure-key-store.ts';
 
 	let {
 		onBuildManually,
@@ -68,7 +82,14 @@
 	}: { onBuildManually: () => void; onSaved?: () => void } = $props();
 
 	type PanelPhase = 'loading' | 'blocked' | 'consent' | 'form' | 'preview' | 'saved';
-	type BlockedKind = 'no-server' | 'signed-out' | 'offline' | 'unreachable' | 'ai-unavailable' | 'catalogue';
+	type BlockedKind =
+		| 'no-server'
+		| 'signed-out'
+		| 'offline'
+		| 'unreachable'
+		| 'ai-unavailable'
+		| 'catalogue'
+		| 'direct-unconfigured';
 
 	const DAY_OPTIONS = [1, 2, 3, 4, 5, 6, 7];
 	const LEVEL_LABELS: Record<Level, string> = {
@@ -84,6 +105,11 @@
 	let loadGeneration = 0;
 	let aiClient: ServerClient | null = null;
 	let aiServerUrl: string | null = null;
+	// Direct mode: device-local config from the secure key store.
+	// Mode defaults to server so existing users see no change.
+	let aiMode = $state<AIDraftMode>('server');
+	let directConfig = $state.raw<DirectAIProviderConfig | null>(null);
+	let draftProviderCategory = $state(AI_PROVIDER_CATEGORY);
 
 	// Device-only BYOK key storage (outside sync): the panel's only
 	// persisted secret, kept in this browser's local storage and sent
@@ -194,6 +220,74 @@
 			catalogueIdList = entries.map((entry) => entry.id);
 			catalogueEntries = entries;
 
+			// Direct-mode config is device-local: read it before any
+			// server probe so direct mode works with no server signed
+			// in. A store read failure falls back to server mode.
+			let storedDirect: DirectAIProviderConfig;
+			try {
+				storedDirect = await getDirectAIProviderStore().get();
+			} catch {
+				storedDirect = {
+					mode: 'server',
+					baseURL: '',
+					model: '',
+					apiKey: '',
+					directConsentGranted: false
+				};
+			}
+			if (!isCurrent()) return;
+			directConfig = storedDirect;
+			aiMode = storedDirect.mode;
+
+			// Local prefills and the inspectable summary come from this
+			// device only; they never leave it until a draft is sent.
+			const [profileResult, placeResult, workoutResult, setResult] = await Promise.all([
+				profilesRepo.list(),
+				placesRepo.list(),
+				workoutsRepo.list(),
+				setsRepo.list()
+			]);
+			if (!isCurrent()) return;
+			const profile = [...profileResult.records].sort((a, b) =>
+				a.updatedAt < b.updatedAt ? 1 : -1
+			)[0];
+			if (profile !== undefined) {
+				constraintsText = profile.constraintsText;
+				if (profile.weeklyGoal >= 1 && profile.weeklyGoal <= 7) {
+					daysPerWeekText = String(profile.weeklyGoal);
+				}
+			}
+			const places = placeResult.records;
+			placesText = places.map((place) => place.name).join(', ');
+			selectedEquipment = Equipments.filter((equipment) =>
+				places.some((place) => place.equipment.includes(equipment))
+			);
+			recentSummary = buildRecentTrainingSummary({
+				workouts: workoutResult.records,
+				sets: setResult.records,
+				exerciseName: (exerciseId) => catalogueNames.get(exerciseId) ?? exerciseId,
+				today: todayIsoDate()
+			});
+
+			if (aiMode === 'direct') {
+				if (!isDirectAIConfigured(storedDirect)) {
+					blockPanel(
+						'direct-unconfigured',
+						'Direct API mode is selected, but the base URL, model or API key is missing or invalid. Complete them under More > Server connection > Direct AI provider, then check again. Nothing has been sent.'
+					);
+					return;
+				}
+				if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+					blockPanel(
+						'offline',
+						'This device is offline, so no direct draft was requested and nothing was sent. The manual builder works fully offline.'
+					);
+					return;
+				}
+				phase = storedDirect.directConsentGranted ? 'form' : 'consent';
+				return;
+			}
+
 			const syncSettings = await loadSyncSettings();
 			if (!isCurrent()) return;
 			if (syncSettings.serverUrl === null) {
@@ -254,36 +348,6 @@
 				return;
 			}
 			if (!isCurrent()) return;
-
-			// Local prefills and the inspectable summary come from this
-			// device only; they never leave it until a draft is sent.
-			const [profileResult, placeResult, workoutResult, setResult] = await Promise.all([
-				profilesRepo.list(),
-				placesRepo.list(),
-				workoutsRepo.list(),
-				setsRepo.list()
-			]);
-			if (!isCurrent()) return;
-			const profile = [...profileResult.records].sort((a, b) =>
-				a.updatedAt < b.updatedAt ? 1 : -1
-			)[0];
-			if (profile !== undefined) {
-				constraintsText = profile.constraintsText;
-				if (profile.weeklyGoal >= 1 && profile.weeklyGoal <= 7) {
-					daysPerWeekText = String(profile.weeklyGoal);
-				}
-			}
-			const places = placeResult.records;
-			placesText = places.map((place) => place.name).join(', ');
-			selectedEquipment = Equipments.filter((equipment) =>
-				places.some((place) => place.equipment.includes(equipment))
-			);
-			recentSummary = buildRecentTrainingSummary({
-				workouts: workoutResult.records,
-				sets: setResult.records,
-				exerciseName: (exerciseId) => catalogueNames.get(exerciseId) ?? exerciseId,
-				today: todayIsoDate()
-			});
 			if (consent.consented) swapToDraftClient();
 			phase = consent.consented ? 'form' : 'consent';
 		} catch (cause) {
@@ -312,7 +376,39 @@
 	}
 
 	async function grantConsent(): Promise<void> {
-		if (consentBusy || aiClient === null) return;
+		if (consentBusy) return;
+		if (aiMode === 'direct') {
+			consentBusy = true;
+			consentError = null;
+			try {
+				const store = getDirectAIProviderStore();
+				const current = directConfig ?? (await store.get());
+				const updated: DirectAIProviderConfig = {
+					...current,
+					mode: 'direct',
+					directConsentGranted: true
+				};
+				await store.set(updated);
+				directConfig = updated;
+				phase = 'form';
+				announcement =
+					'Direct AI consent saved on this device. Review the inspected summary before sending your week to your configured endpoint.';
+			} catch (cause) {
+				consentError = {
+					kind: 'unknown',
+					title: 'Consent could not be saved on this device',
+					message:
+						'Direct consent could not be saved (' +
+						describeCause(cause) +
+						'). Nothing was sent. ' +
+						MANUAL_BUILDER_HINT
+				};
+			} finally {
+				consentBusy = false;
+			}
+			return;
+		}
+		if (aiClient === null) return;
 		consentBusy = true;
 		consentError = null;
 		try {
@@ -337,8 +433,56 @@
 			: [...selectedEquipment, equipment];
 	}
 
+	/**
+	 * Switch draft mode (Server vs Direct API) and persist the choice
+	 * in the device-local store. Switching to direct lands on the
+	 * consent phase when direct consent has not been granted yet;
+	 * switching back to server re-runs the server probes/consent
+	 * check. An incomplete direct config stays on the form with a
+	 * pointer to the settings card.
+	 */
+	async function setAIMode(next: AIDraftMode): Promise<void> {
+		if (requesting || next === aiMode) return;
+		draftError = null;
+		try {
+			const store = getDirectAIProviderStore();
+			const current = directConfig ?? (await store.get());
+			const updated: DirectAIProviderConfig = { ...current, mode: next };
+			await store.set(updated);
+			directConfig = updated;
+			aiMode = next;
+			if (next === 'direct') {
+				if (!isDirectAIConfigured(updated)) {
+					announcement =
+						'Direct API mode selected. Add the base URL, model and API key under More > Server connection before building your week.';
+				} else if (!updated.directConsentGranted) {
+					phase = 'consent';
+					announcement =
+						'Direct API mode needs your consent first: review exactly what would be sent to your configured endpoint.';
+				} else {
+					announcement =
+						'Direct API mode on. Drafts go straight to your configured endpoint; review the inspected summary before sending.';
+				}
+				return;
+			}
+			announcement = '';
+			void loadPanel();
+		} catch (cause) {
+			draftError = {
+				kind: 'unknown',
+				title: 'Mode could not be changed',
+				message:
+					'The AI mode could not be saved on this device (' +
+					describeCause(cause) +
+					'). ' +
+					MANUAL_BUILDER_HINT
+			};
+		}
+	}
+
 	async function submitDraft(): Promise<void> {
-		if (requesting || aiClient === null) return;
+		if (requesting) return;
+		if (aiMode === 'server' && aiClient === null) return;
 		goalError = null;
 		placesError = null;
 		constraintsError = null;
@@ -365,8 +509,11 @@
 			constraintsError = 'Keep constraints under 2000 characters.';
 			return;
 		}
-		const trimmedUserApiKey = userApiKey.trim();
-		storeUserApiKey(trimmedUserApiKey);
+		// The per-request server key applies only in server mode; in
+		// direct mode the key stays in the secure store and is sent
+		// only to the configured endpoint by the direct call.
+		const trimmedUserApiKey = aiMode === 'server' ? userApiKey.trim() : '';
+		if (aiMode === 'server') storeUserApiKey(trimmedUserApiKey);
 		if (typeof navigator !== 'undefined' && navigator.onLine === false) {
 			draftError = {
 				kind: 'offline',
@@ -406,25 +553,38 @@
 				};
 				return;
 			}
-			const rawDraft = await aiClient.draftPlan(request);
-			const validated = validateAIDraft(rawDraft, {
-				catalogueIds: catalogueOfferedIds,
-				expectedDaysPerWeek: daysPerWeek
-			});
-			if (!validated.ok) {
-				draftError = invalidAIDraftOutput(validated.message);
-				announcement =
-					'The AI draft could not be used and was rejected whole. Nothing was saved. You can retry or build the routine manually.';
-				return;
+			let validatedDraft: AIDraft;
+			if (aiMode === 'direct') {
+				const cfg = directConfig ?? (await getDirectAIProviderStore().get());
+				directConfig = cfg;
+				draftProviderCategory = DIRECT_AI_PROVIDER_CATEGORY;
+				validatedDraft = await requestDirectAIDraft({ config: cfg, request });
+			} else {
+				draftProviderCategory = AI_PROVIDER_CATEGORY;
+				const client = aiClient;
+				if (client === null) return;
+				const rawDraft = await client.draftPlan(request);
+				const validated = validateAIDraft(rawDraft, {
+					catalogueIds: catalogueOfferedIds,
+					expectedDaysPerWeek: daysPerWeek
+				});
+				if (!validated.ok) {
+					draftError = invalidAIDraftOutput(validated.message);
+					announcement =
+						'The AI draft could not be used and was rejected whole. Nothing was saved. You can retry or build the routine manually.';
+					return;
+				}
+				validatedDraft = validated.draft;
 			}
-			editableDraft = editableDraftFromDraft(validated.draft);
-			addExerciseIds = validated.draft.days.map(() => '');
+			editableDraft = editableDraftFromDraft(validatedDraft);
+			addExerciseIds = validatedDraft.days.map(() => '');
 			saveErrors = [];
 			phase = 'preview';
 			announcement =
 				'Draft ready. Review and edit every day and exercise, then save it as a new routine. Nothing is saved until you choose Save draft as routine.';
 		} catch (cause) {
-			const described = describeAIDraftError(cause);
+			const described =
+				cause instanceof DirectAIDraftError ? cause.description : describeAIDraftError(cause);
 			draftError = described;
 			if (described.kind === 'consent_required') {
 				phase = 'consent';
@@ -559,7 +719,8 @@
 			records = mapAIDraftToRecords(converted.draft, {
 				catalogueIds: catalogueIdList,
 				nowIso: new Date().toISOString(),
-				makeId: () => crypto.randomUUID()
+				makeId: () => crypto.randomUUID(),
+				providerCategory: draftProviderCategory
 			});
 		} catch (cause) {
 			saveErrors = [describeCause(cause)];
@@ -606,7 +767,7 @@
 		{#if phase === 'loading'}
 			<div aria-busy="true" aria-label="Checking AI drafting availability" class="w-full">
 				<div class="h-28 animate-pulse rounded-lg bg-muted motion-reduce:animate-none" aria-hidden="true"></div>
-				<p class="mt-3 text-base text-muted-foreground">Checking your server connection and AI consent…</p>
+				<p class="mt-3 text-base text-muted-foreground">Checking AI drafting availability…</p>
 				<Button type="button" variant="outline" onclick={onBuildManually} class="mt-4 min-h-11 w-full px-4 text-base sm:w-auto">
 					Build it manually instead
 				</Button>
@@ -627,9 +788,9 @@
 				<Button type="button" variant="outline" onclick={onBuildManually} class="min-h-11 w-full px-4 text-base sm:w-auto">
 					Build it manually instead
 				</Button>
-				{#if blockedKind === 'no-server' || blockedKind === 'signed-out'}
+				{#if blockedKind === 'no-server' || blockedKind === 'signed-out' || blockedKind === 'direct-unconfigured'}
 					<Button href="/more/server" variant="outline" class="min-h-11 w-full px-4 text-base sm:w-auto">
-						<Server aria-hidden="true" /> Server connection and consent
+						<Server aria-hidden="true" /> {blockedKind === 'direct-unconfigured' ? 'Direct AI provider settings' : 'Server connection and consent'}
 					</Button>
 				{/if}
 				<Button type="button" variant="outline" onclick={() => (reloadCount += 1)} class="min-h-11 w-full px-4 text-base sm:w-auto">
@@ -652,12 +813,20 @@
 						The allowed catalogue exercise ids ({catalogueOfferedIds.length} ids for your
 						equipment picks, ids only — no free-text exercise names).
 					</li>
-					<li>
+										{#if aiMode === 'direct'}
+						<li>
+							Your API key, stored only on this device in its secure store, sent only to
+							the endpoint you configured as its API key. It never goes to a Kirifina
+							server, sync, backups or exports.
+						</li>
+					{:else}
+						<li>
 						If you paste your own AI provider key below, it is stored only on this device
 						(outside sync), sent to your server with each draft request so your server can use
 						it for that one provider call, and your server never stores it. Leave it empty to
 						use a provider key configured on your server instead.
 					</li>
+					{/if}
 					<li>
 						Your recent-training summary, exactly as shown in the form for you to inspect before
 						sending. The server sends the provider that exact text, nothing more.
@@ -667,13 +836,24 @@
 						this device.
 					</li>
 				</ul>
-				<p class="mt-3 max-w-prose text-base leading-relaxed text-muted-foreground">
+								{#if aiMode === 'direct'}
+					<p class="mt-3 max-w-prose text-base leading-relaxed text-muted-foreground">
+						Where it goes: straight from this device to the AI endpoint you configured{directConfig?.baseURL ? ' (' + directConfig.baseURL + ')' : ''} — no Kirifina server is involved.
+						That endpoint is a provider category, not a specific model stored anywhere:
+						this app never names or stores a model in synced data. Your consent choice
+						for direct mode is saved only on this device, and you can revoke it any
+						time by switching back to Server mode under More &gt; Server connection.
+						The manual builder works fully without consent.
+					</p>
+				{:else}
+					<p class="mt-3 max-w-prose text-base leading-relaxed text-muted-foreground">
 					Where it goes: to your Kirifina server first, then on to an AI provider configured on
 					your server. That is a provider category, not a specific model — this app never names
 					or stores a model. Your consent choice is saved on your server account, your server
 					checks it before any provider call, and you can revoke it any time under More &gt;
 					Server connection. The manual builder works fully without consent.
 				</p>
+				{/if}
 				{#if consentError}
 					<p role="alert" class="mt-3 rounded-lg border border-destructive bg-destructive/10 px-4 py-3 text-base text-destructive">
 						{consentError.title}: {consentError.message}
@@ -697,6 +877,61 @@
 				}}
 			>
 				<div class="flex flex-col gap-5">
+					<fieldset>
+						<legend class="text-base font-medium">How drafts reach the AI provider</legend>
+						<div class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+							<label class="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-border bg-background px-3 py-2 text-base">
+								<input
+									type="radio"
+									name="ai-draft-mode"
+									value="server"
+									checked={aiMode === 'server'}
+									disabled={requesting}
+									onchange={() => void setAIMode('server')}
+									class="size-5 shrink-0"
+								/>
+								<span>
+									<span class="block font-medium">Server</span>
+									<span class="block text-sm leading-snug text-muted-foreground">
+										Through your Kirifina server (default)
+									</span>
+								</span>
+							</label>
+							<label class="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-border bg-background px-3 py-2 text-base">
+								<input
+									type="radio"
+									name="ai-draft-mode"
+									value="direct"
+									checked={aiMode === 'direct'}
+									disabled={requesting}
+									onchange={() => void setAIMode('direct')}
+									class="size-5 shrink-0"
+								/>
+								<span>
+									<span class="block font-medium">Direct API</span>
+									<span class="block text-sm leading-snug text-muted-foreground">
+										Straight to your endpoint, key on this device
+									</span>
+								</span>
+							</label>
+						</div>
+						{#if aiMode === 'direct'}
+							{#if directConfig !== null && isDirectAIConfigured(directConfig)}
+								<p class="mt-2 text-sm leading-snug text-muted-foreground">
+									Direct mode: the inspected summary below goes straight to {directConfig.baseURL}
+									with your on-device key. Nothing goes through a Kirifina server.
+								</p>
+							{:else}
+								<p class="mt-2 text-sm leading-snug text-muted-foreground">
+									Direct mode needs a base URL, model and API key.
+									<a href="/more/server" class="font-medium underline underline-offset-2">
+										Add them under More &gt; Server connection
+									</a>
+									— drafts stay off until then.
+								</p>
+							{/if}
+						{/if}
+					</fieldset>
 					<div>
 						<Label for="ai-goal" class="text-base font-medium">Your goal</Label>
 						<Input
@@ -823,7 +1058,8 @@
 						{/if}
 					</div>
 
-					<div>
+										{#if aiMode === 'server'}
+						<div>
 						<Label for="ai-user-key" class="text-base font-medium">
 							Your own AI provider key (optional)
 						</Label>
@@ -844,6 +1080,7 @@
 							removes it from this device.
 						</p>
 					</div>
+					{/if}
 
 					<div>
 						<Label for="ai-summary" class="text-base font-medium">Recent training summary (sent exactly as shown)</Label>
