@@ -1,13 +1,14 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { ArrowLeft, CalendarDays, Copy, Dumbbell, Flame, RotateCcw, Share, Trophy } from '@lucide/svelte';
-	import type { Profile, Workout, WorkoutSet } from '@kirifina/shared';
+	import type { ExerciseCatalogueEntry, Profile, Workout, WorkoutSet } from '@kirifina/shared';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import * as Card from '$lib/components/ui/card/index.js';
 	import { Label } from '$lib/components/ui/label/index.js';
 	import * as NativeSelect from '$lib/components/ui/native-select/index.js';
 	import { Textarea } from '$lib/components/ui/textarea/index.js';
 	import { loadCatalogue } from '$lib/catalogue/data';
+	import { exerciseIdentityIndex } from '$lib/catalogue/resolve';
 	import {
 		customExercises as customExercisesRepo,
 		profiles as profilesRepo,
@@ -36,8 +37,7 @@
 	let workouts = $state.raw<Workout[]>([]);
 	let sets = $state.raw<WorkoutSet[]>([]);
 	let profile = $state.raw<Profile | null>(null);
-	let catalogueById = $state.raw(new Map<string, string>());
-	let customNamesById = $state.raw(new Map<string, string>());
+	let nameById = $state.raw(new Map<string, string>());
 	let catalogueError = $state<string | null>(null);
 	let errorMessage = $state<string | null>(null);
 	let corruptRowCount = $state(0);
@@ -67,7 +67,7 @@
 	const hasMonthlyData = $derived(monthlyPoints.some((point) => point.workoutCount > 0));
 
 	function exerciseName(exerciseId: string): string {
-		return customNamesById.get(exerciseId) ?? catalogueById.get(exerciseId) ?? exerciseId;
+		return nameById.get(exerciseId) ?? exerciseId;
 	}
 
 	onMount(() => {
@@ -104,12 +104,12 @@
 		errorMessage = null;
 		corruptRowCount = 0;
 		try {
+			let entries: ExerciseCatalogueEntry[] = [];
 			try {
-				const entries = loadCatalogue();
-				catalogueById = new Map(entries.map((entry) => [entry.id, entry.name]));
+				entries = loadCatalogue();
 				catalogueError = null;
 			} catch (cause) {
-				catalogueById = new Map();
+				entries = [];
 				catalogueError = cause instanceof Error ? cause.message : String(cause);
 			}
 			const [workoutResult, setResult, profileResult, customResult] = await Promise.all([
@@ -126,9 +126,7 @@
 				customResult.corrupt.length;
 			workouts = workoutResult.records;
 			sets = setResult.records;
-			customNamesById = new Map(
-				customResult.records.map((exercise) => [exercise.id, exercise.name])
-			);
+			nameById = exerciseIdentityIndex(entries, customResult.records).nameById;
 			const sortedProfiles = [...profileResult.records].sort((a, b) =>
 				a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0
 			);
@@ -344,8 +342,9 @@
 					</h2>
 					<Card.Description class="text-base">
 						No finished workout with a completed set falls in this month on this device, so
-						there is nothing to recap yet. Pick another month above, or finish a workout and
-						this month will fill in.
+						there is nothing to recap yet. {months.length > 1
+							? 'Pick another month above, or finish a workout and this month will fill in.'
+							: 'Finish a workout this month and it will fill in.'}
 					</Card.Description>
 				</Card.Header>
 				<Card.Footer>

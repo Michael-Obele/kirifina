@@ -5,6 +5,7 @@
 	import { convertKgToDisplay, displayUnitLabel, formatDisplayNumberCompact } from '$lib/progress/progress';
 	import { monthLabel, type MonthlySeriesPoint } from '$lib/recap/recap';
 	import { Button } from '$lib/components/ui/button/index.js';
+	import ChartTableToggle from '$lib/components/chart-table-toggle.svelte';
 	import { chartMotionProp } from '$lib/components/chart-motion.svelte';
 	import type { UnitsPreference } from '@kirifina/shared';
 
@@ -18,6 +19,7 @@
 	const uid = $props.id();
 	const titleId = uid + '-title';
 	const descId = uid + '-desc';
+	const tableId = uid + '-table';
 	const unit = $derived(displayUnitLabel(units));
 
 	let metric = $state<'volume' | 'workouts'>('volume');
@@ -139,12 +141,13 @@
 				svg: { 'aria-hidden': true },
 				xAxis: {
 					tickOcclusion: { priority: 'start-end', padding: 4 },
-					tickLabelProps: { fontSize: 12 },
+					tickLabelProps: { fontSize: 12, style: 'font-size: 12px' },
 					format: formatMonthTick
 				},
 				yAxis: {
 					label: seriesLabel,
-					tickLabelProps: { fontSize: 12 },
+					labelProps: { style: 'font-size: 12px' },
+					tickLabelProps: { fontSize: 12, style: 'font-size: 12px' },
 					format: (value: unknown) =>
 						metric === 'volume'
 							? formatDisplayNumberCompact(Number(value))
@@ -162,11 +165,17 @@
 			}}
 		/>
 	</div>
-	<details class="mt-4">
+	<div class="mt-3">
+		<ChartTableToggle {tableId} />
+	</div>
+	<details id={tableId} class="mt-4">
 		<summary class="flex min-h-11 cursor-pointer items-center rounded-lg text-base font-medium">
 			Monthly data table
 		</summary>
-		<div class="overflow-x-auto">
+		<p class="text-sm leading-snug text-muted-foreground sm:hidden">
+			Scroll sideways for all columns.
+		</p>
+		<div class="table-scroll">
 			<table class="w-full border-collapse text-left text-sm leading-snug">
 				<caption class="sr-only">
 					Workouts, completed sets and volume by month for the charted months, in {unit}.

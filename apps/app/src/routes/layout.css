@@ -231,6 +231,21 @@
 	outline-offset: 2px;
 }
 
+/* Wide data tables on a phone: the wrapper scrolls sideways (with a
+ * visible hint in the markup) and the first column stays pinned, so the
+ * row's name never scrolls out of view. */
+@layer components {
+	.table-scroll {
+		overflow-x: auto;
+	}
+	.table-scroll :is(thead th:first-child, tbody th:first-child) {
+		position: sticky;
+		left: 0;
+		z-index: 1;
+		background-color: var(--card);
+	}
+}
+
 @media (prefers-reduced-motion: reduce) {
 	:root {
 		--motion-fast: 0ms;

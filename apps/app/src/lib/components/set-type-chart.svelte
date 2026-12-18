@@ -5,6 +5,7 @@
 	import { PROGRESS_SET_TYPE_HIDDEN_KEY, SetTypeHiddenSchema, uiState } from '$lib/data/ui-state';
 	import type { SetTypeWeekBucket } from '$lib/progress/progress';
 	import { Button } from '$lib/components/ui/button/index.js';
+	import ChartTableToggle from '$lib/components/chart-table-toggle.svelte';
 	import { chartMotionProp } from '$lib/components/chart-motion.svelte';
 
 	type SetTypeChartProps = {
@@ -16,6 +17,7 @@
 	const uid = $props.id();
 	const titleId = uid + '-title';
 	const descId = uid + '-desc';
+	const tableId = uid + '-table';
 
 	const SERIES = [
 		{ key: 'working', label: 'Working', value: 'working', color: 'var(--chart-1)' },
@@ -133,12 +135,13 @@
 				svg: { 'aria-hidden': true },
 				xAxis: {
 					tickOcclusion: { priority: 'start-end', padding: 4 },
-					tickLabelProps: { fontSize: 12 },
+					tickLabelProps: { fontSize: 12, style: 'font-size: 12px' },
 					format: (value: unknown) => String(value)
 				},
 				yAxis: {
 					label: 'Completed sets',
-					tickLabelProps: { fontSize: 12 },
+					labelProps: { style: 'font-size: 12px' },
+					tickLabelProps: { fontSize: 12, style: 'font-size: 12px' },
 					format: (value: unknown) => String(Math.round(Number(value)))
 				},
 				tooltip: {
@@ -148,11 +151,17 @@
 			}}
 		/>
 	</div>
-	<details class="mt-4">
+	<div class="mt-3">
+		<ChartTableToggle {tableId} />
+	</div>
+	<details id={tableId} class="mt-4">
 		<summary class="flex min-h-11 cursor-pointer items-center rounded-lg text-base font-medium">
 			Set-type data table
 		</summary>
-		<div class="overflow-x-auto">
+		<p class="text-sm leading-snug text-muted-foreground sm:hidden">
+			Scroll sideways for all columns.
+		</p>
+		<div class="table-scroll">
 			<table class="w-full border-collapse text-left text-sm leading-snug">
 				<caption class="sr-only">Completed sets by set type for each of the last 12 weeks.</caption>
 				<thead>

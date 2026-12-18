@@ -2,6 +2,7 @@
 	import { ScatterChart } from 'layerchart';
 	import { formatDurationSec } from '$lib/session/session';
 	import { formatDisplayNumber, type WorkoutDurationPoint } from '$lib/progress/progress';
+	import ChartTableToggle from '$lib/components/chart-table-toggle.svelte';
 	import { chartMotionProp } from '$lib/components/chart-motion.svelte';
 
 	type WorkoutDurationChartProps = {
@@ -13,6 +14,7 @@
 	const uid = $props.id();
 	const titleId = uid + '-title';
 	const descId = uid + '-desc';
+	const tableId = uid + '-table';
 
 	const rows = $derived(
 		points.map((point) => ({
@@ -72,7 +74,7 @@
 				},
 				xAxis: {
 					tickOcclusion: { priority: 'start-end', padding: 4 },
-					tickLabelProps: { fontSize: 12 },
+					tickLabelProps: { fontSize: 12, style: 'font-size: 12px' },
 					format: (value: unknown) =>
 						value instanceof Date
 							? new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' }).format(value)
@@ -80,7 +82,8 @@
 				},
 				yAxis: {
 					label: 'Duration (minutes)',
-					tickLabelProps: { fontSize: 12 },
+					labelProps: { style: 'font-size: 12px' },
+					tickLabelProps: { fontSize: 12, style: 'font-size: 12px' },
 					format: (value: unknown) => formatDisplayNumber(Number(value))
 				},
 				tooltip: {
@@ -94,11 +97,17 @@
 			}}
 		/>
 	</div>
-	<details class="mt-4">
+	<div class="mt-3">
+		<ChartTableToggle {tableId} />
+	</div>
+	<details id={tableId} class="mt-4">
 		<summary class="flex min-h-11 cursor-pointer items-center rounded-lg text-base font-medium">
 			Workout duration data table
 		</summary>
-		<div class="overflow-x-auto">
+		<p class="text-sm leading-snug text-muted-foreground sm:hidden">
+			Scroll sideways for all columns.
+		</p>
+		<div class="table-scroll">
 			<table class="w-full border-collapse text-left text-sm leading-snug">
 				<caption class="sr-only">
 					Elapsed time from workout creation to finishing, per countable workout, oldest first.

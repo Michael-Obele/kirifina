@@ -831,7 +831,7 @@
 							</p>
 						{:else}
 							<ul class="list-none space-y-3 p-0">
-								{#each dash.recordsBroken7d.slice(0, 5) as record (record.exerciseId + record.kind)}
+								{#each dash.recordsBroken7d.slice(0, 5) as record (record.date + record.exerciseId + record.kind)}
 									<li class="flex items-start justify-between gap-3">
 										<div class="min-w-0">
 											<p

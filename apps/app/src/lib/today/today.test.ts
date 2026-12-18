@@ -390,6 +390,24 @@ describe('records broken in the last 7 days', () => {
 		]);
 	});
 
+	test('two record-breaking days for one exercise give distinct list keys', () => {
+		// Regression for the Today crash (each_key_duplicate): the records
+		// list keys by date + exerciseId + kind, and one exercise can break
+		// the same kind of record on two different days.
+		const before = trained('2026-11-20', [{ reps: 5, loadKg: 60 }]);
+		const first = trained('2026-12-08', [{ reps: 5, loadKg: 62.5 }]);
+		const second = trained('2026-12-09', [{ reps: 5, loadKg: 65 }]);
+		const broken = recordsBrokenInLast7Days(
+			[before.workout, first.workout, second.workout],
+			[...before.sets, ...first.sets, ...second.sets],
+			TODAY
+		);
+		const maxLoad = broken.filter((entry) => entry.kind === 'max-load');
+		expect(maxLoad.map((entry) => entry.date).sort()).toEqual(['2026-12-08', '2026-12-09']);
+		const keys = broken.map((entry) => entry.date + entry.exerciseId + entry.kind);
+		expect(new Set(keys).size).toBe(keys.length);
+	});
+
 	test('repeating the same best is not a broken record', () => {
 		const before = trained('2026-11-20', [{ reps: 5, loadKg: 60 }]);
 		const same = trained('2026-12-09', [{ reps: 5, loadKg: 60 }]);

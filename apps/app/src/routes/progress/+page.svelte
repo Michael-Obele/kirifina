@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { CalendarDays, ChartColumn, Flame, RotateCcw, Target, Trophy } from '@lucide/svelte';
-	import type { BodyRegion, Profile, Workout, WorkoutSet } from '@kirifina/shared';
+	import type { BodyRegion, ExerciseCatalogueEntry, Profile, Workout, WorkoutSet } from '@kirifina/shared';
+	import ChartTableToggle from '$lib/components/chart-table-toggle.svelte';
 	import EmptyState from '$lib/components/empty-state.svelte';
 	import MuscleDistributionChart from '$lib/components/muscle-distribution-chart.svelte';
 	import OneRepMaxChart from '$lib/components/one-rep-max-chart.svelte';
@@ -15,6 +16,7 @@
 	import * as NativeSelect from '$lib/components/ui/native-select/index.js';
 	import { Progress } from '$lib/components/ui/progress/index.js';
 	import { loadCatalogue } from '$lib/catalogue/data';
+	import { exerciseIdentityIndex } from '$lib/catalogue/resolve';
 	import {
 		customExercises as customExercisesRepo,
 		profiles as profilesRepo,
@@ -56,9 +58,8 @@
 	let workouts = $state.raw<Workout[]>([]);
 	let sets = $state.raw<WorkoutSet[]>([]);
 	let profile = $state.raw<Profile | null>(null);
-	let catalogueById = $state.raw(new Map<string, string>());
+	let nameById = $state.raw(new Map<string, string>());
 	let musclesById = $state.raw(new Map<string, readonly BodyRegion[]>());
-	let customNamesById = $state.raw(new Map<string, string>());
 	let catalogueError = $state<string | null>(null);
 	let errorMessage = $state<string | null>(null);
 	let corruptRowCount = $state(0);
@@ -133,14 +134,12 @@
 		errorMessage = null;
 		corruptRowCount = 0;
 		try {
-			let catalogueMuscles = new Map<string, readonly BodyRegion[]>();
+			let entries: ExerciseCatalogueEntry[] = [];
 			try {
-				const entries = loadCatalogue();
-				catalogueById = new Map(entries.map((entry) => [entry.id, entry.name]));
-				catalogueMuscles = new Map(entries.map((entry) => [entry.id, entry.primaryMuscles]));
+				entries = loadCatalogue();
 				catalogueError = null;
 			} catch (cause) {
-				catalogueById = new Map();
+				entries = [];
 				catalogueError = cause instanceof Error ? cause.message : String(cause);
 			}
 			const [workoutResult, setResult, profileResult, customResult] = await Promise.all([
@@ -157,11 +156,9 @@
 				customResult.corrupt.length;
 			workouts = workoutResult.records;
 			sets = setResult.records;
-			customNamesById = new Map(customResult.records.map((exercise) => [exercise.id, exercise.name]));
-			musclesById = new Map([
-				...catalogueMuscles,
-				...customResult.records.map((exercise) => [exercise.id, exercise.primaryMuscles] as const)
-			]);
+			const identities = exerciseIdentityIndex(entries, customResult.records);
+			nameById = identities.nameById;
+			musclesById = identities.musclesById;
 			const sortedProfiles = [...profileResult.records].sort((a, b) =>
 				a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0
 			);
@@ -212,7 +209,7 @@
 	});
 
 	function exerciseName(exerciseId: string): string {
-		return customNamesById.get(exerciseId) ?? catalogueById.get(exerciseId) ?? exerciseId;
+		return nameById.get(exerciseId) ?? exerciseId;
 	}
 
 	function formatDateMedium(isoDate: string): string {
@@ -434,6 +431,9 @@
 					<Card.Content>
 						{#if summary.totalVolumeKg > 0}
 							<VolumeChart buckets={weeklySeries} {units} />
+							<div class="mt-3">
+								<ChartTableToggle tableId="progress-volume-table" />
+							</div>
 						{:else}
 							<p class="text-base leading-relaxed text-muted-foreground">
 								No volume logged yet. Sets with reps and a load count here; bodyweight and
@@ -443,13 +443,16 @@
 								Plan a workout in Train
 							</Button>
 						{/if}
-						<details class="mt-4">
+						<details id="progress-volume-table" class="mt-4">
 							<summary
 								class="flex min-h-11 cursor-pointer items-center rounded-lg text-base font-medium"
 							>
 								Week-by-week volume table
 							</summary>
-							<div class="overflow-x-auto">
+							<p class="text-sm leading-snug text-muted-foreground sm:hidden">
+								Scroll sideways for all columns.
+							</p>
+							<div class="table-scroll">
 								<table class="w-full border-collapse text-left text-sm leading-snug">
 									<caption class="sr-only"
 										>Weekly volume for the last 12 weeks, in {unit}</caption
@@ -530,6 +533,9 @@
 									{units}
 								/>
 							</div>
+							<div class="mt-3">
+								<ChartTableToggle tableId="progress-one-rep-max-table" />
+							</div>
 
 							{#if bestOneRepPoint !== undefined}
 								{@const bestEstimates = estimateOneRepMaxes(
@@ -539,10 +545,8 @@
 								<p class="mt-3 text-base leading-relaxed">
 									Best estimated 1RM for {exerciseName(selectedExerciseId)}:
 									<span class="tabular-nums">
-										Epley {weight(bestOneRepPoint.epleyKg)}
-										{#if bestEstimates.brzycki !== null},
-											Brzycki {weight(bestEstimates.brzycki)}
-										{/if}
+										Epley {weight(bestOneRepPoint.epleyKg)}{#if bestEstimates.brzycki !== null},
+											Brzycki {weight(bestEstimates.brzycki)}{/if}
 									</span>
 									from {weight(bestOneRepPoint.loadKg)} x {bestOneRepPoint.reps} on {formatDateMedium(
 										bestOneRepPoint.date
@@ -553,13 +557,16 @@
 								</p>
 							{/if}
 
-							<details class="mt-4">
+							<details id="progress-one-rep-max-table" class="mt-4">
 								<summary
 									class="flex min-h-11 cursor-pointer items-center rounded-lg text-base font-medium"
 								>
 									Estimated 1RM data table
 								</summary>
-								<div class="overflow-x-auto">
+								<p class="text-sm leading-snug text-muted-foreground sm:hidden">
+									Scroll sideways for all columns.
+								</p>
+								<div class="table-scroll">
 									<table class="w-full border-collapse text-left text-sm leading-snug">
 										<caption class="sr-only">
 											Estimated one-rep max per training day for {exerciseName(
@@ -625,7 +632,7 @@
 						</h2>
 						<Card.Description class="text-base">
 							Completed sets stacked by set type, grouped by Monday week. Last 12 weeks. Tap a
-							legend buttons to show or hide that type. Each button announces whether
+							legend button to show or hide that type. Each button announces whether
 							its type is shown.
 						</Card.Description>
 					</Card.Header>
@@ -740,7 +747,10 @@
 							>
 								Monthly training totals table
 							</summary>
-							<div class="overflow-x-auto">
+							<p class="text-sm leading-snug text-muted-foreground sm:hidden">
+								Scroll sideways for all columns.
+							</p>
+							<div class="table-scroll">
 								<table class="w-full border-collapse text-left text-sm leading-snug">
 									<caption class="sr-only"
 										>Training days, workouts, completed sets and volume by month for the last 12

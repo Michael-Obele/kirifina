@@ -75,12 +75,13 @@
 				svg: { 'aria-hidden': true },
 				xAxis: {
 					tickOcclusion: { priority: 'start-end', padding: 4 },
-					tickLabelProps: { fontSize: 12 },
+					tickLabelProps: { fontSize: 12, style: 'font-size: 12px' },
 					format: (value: unknown) => String(value)
 				},
 				yAxis: {
 					label: 'Volume (' + unit + ')',
-					tickLabelProps: { fontSize: 12 },
+					labelProps: { style: 'font-size: 12px' },
+					tickLabelProps: { fontSize: 12, style: 'font-size: 12px' },
 					format: (value: unknown) => formatDisplayNumberCompact(Number(value))
 				},
 				tooltip: {
