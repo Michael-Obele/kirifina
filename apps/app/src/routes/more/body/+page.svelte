@@ -61,6 +61,14 @@
 	let pendingDeletePhoto = $state<MediaBlobRecord | null>(null);
 	let showRecordDeleteConfirm = $state(false);
 	let showPhotoDeleteConfirm = $state(false);
+	let recordDeleteError = $state<string | null>(null);
+	let photoDeleteError = $state<string | null>(null);
+	let deletingRecord = $state(false);
+	let deletingPhoto = $state(false);
+	// Set when a delete succeeds so the dialog's close can move focus to
+	// the section heading instead of restoring it to the Delete button.
+	let focusRecordsAfterDelete = false;
+	let focusPhotosAfterDelete = false;
 
 	const sortedRecords = $derived(sortBodyRecordsNewestFirst(records));
 	const trends = $derived(bodyTrends(records));
@@ -71,7 +79,12 @@
 		for (const url of Object.values(urls)) URL.revokeObjectURL(url);
 	}
 
-	onDestroy(() => revokePhotoUrls(photoUrls));
+	onDestroy(() => {
+		// Invalidate an in-flight load so it cannot create object URLs
+		// after this component is gone and leak them.
+		loadGeneration += 1;
+		revokePhotoUrls(photoUrls);
+	});
 
 	async function loadBody(initial: boolean): Promise<void> {
 		const generation = ++loadGeneration;
@@ -206,23 +219,29 @@
 
 	function askDeleteRecord(record: BodyRecord): void {
 		pendingDeleteRecord = record;
+		recordDeleteError = null;
 		showRecordDeleteConfirm = true;
 	}
 
 	async function confirmDeleteRecord(): Promise<void> {
 		const record = pendingDeleteRecord;
-		pendingDeleteRecord = null;
-		if (record === null) return;
+		if (record === null || deletingRecord) return;
+		deletingRecord = true;
+		recordDeleteError = null;
 		try {
 			await bodyRecordsRepo.delete(record.id);
 			if (editingId === record.id) cancelEdit();
 			announcement =
 				bodyKindLabel(record.kind) + ' from ' + formattedDate(record.date) + ' deleted.';
+			pendingDeleteRecord = null;
+			focusRecordsAfterDelete = true;
+			showRecordDeleteConfirm = false;
 			await loadBody(false);
-			await tick();
-			document.getElementById('body-records-heading')?.focus();
 		} catch (cause) {
-			saveError = 'That record could not be deleted on this device. ' + describeCause(cause);
+			recordDeleteError =
+				'That record could not be deleted on this device. ' + describeCause(cause);
+		} finally {
+			deletingRecord = false;
 		}
 	}
 
@@ -258,21 +277,27 @@
 
 	function askDeletePhoto(photo: MediaBlobRecord): void {
 		pendingDeletePhoto = photo;
+		photoDeleteError = null;
 		showPhotoDeleteConfirm = true;
 	}
 
 	async function confirmDeletePhoto(): Promise<void> {
 		const photo = pendingDeletePhoto;
-		pendingDeletePhoto = null;
-		if (photo === null) return;
+		if (photo === null || deletingPhoto) return;
+		deletingPhoto = true;
+		photoDeleteError = null;
 		try {
 			await localMedia.delete(photo.id);
 			announcement = 'Progress photo deleted from this device.';
+			pendingDeletePhoto = null;
+			focusPhotosAfterDelete = true;
+			showPhotoDeleteConfirm = false;
 			await loadBody(false);
-			await tick();
-			document.getElementById('body-photos-heading')?.focus();
 		} catch (cause) {
-			photoError = 'That photo could not be deleted on this device. ' + describeCause(cause);
+			photoDeleteError =
+				'That photo could not be deleted on this device. ' + describeCause(cause);
+		} finally {
+			deletingPhoto = false;
 		}
 	}
 
@@ -639,7 +664,14 @@
 	{/if}
 </div>
 
-<AlertDialog.Root bind:open={showRecordDeleteConfirm}>
+<AlertDialog.Root
+	bind:open={showRecordDeleteConfirm}
+	onOpenChangeComplete={(open) => {
+		if (open || !focusRecordsAfterDelete) return;
+		focusRecordsAfterDelete = false;
+		document.getElementById('body-records-heading')?.focus();
+	}}
+>
 	<AlertDialog.Content>
 		<AlertDialog.Header>
 			<AlertDialog.Title>Delete this record?</AlertDialog.Title>
@@ -651,16 +683,33 @@
 				{/if}
 			</AlertDialog.Description>
 		</AlertDialog.Header>
+		{#if recordDeleteError}
+			<p role="alert" class="rounded-lg border border-destructive bg-destructive/10 px-4 py-3 text-base text-destructive">
+				{recordDeleteError}
+			</p>
+		{/if}
 		<AlertDialog.Footer>
-			<AlertDialog.Cancel variant="outline" class="min-h-11 px-5 text-base">Keep record</AlertDialog.Cancel>
-			<AlertDialog.Action variant="destructive" class="min-h-11 px-5 text-base" onclick={() => void confirmDeleteRecord()}>
-				Delete record
+			<AlertDialog.Cancel variant="outline" disabled={deletingRecord} class="min-h-11 px-5 text-base">Keep record</AlertDialog.Cancel>
+			<AlertDialog.Action
+				variant="destructive"
+				disabled={deletingRecord}
+				class="min-h-11 px-5 text-base"
+				onclick={() => void confirmDeleteRecord()}
+			>
+				{deletingRecord ? 'Deleting…' : 'Delete record'}
 			</AlertDialog.Action>
 		</AlertDialog.Footer>
 	</AlertDialog.Content>
 </AlertDialog.Root>
 
-<AlertDialog.Root bind:open={showPhotoDeleteConfirm}>
+<AlertDialog.Root
+	bind:open={showPhotoDeleteConfirm}
+	onOpenChangeComplete={(open) => {
+		if (open || !focusPhotosAfterDelete) return;
+		focusPhotosAfterDelete = false;
+		document.getElementById('body-photos-heading')?.focus();
+	}}
+>
 	<AlertDialog.Content>
 		<AlertDialog.Header>
 			<AlertDialog.Title>Delete this photo?</AlertDialog.Title>
@@ -671,10 +720,20 @@
 				{/if}
 			</AlertDialog.Description>
 		</AlertDialog.Header>
+		{#if photoDeleteError}
+			<p role="alert" class="rounded-lg border border-destructive bg-destructive/10 px-4 py-3 text-base text-destructive">
+				{photoDeleteError}
+			</p>
+		{/if}
 		<AlertDialog.Footer>
-			<AlertDialog.Cancel variant="outline" class="min-h-11 px-5 text-base">Keep photo</AlertDialog.Cancel>
-			<AlertDialog.Action variant="destructive" class="min-h-11 px-5 text-base" onclick={() => void confirmDeletePhoto()}>
-				Delete photo
+			<AlertDialog.Cancel variant="outline" disabled={deletingPhoto} class="min-h-11 px-5 text-base">Keep photo</AlertDialog.Cancel>
+			<AlertDialog.Action
+				variant="destructive"
+				disabled={deletingPhoto}
+				class="min-h-11 px-5 text-base"
+				onclick={() => void confirmDeletePhoto()}
+			>
+				{deletingPhoto ? 'Deleting…' : 'Delete photo'}
 			</AlertDialog.Action>
 		</AlertDialog.Footer>
 	</AlertDialog.Content>

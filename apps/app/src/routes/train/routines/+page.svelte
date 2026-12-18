@@ -168,6 +168,8 @@
 <div class="w-full">
 	<p class="text-sm font-semibold uppercase tracking-widest text-primary-text">Train</p>
 	<h1
+		id="routines-heading"
+		tabindex="-1"
 		class="mt-2 font-heading text-4xl font-semibold uppercase leading-none tracking-wide sm:text-5xl"
 	>
 		Routines

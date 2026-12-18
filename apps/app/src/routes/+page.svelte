@@ -30,6 +30,7 @@
 	import * as Card from '$lib/components/ui/card/index.js';
 	import { Progress } from '$lib/components/ui/progress/index.js';
 	import { loadCatalogue } from '$lib/catalogue/data';
+	import { exerciseIdentityIndex } from '$lib/catalogue/resolve';
 	import {
 		customExercises as customExercisesRepo,
 		profiles as profilesRepo,
@@ -158,15 +159,12 @@
 			routineExercises = routineExerciseResult.records;
 			customExercisesList = customResult.records;
 			catalogueEntries = entries;
-			const names = new Map<string, string>(entries.map((entry) => [entry.id, entry.name]));
-			for (const exercise of customResult.records) names.set(exercise.id, exercise.name);
-			nameById = names;
-			musclesById = new Map([
-				...entries.map((entry) => [entry.id, entry.primaryMuscles] as const),
-				...customResult.records.map(
-					(exercise) => [exercise.id, exercise.primaryMuscles] as const
-				)
-			]);
+			// Index by every identity a logged set may reference: catalogue ids,
+			// custom ids, and the custom slugs imported sets use. Keying by id
+			// alone showed raw slugs in the records card and lost their muscles.
+			const identity = exerciseIdentityIndex(entries, customResult.records);
+			nameById = identity.nameById;
+			musclesById = identity.musclesById;
 			const sortedProfiles = [...profileResult.records].sort((a, b) =>
 				a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0
 			);

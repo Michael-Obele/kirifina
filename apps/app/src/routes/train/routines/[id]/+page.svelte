@@ -86,7 +86,8 @@
 	type BuilderStatus = 'loading' | 'ready' | 'not-found' | 'error';
 	type PendingDelete =
 		| { kind: 'day'; day: RoutineDay }
-		| { kind: 'exercise'; exercise: RoutineExercise; dayName: string };
+		| { kind: 'exercise'; exercise: RoutineExercise; dayName: string }
+		| { kind: 'routine' };
 
 	interface PreviewLine {
 		exerciseId: string;
@@ -175,6 +176,8 @@
 
 	let pendingDelete = $state<PendingDelete | null>(null);
 	let showDeleteConfirm = $state(false);
+	let routineDeleteError = $state<string | null>(null);
+	let deletingRoutine = $state(false);
 
 	let addingDay = $state(false);
 
@@ -819,6 +822,13 @@
 		showDeleteConfirm = true;
 	}
 
+	function requestDeleteRoutine(): void {
+		if (routine === null) return;
+		pendingDelete = { kind: 'routine' };
+		routineDeleteError = null;
+		showDeleteConfirm = true;
+	}
+
 	async function cancelDelete(): Promise<void> {
 		const pending = pendingDelete;
 		pendingDelete = null;
@@ -828,15 +838,23 @@
 				? 'delete-day-' + pending.day.id
 				: pending?.kind === 'exercise'
 					? 'remove-ex-' + pending.exercise.id
-					: null;
+					: pending?.kind === 'routine'
+						? 'delete-routine-button'
+						: null;
 		if (triggerId !== null) document.getElementById(triggerId)?.focus();
 	}
 
 	async function confirmDelete(): Promise<void> {
 		const pending = pendingDelete;
+		if (pending === null) return;
+		if (pending.kind === 'routine') {
+			// The dialog stays open (with any error inside it) until the
+			// whole routine is tombstoned and the list is shown.
+			await deleteRoutine();
+			return;
+		}
 		showDeleteConfirm = false;
 		pendingDelete = null;
-		if (pending === null) return;
 		if (pending.kind === 'exercise') {
 			await deleteExercise(pending.exercise);
 		} else {
@@ -1000,6 +1018,100 @@
 				saveError = failureMessage;
 			}
 		}
+	}
+
+	async function deleteRoutine(): Promise<void> {
+		if (routine === null || deletingRoutine) return;
+		const previousRoutine = routine;
+		const previousDays = days;
+		const previousExercises = exercises;
+		deletingRoutine = true;
+		routineDeleteError = null;
+		const tombstonedExercises: RoutineExercise[] = [];
+		const tombstonedDays: RoutineDay[] = [];
+		let tombstonedRoutine: Routine | null = null;
+		let deleted = false;
+		try {
+			// Children first, routine last: a failure part-way leaves the
+			// routine reachable so the restore below can put everything back.
+			for (const exercise of previousExercises) {
+				const tombstoned = await routineExercisesRepo.delete(exercise.id);
+				if (tombstoned === null) throw new Error('an exercise row could not be found to delete');
+				tombstonedExercises.push(tombstoned);
+			}
+			for (const day of previousDays) {
+				const tombstoned = await routineDaysRepo.delete(day.id);
+				if (tombstoned === null) throw new Error('a day row could not be found to delete');
+				tombstonedDays.push(tombstoned);
+			}
+			tombstonedRoutine = await routinesRepo.delete(previousRoutine.id);
+			if (tombstonedRoutine === null) throw new Error('the routine row could not be found to delete');
+			deleted = true;
+		} catch (cause) {
+			const restoredAt = nowIso();
+			const restoreFailures: string[] = [];
+			if (tombstonedRoutine !== null) {
+				try {
+					await routinesRepo.put({
+						...previousRoutine,
+						version: tombstonedRoutine.version + 1,
+						deletedAt: null,
+						updatedAt: restoredAt
+					});
+				} catch (restoreCause) {
+					restoreFailures.push(describeCause(restoreCause));
+				}
+			}
+			for (const tombstoned of [...tombstonedDays].reverse()) {
+				const original = previousDays.find((day) => day.id === tombstoned.id);
+				if (original === undefined) continue;
+				try {
+					await routineDaysRepo.put({
+						...original,
+						version: tombstoned.version + 1,
+						deletedAt: null,
+						updatedAt: restoredAt
+					});
+				} catch (restoreCause) {
+					restoreFailures.push(describeCause(restoreCause));
+				}
+			}
+			for (const tombstoned of [...tombstonedExercises].reverse()) {
+				const original = previousExercises.find((exercise) => exercise.id === tombstoned.id);
+				if (original === undefined) continue;
+				try {
+					await routineExercisesRepo.put({
+						...original,
+						version: tombstoned.version + 1,
+						deletedAt: null,
+						updatedAt: restoredAt
+					});
+				} catch (restoreCause) {
+					restoreFailures.push(describeCause(restoreCause));
+				}
+			}
+			// Show what is actually saved rather than a guessed mixed state.
+			await loadBuilder(routineId);
+			routineDeleteError =
+				'That routine could not be deleted on this device. ' +
+				describeCause(cause) +
+				(restoreFailures.length > 0
+					? ' Some rows could not be restored (' +
+						restoreFailures.join('; ') +
+						'). Reloaded to show what is actually saved.'
+					: ' Nothing was deleted.');
+			return;
+		} finally {
+			deletingRoutine = false;
+		}
+		if (!deleted) return;
+		pendingDelete = null;
+		showDeleteConfirm = false;
+		announcement =
+			previousRoutine.name + ' deleted, with its days and exercises. Past sessions stay in your history.';
+		await goto('/train/routines');
+		await tick();
+		document.getElementById('routines-heading')?.focus();
 	}
 
 	// --- Start from routine ---------------------------------------------------
@@ -2163,6 +2275,29 @@
 				</p>
 			</Card.Content>
 		</Card.Root>
+
+		<Card.Root class="mt-10 w-full border-destructive/40">
+			<Card.Header>
+				<Card.Title class="font-heading text-2xl uppercase tracking-wide">
+					Delete this routine
+				</Card.Title>
+				<Card.Description class="text-base">
+					Removes {routine.name}, its day templates and their exercises from this device.
+					Sessions you already started stay in your history. This cannot be undone.
+				</Card.Description>
+			</Card.Header>
+			<Card.Footer>
+				<Button
+					id="delete-routine-button"
+					type="button"
+					variant="destructive"
+					onclick={requestDeleteRoutine}
+					class="min-h-11 w-full px-4 text-base sm:w-auto"
+				>
+					<Trash aria-hidden="true" /> Delete routine
+				</Button>
+			</Card.Footer>
+		</Card.Root>
 	{/if}
 </div>
 
@@ -2174,7 +2309,9 @@
 					? 'Delete day ' + pendingDelete.day.name + '?'
 					: pendingDelete?.kind === 'exercise'
 						? 'Remove ' + catalogueName(pendingDelete.exercise.exerciseId) + '?'
-						: 'Are you sure?'}
+						: routine !== null
+							? 'Delete routine ' + routine.name + '?'
+							: 'Are you sure?'}
 			</AlertDialog.Title>
 			<AlertDialog.Description>
 				{pendingDelete?.kind === 'day'
@@ -2186,12 +2323,18 @@
 							' will be removed from ' +
 							pendingDelete.dayName +
 							'. The other exercises keep their order.'
-						: ''}
+						: 'Every day template and exercise in this routine will be removed from this device. Sessions you already started stay in your history unchanged. This cannot be undone.'}
 			</AlertDialog.Description>
 		</AlertDialog.Header>
+		{#if routineDeleteError}
+			<p role="alert" class="rounded-lg border border-destructive bg-destructive/10 px-4 py-3 text-base text-destructive">
+				{routineDeleteError}
+			</p>
+		{/if}
 		<AlertDialog.Footer>
 			<AlertDialog.Cancel
 				variant="outline"
+				disabled={deletingRoutine}
 				class="min-h-11 px-5 text-base"
 				onclick={() => void cancelDelete()}
 			>
@@ -2199,10 +2342,17 @@
 			</AlertDialog.Cancel>
 			<AlertDialog.Action
 				variant="destructive"
+				disabled={deletingRoutine}
 				class="min-h-11 px-5 text-base"
 				onclick={() => void confirmDelete()}
 			>
-				{pendingDelete?.kind === 'day' ? 'Delete day' : 'Remove exercise'}
+				{pendingDelete?.kind === 'day'
+					? 'Delete day'
+					: pendingDelete?.kind === 'exercise'
+						? 'Remove exercise'
+						: deletingRoutine
+							? 'Deleting…'
+							: 'Delete routine'}
 			</AlertDialog.Action>
 		</AlertDialog.Footer>
 	</AlertDialog.Content>

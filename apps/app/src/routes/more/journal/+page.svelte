@@ -62,6 +62,11 @@
 
 	let pendingDeleteEntry = $state<JournalEntry | null>(null);
 	let showDeleteConfirm = $state(false);
+	let deleteError = $state<string | null>(null);
+	let deletingEntry = $state(false);
+	// Set when a delete succeeds so the dialog's close moves focus to the
+	// Entries heading instead of restoring it to the Delete button.
+	let focusEntriesAfterDelete = false;
 
 	const groups = $derived(groupJournalByDate(entries));
 	const editing = $derived(editingId !== null);
@@ -71,7 +76,12 @@
 		for (const url of Object.values(urls)) URL.revokeObjectURL(url);
 	}
 
-	onDestroy(() => revokeUrls(mediaUrls));
+	onDestroy(() => {
+		// Invalidate an in-flight load so it cannot create object URLs
+		// after this component is gone and leak them.
+		loadGeneration += 1;
+		revokeUrls(mediaUrls);
+	});
 
 	async function loadJournal(initial: boolean): Promise<void> {
 		const generation = ++loadGeneration;
@@ -344,13 +354,15 @@
 
 	function askDelete(entry: JournalEntry): void {
 		pendingDeleteEntry = entry;
+		deleteError = null;
 		showDeleteConfirm = true;
 	}
 
 	async function confirmDelete(): Promise<void> {
 		const entry = pendingDeleteEntry;
-		pendingDeleteEntry = null;
-		if (entry === null) return;
+		if (entry === null || deletingEntry) return;
+		deletingEntry = true;
+		deleteError = null;
 		try {
 			await journalEntriesRepo.delete(entry.id);
 			for (const id of [entry.photoId, entry.videoRef]) {
@@ -358,12 +370,15 @@
 			}
 			if (editingId === entry.id) cancelEdit();
 			announcement = 'Journal entry from ' + formattedDate(entry.date) + ' deleted.';
+			pendingDeleteEntry = null;
+			focusEntriesAfterDelete = true;
+			showDeleteConfirm = false;
 			await loadJournal(false);
-			await tick();
-			document.getElementById('journal-entries-heading')?.focus();
 		} catch (cause) {
-			saveError =
+			deleteError =
 				'That entry could not be deleted on this device. ' + describeCause(cause);
+		} finally {
+			deletingEntry = false;
 		}
 	}
 </script>
@@ -715,7 +730,14 @@
 	{/if}
 </div>
 
-<AlertDialog.Root bind:open={showDeleteConfirm}>
+<AlertDialog.Root
+	bind:open={showDeleteConfirm}
+	onOpenChangeComplete={(open) => {
+		if (open || !focusEntriesAfterDelete) return;
+		focusEntriesAfterDelete = false;
+		document.getElementById('journal-entries-heading')?.focus();
+	}}
+>
 	<AlertDialog.Content>
 		<AlertDialog.Header>
 			<AlertDialog.Title>Delete this entry?</AlertDialog.Title>
@@ -726,10 +748,20 @@
 				{/if}
 			</AlertDialog.Description>
 		</AlertDialog.Header>
+		{#if deleteError}
+			<p role="alert" class="rounded-lg border border-destructive bg-destructive/10 px-4 py-3 text-base text-destructive">
+				{deleteError}
+			</p>
+		{/if}
 		<AlertDialog.Footer>
-			<AlertDialog.Cancel variant="outline" class="min-h-11 px-5 text-base">Keep entry</AlertDialog.Cancel>
-			<AlertDialog.Action variant="destructive" class="min-h-11 px-5 text-base" onclick={() => void confirmDelete()}>
-				Delete entry
+			<AlertDialog.Cancel variant="outline" disabled={deletingEntry} class="min-h-11 px-5 text-base">Keep entry</AlertDialog.Cancel>
+			<AlertDialog.Action
+				variant="destructive"
+				disabled={deletingEntry}
+				class="min-h-11 px-5 text-base"
+				onclick={() => void confirmDelete()}
+			>
+				{deletingEntry ? 'Deleting…' : 'Delete entry'}
 			</AlertDialog.Action>
 		</AlertDialog.Footer>
 	</AlertDialog.Content>

@@ -9,7 +9,9 @@ import {
 	journalVideoFileError,
 	parseImageHeaderDimensions,
 	photoFileError,
-	processProgressPhoto
+	probeVideoFile,
+	processProgressPhoto,
+	type VideoMetadata
 } from './media.ts';
 
 function pngBytes(width: number, height: number): Uint8Array {
@@ -107,6 +109,101 @@ describe('photo guards', () => {
 		const blob = new Blob([pngBytes(MAX_PHOTO_SOURCE_DIMENSION + 1, 100)], { type: 'image/png' });
 		const file = new File([blob], 'huge.png', { type: 'image/png' });
 		await expect(processProgressPhoto(file)).rejects.toThrow('limit');
+	});
+});
+
+/**
+ * Test double for HTMLVideoElement: reports metadata only while a source is
+ * attached. removeAttribute('src') + load() resets it, exactly like a
+ * browser, so a probe that reads the element after teardown sees NaN/0.
+ */
+class FakeVideo {
+	preload = '';
+	muted = false;
+	onloadedmetadata: (() => void) | null = null;
+	onerror: (() => void) | null = null;
+	duration = Number.NaN;
+	videoWidth = 0;
+	videoHeight = 0;
+	srcValue = '';
+	init: { duration: number; width: number; height: number; fail: boolean };
+
+	constructor(init: { duration?: number; width?: number; height?: number; fail?: boolean } = {}) {
+		this.init = {
+			duration: init.duration ?? 2,
+			width: init.width ?? 320,
+			height: init.height ?? 240,
+			fail: init.fail ?? false
+		};
+	}
+
+	get src(): string {
+		return this.srcValue;
+	}
+
+	set src(value: string) {
+		this.srcValue = value;
+		queueMicrotask(() => {
+			if (this.init.fail) {
+				this.onerror?.();
+				return;
+			}
+			this.duration = this.init.duration;
+			this.videoWidth = this.init.width;
+			this.videoHeight = this.init.height;
+			this.onloadedmetadata?.();
+		});
+	}
+
+	removeAttribute(name: string): void {
+		if (name === 'src') this.srcValue = '';
+		this.duration = Number.NaN;
+		this.videoWidth = 0;
+		this.videoHeight = 0;
+	}
+
+	load(): void {
+		this.duration = Number.NaN;
+		this.videoWidth = 0;
+		this.videoHeight = 0;
+	}
+}
+
+describe('probeVideoFile', () => {
+	// Real container signatures; decoding is the browser's job (see the
+	// browser check in the B2 report), while this test pins the ordering
+	// bug: metadata must be copied out before the element is unloaded.
+	const webm = new Blob([new Uint8Array([0x1a, 0x45, 0xdf, 0xa3])], { type: 'video/webm' });
+	const mp4 = new Blob([new Uint8Array([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70])], {
+		type: 'video/mp4'
+	});
+
+	test('reads duration and dimensions before tearing the element down', async () => {
+		for (const file of [webm, mp4]) {
+			const video = new FakeVideo({ duration: 2, width: 320, height: 240 });
+			const meta = await probeVideoFile(file, {
+				createVideo: () => video as unknown as HTMLVideoElement
+			});
+			expect(meta).toEqual<VideoMetadata>({ durationSec: 2, width: 320, height: 240 });
+			// Teardown ran after the read: the element is unloaded.
+			expect(video.duration).toBeNaN();
+			expect(video.src).toBe('');
+		}
+	});
+
+	test('reports unreadable dimensions as null', async () => {
+		const video = new FakeVideo({ duration: 5, width: 0, height: 0 });
+		const meta = await probeVideoFile(webm, {
+			createVideo: () => video as unknown as HTMLVideoElement
+		});
+		expect(meta).toEqual<VideoMetadata>({ durationSec: 5, width: null, height: null });
+	});
+
+	test('rejects when the element reports an error', async () => {
+		const video = new FakeVideo({ fail: true });
+		await expect(
+			probeVideoFile(webm, { createVideo: () => video as unknown as HTMLVideoElement })
+		).rejects.toThrow('could not be read');
 	});
 });
 

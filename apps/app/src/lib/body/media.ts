@@ -96,35 +96,50 @@ export interface VideoMetadata {
 	height: number | null;
 }
 
-/** Read duration/dimensions from a video file without storing it. */
-export function probeVideoFile(file: Blob): Promise<VideoMetadata> {
+export interface ProbeVideoOptions {
+	/** Test seam: builds the video element. Defaults to the real DOM one. */
+	createVideo?: () => HTMLVideoElement;
+}
+
+/**
+ * Read duration/dimensions from a video file without storing it.
+ *
+ * The metadata must be copied into locals BEFORE the element is torn
+ * down: removing src and calling load() resets duration to NaN and the
+ * dimensions to 0, so a callback that reads the element after teardown
+ * rejects every valid video.
+ */
+export function probeVideoFile(
+	file: Blob,
+	options: ProbeVideoOptions = {}
+): Promise<VideoMetadata> {
+	const createVideo = options.createVideo ?? (() => document.createElement('video'));
 	return new Promise((resolve, reject) => {
 		const url = URL.createObjectURL(file);
-		const video = document.createElement('video');
+		const video = createVideo();
 		let settled = false;
-		let timer = 0;
+		let timer: ReturnType<typeof setTimeout> | undefined;
 		const finish = (settle: () => void) => {
 			if (settled) return;
 			settled = true;
-			window.clearTimeout(timer);
+			if (timer !== undefined) clearTimeout(timer);
 			URL.revokeObjectURL(url);
 			video.removeAttribute('src');
 			video.load();
 			settle();
 		};
-		timer = window.setTimeout(() => {
+		timer = setTimeout(() => {
 			finish(() => reject(new Error('That video could not be read.')));
 		}, 15000);
 		video.preload = 'metadata';
 		video.muted = true;
 		video.onloadedmetadata = () => {
-			finish(() =>
-				resolve({
-					durationSec: video.duration,
-					width: video.videoWidth > 0 ? video.videoWidth : null,
-					height: video.videoHeight > 0 ? video.videoHeight : null
-				})
-			);
+			const metadata: VideoMetadata = {
+				durationSec: video.duration,
+				width: video.videoWidth > 0 ? video.videoWidth : null,
+				height: video.videoHeight > 0 ? video.videoHeight : null
+			};
+			finish(() => resolve(metadata));
 		};
 		video.onerror = () => finish(() => reject(new Error('That video could not be read.')));
 		video.src = url;

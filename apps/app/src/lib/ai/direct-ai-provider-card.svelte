@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Eye, EyeOff, KeyRound, Trash, Wifi } from '@lucide/svelte';
+	import * as AlertDialog from '$lib/components/ui/alert-dialog/index.js';
 	import * as Card from '$lib/components/ui/card/index.js';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import { Input } from '$lib/components/ui/input/index.js';
@@ -37,6 +38,8 @@
 	let saving = $state(false);
 	let savedMessage = $state('');
 	let removing = $state(false);
+	let showRemoveConfirm = $state(false);
+	let removeError = $state<string | null>(null);
 	let testing = $state(false);
 	let testResult = $state<{ ok: boolean; message: string } | null>(null);
 	let announcement = $state('');
@@ -162,10 +165,16 @@
 		}
 	}
 
+	function askRemove(): void {
+		if (busy || loading) return;
+		removeError = null;
+		showRemoveConfirm = true;
+	}
+
 	async function remove(): Promise<void> {
 		if (busy || loading) return;
 		removing = true;
-		fieldError = null;
+		removeError = null;
 		savedMessage = '';
 		testResult = null;
 		try {
@@ -178,13 +187,14 @@
 			consentGranted = false;
 			storedBaseURL = '';
 			hasStored = false;
+			showRemoveConfirm = false;
 			announcement =
 				'Direct AI provider settings removed from this device. Server mode is selected again; drafts go through your Kirifina server.';
 		} catch (cause) {
-			fieldError =
+			removeError =
 				'Direct AI settings could not be removed from this device (' +
 				describeCause(cause) +
-				').';
+				'). Nothing was changed.';
 		} finally {
 			removing = false;
 		}
@@ -384,7 +394,7 @@
 							type="button"
 							variant="outline"
 							disabled={busy || !hasStored}
-							onclick={() => void remove()}
+							onclick={askRemove}
 							class="min-h-11 w-full px-5 text-base sm:w-auto"
 						>
 							<Trash aria-hidden="true" /> {removing ? 'Removing…' : 'Remove settings'}
@@ -395,3 +405,34 @@
 		{/if}
 	</Card.Content>
 </Card.Root>
+
+<AlertDialog.Root bind:open={showRemoveConfirm}>
+	<AlertDialog.Content>
+		<AlertDialog.Header>
+			<AlertDialog.Title>Remove direct AI provider settings?</AlertDialog.Title>
+			<AlertDialog.Description>
+				The base URL, model name and API key saved for the direct provider will be deleted from
+				this device, and Draft mode goes back to Server. This cannot be undone; you would have to
+				enter the endpoint and key again.
+			</AlertDialog.Description>
+		</AlertDialog.Header>
+		{#if removeError}
+			<p role="alert" class="rounded-lg border border-destructive bg-destructive/10 px-4 py-3 text-base text-destructive">
+				{removeError}
+			</p>
+		{/if}
+		<AlertDialog.Footer>
+			<AlertDialog.Cancel variant="outline" disabled={removing} class="min-h-11 px-5 text-base">
+				Keep settings
+			</AlertDialog.Cancel>
+			<AlertDialog.Action
+				variant="destructive"
+				disabled={removing}
+				class="min-h-11 px-5 text-base"
+				onclick={() => void remove()}
+			>
+				{removing ? 'Removing…' : 'Remove settings'}
+			</AlertDialog.Action>
+		</AlertDialog.Footer>
+	</AlertDialog.Content>
+</AlertDialog.Root>

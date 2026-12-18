@@ -61,6 +61,17 @@ describe('exercise identity index', () => {
 		}
 	});
 
+	test('Today records keyed by an imported custom slug show the real name', () => {
+		// The Today records card looks a record's exerciseId up in nameById;
+		// imported records carry the custom slug, not its id.
+		const index = exerciseIdentityIndex([catalogueEntry()], [customExercise()]);
+		const record = { exerciseId: 'bent-over-row-barbell', kind: 'max-load' as const };
+		expect(index.nameById.get(record.exerciseId) ?? record.exerciseId).toBe(
+			'Bent Over Row (Barbell)'
+		);
+		expect(index.musclesById.get(record.exerciseId)).toEqual(['back']);
+	});
+
 	test('a custom exercise without a slug resolves by id only', () => {
 		const custom = customExercise({ slug: null, name: 'No Slug Row' });
 		const index = exerciseIdentityIndex([], [custom]);
