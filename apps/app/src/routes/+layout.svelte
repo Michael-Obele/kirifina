@@ -93,6 +93,11 @@
 	});
 
 	const pathname = $derived(page.url.pathname);
+	// The landing page is a marketing route with its own nav, main and footer.
+	// Match on the route id, not the pathname: the pathname carries the deploy
+	// base path (GitHub Pages serves the app from /<repo>) and may keep a
+	// trailing slash, and neither should let the app shell wrap the landing.
+	const isWelcome = $derived(page.route.id === '/welcome');
 	const sectionLabel = $derived.by(() => {
 		if (pathname === '/') return 'Today';
 		if (pathname.startsWith('/train/routines')) return 'Routines';
@@ -113,7 +118,7 @@
 		return 'Kirifina';
 	});
 	const pageTitle = $derived.by(() => {
-		if (pathname === '/welcome') return 'Kirifina · offline-first workout log and planner';
+		if (isWelcome) return 'Kirifina · offline-first workout log and planner';
 		if (pathname === '/') return 'Today · Kirifina';
 		if (pathname.startsWith('/train/routines')) return 'Routines · Kirifina';
 		if (pathname.startsWith('/train/session/')) return 'Train session · Kirifina';
@@ -148,7 +153,7 @@
 	</div>
 {/snippet}
 
-{#if pathname === '/welcome'}
+{#if isWelcome}
 	<!-- Marketing route: its own nav, main and footer, no app chrome and no
 	     device-store gate, so the landing page renders before IndexedDB opens. -->
 	{@render children()}
