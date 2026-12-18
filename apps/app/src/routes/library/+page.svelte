@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
+	import { goto, snapshot } from '$app/navigation';
 	import { Image, Search, X } from '@lucide/svelte';
 	import {
 		BodyRegions,
@@ -16,6 +17,7 @@
 	import * as Card from '$lib/components/ui/card/index.js';
 	import { Input } from '$lib/components/ui/input/index.js';
 	import { loadCatalogue } from '$lib/catalogue/data';
+	import { catalogueEntryHref } from '$lib/catalogue/detail';
 	import {
 		equipmentLabel,
 		filterCatalogue,
@@ -72,6 +74,44 @@
 		query = '';
 		regionFilter = [];
 		equipmentFilter = [];
+	}
+
+	/** The row opened last, kept so a back navigation can restore focus. */
+	let openedExerciseId = $state<string | null>(null);
+
+	// SvelteKit snapshots this before leaving the page and restores it when
+	// traversing history, so coming back lands on the row that was opened
+	// (with the scroll position it was at). Plain visits restore nothing.
+	snapshot<{ exerciseId: string; scrollY: number } | null>({
+		capture: () =>
+			openedExerciseId === null
+				? null
+				: { exerciseId: openedExerciseId, scrollY: window.scrollY },
+		restore: (value) => {
+			if (value === null) return;
+			// Consume it: a later navigation away from this entry must not
+			// capture the same row again.
+			openedExerciseId = null;
+			void tick().then(() => {
+				window.scrollTo({ top: value.scrollY });
+				document.getElementById('library-exercise-' + value.exerciseId)?.focus();
+			});
+		}
+	});
+
+	/** Open an exercise as a real history entry. The detail entry carries
+	 * fromLibrary so its Back control returns through history instead of
+	 * pushing a fresh Library visit. Modified clicks (new tab, new window)
+	 * keep the plain link. */
+	function openExercise(event: MouseEvent, exercise: ExerciseCatalogueEntry): void {
+		if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)
+			return;
+		event.preventDefault();
+		openedExerciseId = exercise.id;
+		void goto(catalogueEntryHref(exercise), {
+			state: { fromLibrary: true },
+			persistState: true
+		});
 	}
 </script>
 
@@ -213,24 +253,32 @@
 		<ul class="mt-6 list-none space-y-3 p-0" aria-label="Exercises in the library">
 			{#each results as exercise (exercise.id)}
 				<li class="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card p-3">
-					<ExerciseArt
-						artId={exercise.artId}
-						name={exercise.name}
-						boxClass="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted text-muted-foreground"
-						imgClass="size-16"
-					/>
-					<div class="min-w-0 flex-1 basis-44">
-						<h2 class="line-clamp-2 text-base font-semibold leading-snug">{exercise.name}</h2>
-						<p class="mt-1 text-sm leading-snug text-muted-foreground">
-							Primary: {exercise.primaryMuscles.map(regionLabel).join(', ')}
-							{#if exercise.secondaryMuscles.length > 0}
-								· Also: {exercise.secondaryMuscles.map(regionLabel).join(', ')}
-							{/if}
-						</p>
-						<div class="mt-2">
-							<Badge variant="secondary">{equipmentLabel(exercise.equipment)}</Badge>
+					<a
+						href={catalogueEntryHref(exercise)}
+						id={'library-exercise-' + exercise.id}
+						aria-label={'View ' + exercise.name + ' details'}
+						onclick={(event) => openExercise(event, exercise)}
+						class="flex min-h-11 min-w-0 flex-1 flex-wrap items-center gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+					>
+						<ExerciseArt
+							artId={exercise.artId}
+							name={exercise.name}
+							boxClass="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted text-muted-foreground"
+							imgClass="size-16"
+						/>
+						<div class="min-w-0 flex-1 basis-44">
+							<h2 class="line-clamp-2 text-base font-semibold leading-snug">{exercise.name}</h2>
+							<p class="mt-1 text-sm leading-snug text-muted-foreground">
+								Primary: {exercise.primaryMuscles.map(regionLabel).join(', ')}
+								{#if exercise.secondaryMuscles.length > 0}
+									· Also: {exercise.secondaryMuscles.map(regionLabel).join(', ')}
+								{/if}
+							</p>
+							<div class="mt-2">
+								<Badge variant="secondary">{equipmentLabel(exercise.equipment)}</Badge>
+							</div>
 						</div>
-					</div>
+					</a>
 					{#if wgerEnabled}
 						<div class="basis-full">
 							<Button

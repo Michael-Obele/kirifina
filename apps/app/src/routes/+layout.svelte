@@ -122,6 +122,7 @@
 		if (pathname === '/') return 'Today · Kirifina';
 		if (pathname.startsWith('/train/routines')) return 'Routines · Kirifina';
 		if (pathname.startsWith('/train/session/')) return 'Train session · Kirifina';
+		if (pathname.startsWith('/library/')) return 'Exercise · Kirifina';
 		if (pathname.startsWith('/progress/recap')) return 'Monthly recap · Kirifina';
 		if (pathname.startsWith('/storage-proof')) return 'Storage proof · Kirifina';
 		return sectionLabel === 'Kirifina' ? 'Kirifina' : sectionLabel + ' · Kirifina';

@@ -5,7 +5,12 @@ declare global {
 		// interface Error {}
 		// interface Locals {}
 		// interface PageData {}
-		// interface PageState {}
+		interface PageState {
+			/** Set when the Library opens an exercise, so the detail page's
+			 * Back control returns through history (restoring the list's
+			 * scroll and focus) instead of pushing a new Library entry. */
+			fromLibrary?: boolean;
+		}
 		// interface Platform {}
 	}
 }
