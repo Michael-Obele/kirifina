@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onMount, tick } from 'svelte';
-	import { ArrowLeft, ArrowRight, Check, Plus, RotateCcw, Search, X } from '@lucide/svelte';
+	import { ArrowLeft, ArrowRight, Check, ChevronDown, Plus, RotateCcw, Search, X } from '@lucide/svelte';
 	import { BodyRegions, Equipments, type BodyRegion, type Equipment, type ExerciseCatalogueEntry, type Workout, type WorkoutSet } from '@kirifina/shared';
 	import BodyMap from '$lib/components/body-map.svelte';
 	import ExerciseArt from '$lib/components/exercise-art.svelte';
@@ -59,6 +59,9 @@
 	let selectedExerciseIds = $state<string[]>([]);
 	let query = $state('');
 	let equipmentFilter = $state<Equipment[]>([]);
+	// Phones get a collapsed filter panel by default so results are visible;
+	// from sm up the panel is always expanded and the toggle is hidden.
+	let filtersOpen = $state(false);
 	// Persisted builder state (ui-state.ts): hydrated once on mount, then
 	// every change writes through. The flag keeps defaults from
 	// overwriting the stored copy before hydration lands.
@@ -418,36 +421,86 @@
 			<div
 				class="sticky top-0 z-20 border-b border-border bg-card/95 px-4 py-3 backdrop-blur sm:px-6"
 			>
-				<div class="flex flex-col gap-2 sm:flex-row sm:items-end">
-					<div class="min-w-0 flex-1">
-						<label for="exercise-search" class="text-base font-medium">Search exercises</label>
-						<div class="relative mt-2">
-							<Search
-								aria-hidden="true"
-								class="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground"
-							/>
-							<Input
-								id="exercise-search"
-								type="search"
-								bind:value={query}
-								placeholder="Try bench, press-up or air squat"
-								autocomplete="off"
-								class="min-h-11 pl-11 pr-3 text-base md:text-base"
-							/>
+				<div class="flex items-center justify-between gap-3 sm:hidden">
+					<p class="text-base font-semibold">Filters</p>
+					<Button
+						type="button"
+						variant="outline"
+						aria-expanded={filtersOpen}
+						aria-controls="train-filters"
+						onclick={() => (filtersOpen = !filtersOpen)}
+						class="min-h-11 px-3 text-base"
+					>
+						{filtersOpen
+							? 'Hide filters'
+							: hasActiveFilters
+								? 'Show filters (active)'
+								: 'Show filters'}
+						<ChevronDown
+							aria-hidden="true"
+							class="size-4 transition-transform motion-reduce:transition-none {filtersOpen
+								? 'rotate-180'
+								: ''}"
+						/>
+					</Button>
+				</div>
+
+				<div id="train-filters" class={filtersOpen ? '' : 'hidden sm:block'}>
+					<div class="mt-2 flex flex-col gap-2 sm:mt-0 sm:flex-row sm:items-end">
+						<div class="min-w-0 flex-1">
+							<label for="exercise-search" class="text-base font-medium">Search exercises</label>
+							<div class="relative mt-2">
+								<Search
+									aria-hidden="true"
+									class="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground"
+								/>
+								<Input
+									id="exercise-search"
+									type="search"
+									bind:value={query}
+									placeholder="Try bench, press-up or air squat"
+									autocomplete="off"
+									class="min-h-11 pl-11 pr-3 text-base md:text-base"
+								/>
+							</div>
 						</div>
+						{#if query.trim().length > 0}
+							<Button
+								type="button"
+								variant="ghost"
+								aria-label="Clear search"
+								onclick={() => (query = '')}
+								class="min-h-11 min-w-11 shrink-0"
+							>
+								<X aria-hidden="true" class="size-5" />
+								<span class="sm:sr-only">Clear search</span>
+							</Button>
+						{/if}
 					</div>
-					{#if query.trim().length > 0}
-						<Button
-							type="button"
-							variant="ghost"
-							aria-label="Clear search"
-							onclick={() => (query = '')}
-							class="min-h-11 min-w-11 shrink-0"
-						>
-							<X aria-hidden="true" class="size-5" />
-							<span class="sm:sr-only">Clear search</span>
-						</Button>
-					{/if}
+
+					<fieldset class="mt-3 min-w-0">
+						<legend class="text-sm font-medium">
+							Equipment <span class="font-normal text-muted-foreground">(everything when none picked)</span>
+						</legend>
+						<ul class="mt-2 flex list-none gap-2 overflow-x-auto p-0 pb-1 md:flex-wrap">
+							{#each Equipments as equipment (equipment)}
+								{@const active = equipmentFilter.includes(equipment)}
+								<li class="shrink-0">
+									<Button
+										type="button"
+										variant={active ? 'default' : 'outline'}
+										aria-pressed={active}
+										onclick={() => {
+											equipmentFilter = toggleEquipment(equipmentFilter, equipment);
+										}}
+										class="min-h-11 px-3 text-sm"
+									>
+										{equipmentLabel(equipment)}
+									</Button>
+								</li>
+							{/each}
+						</ul>
+					</fieldset>
 				</div>
 
 				<div class="mt-3 flex flex-wrap items-center gap-3">
@@ -479,30 +532,6 @@
 						Skip to Start workout
 					</a>
 				</div>
-
-				<fieldset class="mt-3 min-w-0">
-					<legend class="text-sm font-medium">
-						Equipment <span class="font-normal text-muted-foreground">(everything when none picked)</span>
-					</legend>
-					<ul class="mt-2 flex list-none gap-2 overflow-x-auto p-0 pb-1 md:flex-wrap">
-						{#each Equipments as equipment (equipment)}
-							{@const active = equipmentFilter.includes(equipment)}
-							<li class="shrink-0">
-								<Button
-									type="button"
-									variant={active ? 'default' : 'outline'}
-									aria-pressed={active}
-									onclick={() => {
-										equipmentFilter = toggleEquipment(equipmentFilter, equipment);
-									}}
-									class="min-h-11 px-3 text-sm"
-								>
-									{equipmentLabel(equipment)}
-								</Button>
-							</li>
-						{/each}
-					</ul>
-				</fieldset>
 			</div>
 
 			<div class="px-4 py-4 sm:px-6">
@@ -687,7 +716,7 @@
 			</section>
 
 			<div
-				class="sticky bottom-[calc(3.875rem+env(safe-area-inset-bottom))] z-30 px-4 pb-4 sm:px-6 md:bottom-0"
+				class="sticky bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-30 px-4 pb-4 sm:px-6 md:bottom-0"
 			>
 				<div class="rounded-xl border border-border bg-card/95 p-3 shadow-lg backdrop-blur">
 					<div class="flex flex-wrap items-center gap-3">

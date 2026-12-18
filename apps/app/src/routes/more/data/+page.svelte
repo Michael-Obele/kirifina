@@ -757,6 +757,7 @@
 						{/if}
 						<div class="mt-4 flex flex-col gap-3 sm:flex-row">
 							<Button
+								id="restore-backup-trigger"
 								type="button"
 								variant="destructive"
 								disabled={busy !== null}
@@ -929,7 +930,18 @@
 </div>
 
 <AlertDialog.Root bind:open={showRestoreConfirm}>
-	<AlertDialog.Content>
+	<AlertDialog.Content
+		onOpenAutoFocus={(event) => {
+			event.preventDefault();
+			document.getElementById('keep-device-restore')?.focus();
+		}}
+		onCloseAutoFocus={(event) => {
+			const trigger = document.getElementById('restore-backup-trigger');
+			if (trigger === null) return;
+			event.preventDefault();
+			trigger.focus();
+		}}
+	>
 		<AlertDialog.Header>
 			<AlertDialog.Title>Restore this backup?</AlertDialog.Title>
 			<AlertDialog.Description>
@@ -943,7 +955,7 @@
 			</AlertDialog.Description>
 		</AlertDialog.Header>
 		<AlertDialog.Footer>
-			<AlertDialog.Cancel variant="outline" class="min-h-11 px-5 text-base">Keep this device as it is</AlertDialog.Cancel>
+			<AlertDialog.Cancel id="keep-device-restore" variant="outline" class="min-h-11 px-5 text-base">Keep this device as it is</AlertDialog.Cancel>
 			<AlertDialog.Action variant="destructive" class="min-h-11 px-5 text-base" onclick={() => void confirmRestore()}>
 				Restore backup
 			</AlertDialog.Action>

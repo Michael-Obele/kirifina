@@ -71,7 +71,8 @@
 					<dt class="font-semibold">Lockfile packages inventoried</dt>
 					<dd class="text-muted-foreground">
 						{INVENTORY_COUNTS.lockfilePackages} ({INVENTORY_COUNTS.runtime} runtime in the
-						full inventory, {INVENTORY_COUNTS.dev} development-only)
+						full inventory, {INVENTORY_COUNTS.dev} development-only, {INVENTORY_COUNTS.asset}
+						asset packages)
 					</dd>
 				</div>
 			</dl>

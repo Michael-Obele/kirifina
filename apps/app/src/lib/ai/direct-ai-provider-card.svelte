@@ -399,6 +399,7 @@
 							<Wifi aria-hidden="true" /> {testing ? 'Testing…' : 'Test connection'}
 						</Button>
 						<Button
+							id="remove-settings-trigger"
 							type="button"
 							variant="outline"
 							disabled={busy || !hasStored}
@@ -415,7 +416,18 @@
 </Card.Root>
 
 <AlertDialog.Root bind:open={showRemoveConfirm}>
-	<AlertDialog.Content>
+	<AlertDialog.Content
+		onOpenAutoFocus={(event) => {
+			event.preventDefault();
+			document.getElementById('keep-settings')?.focus();
+		}}
+		onCloseAutoFocus={(event) => {
+			const trigger = document.getElementById('remove-settings-trigger');
+			if (trigger === null) return;
+			event.preventDefault();
+			trigger.focus();
+		}}
+	>
 		<AlertDialog.Header>
 			<AlertDialog.Title>Remove direct AI provider settings?</AlertDialog.Title>
 			<AlertDialog.Description>
@@ -430,7 +442,7 @@
 			</p>
 		{/if}
 		<AlertDialog.Footer>
-			<AlertDialog.Cancel variant="outline" disabled={removing} class="min-h-11 px-5 text-base">
+			<AlertDialog.Cancel id="keep-settings" variant="outline" disabled={removing} class="min-h-11 px-5 text-base">
 				Keep settings
 			</AlertDialog.Cancel>
 			<AlertDialog.Action

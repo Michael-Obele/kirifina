@@ -124,6 +124,7 @@
 				<p role="alert" class="mt-3 text-base text-destructive">{revokeError}</p>
 			{/if}
 			<Button
+				id="revoke-consent-trigger"
 				type="button"
 				variant="outline"
 				disabled={revoking}
@@ -158,7 +159,18 @@
 		if (!open && revoking) revokeOpen = true;
 	}}
 >
-	<AlertDialog.Content>
+	<AlertDialog.Content
+		onOpenAutoFocus={(event) => {
+			event.preventDefault();
+			document.getElementById('keep-consent')?.focus();
+		}}
+		onCloseAutoFocus={(event) => {
+			const trigger = document.getElementById('revoke-consent-trigger');
+			if (trigger === null) return;
+			event.preventDefault();
+			trigger.focus();
+		}}
+	>
 		<AlertDialog.Header>
 			<AlertDialog.Title>Revoke AI consent?</AlertDialog.Title>
 			<AlertDialog.Description>
@@ -172,6 +184,7 @@
 		{/if}
 		<AlertDialog.Footer>
 			<Button
+				id="keep-consent"
 				type="button"
 				variant="outline"
 				disabled={revoking}

@@ -17,7 +17,19 @@ export const PRIMARY_NAV_ITEMS: readonly NavItem[] = [
 	{ href: '/more', label: 'More', icon: Ellipsis }
 ];
 
+/** Sub-routes that live under a primary destination without sharing its
+ * URL prefix. /storage-proof is opened from More (and links back to it), so
+ * the More destination is current there like on every /more route. */
+const NAV_PATH_ALIASES: ReadonlyArray<{ prefix: string; href: string }> = [
+	{ prefix: '/storage-proof', href: '/more' }
+];
+
 export function isCurrentNavItem(pathname: string, href: string): boolean {
 	if (href === '/') return pathname === '/';
-	return pathname === href || pathname.startsWith(href + '/');
+	if (pathname === href || pathname.startsWith(href + '/')) return true;
+	return NAV_PATH_ALIASES.some(
+		(alias) =>
+			alias.href === href &&
+			(pathname === alias.prefix || pathname.startsWith(alias.prefix + '/'))
+	);
 }

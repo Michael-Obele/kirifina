@@ -1492,7 +1492,9 @@
 							aria-invalid={fieldError('weekly-target') !== undefined}
 							aria-describedby={fieldError('weekly-target')
 								? 'weekly-target-error'
-								: 'weekly-target-help'}
+								: routine.weeklyTarget > days.length
+									? 'weekly-target-help weekly-target-warning'
+									: 'weekly-target-help'}
 							class="mt-2 min-h-11 w-full [&_select]:h-11 [&_select]:min-h-11"
 						>
 							{#each WEEK_TARGET_OPTIONS as option (option)}
@@ -1508,12 +1510,18 @@
 							target. This is informational for the routine: Progress measures its weekly
 							goal from your profile goal in More (or the default of 3 when none is set),
 							so changing this does not change the Progress goal.
-							{#if routine.weeklyTarget > days.length}
+						</p>
+						{#if routine.weeklyTarget > days.length}
+							<p
+								id="weekly-target-warning"
+								role="status"
+								class="mt-2 rounded-lg border border-border bg-muted px-3 py-2 text-sm leading-snug"
+							>
 								Your target is {routine.weeklyTarget} days but this routine has {days.length}
 								{days.length === 1 ? 'day template' : 'day templates'}. Add another day
 								template or lower the target.
-							{/if}
-						</p>
+							</p>
+						{/if}
 						{#if fieldError('weekly-target')}
 							<p id="weekly-target-error" role="alert" class="mt-2 text-sm leading-snug text-destructive">
 								{fieldError('weekly-target')}
@@ -2351,7 +2359,25 @@
 </div>
 
 <AlertDialog.Root bind:open={showDeleteConfirm}>
-	<AlertDialog.Content>
+	<AlertDialog.Content
+		onOpenAutoFocus={(event) => {
+			event.preventDefault();
+			document.getElementById('keep-routine-delete')?.focus();
+		}}
+		onCloseAutoFocus={(event) => {
+			const pending = pendingDelete;
+			if (pending === null) return;
+			event.preventDefault();
+			pendingDelete = null;
+			const triggerId =
+				pending.kind === 'day'
+					? 'delete-day-' + pending.day.id
+					: pending.kind === 'exercise'
+						? 'remove-ex-' + pending.exercise.id
+						: 'delete-routine-button';
+			document.getElementById(triggerId)?.focus();
+		}}
+	>
 		<AlertDialog.Header>
 			<AlertDialog.Title>
 				{pendingDelete?.kind === 'day'
@@ -2382,6 +2408,7 @@
 		{/if}
 		<AlertDialog.Footer>
 			<AlertDialog.Cancel
+				id="keep-routine-delete"
 				variant="outline"
 				disabled={deletingRoutine}
 				class="min-h-11 px-5 text-base"

@@ -124,4 +124,33 @@ describe('exercise identity index', () => {
 		);
 		expect(slices).toEqual([{ region: 'back', completedSetCount: 1, share: 1 }]);
 	});
+
+	test('catalogue entries also resolve by slug and by name', () => {
+		const entry = catalogueEntry({ slug: 'bench-press', name: 'Bench Press' });
+		const index = exerciseIdentityIndex([entry], []);
+		for (const key of ['bench-press', 'Bench Press', 'bench press']) {
+			expect(index.musclesById.get(key)).toEqual(['chest']);
+		}
+	});
+
+	test('the import full-body fallback charts as unknown, not as Full body', () => {
+		const custom = customExercise({
+			name: 'Mystery Row',
+			primaryMuscles: ['full-body']
+		});
+		const index = exerciseIdentityIndex([], [custom]);
+		expect(index.musclesById.get(custom.slug as string)).toEqual([]);
+	});
+
+	test('a custom named like a real full-body catalogue exercise keeps Full body', () => {
+		const burpee = catalogueEntry({
+			id: 'exercise-burpee',
+			slug: 'burpee',
+			name: 'Burpee',
+			primaryMuscles: ['full-body']
+		});
+		const custom = customExercise({ name: 'Burpee', primaryMuscles: ['full-body'] });
+		const index = exerciseIdentityIndex([burpee], [custom]);
+		expect(index.musclesById.get(custom.slug as string)).toEqual(['full-body']);
+	});
 });

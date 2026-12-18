@@ -37,7 +37,7 @@
 	const rows = $derived(
 		slices.map((slice, index) => ({
 			key: slice.region,
-			label: slice.region === 'other' ? 'Other / unknown' : regionLabel(slice.region),
+			label: slice.region === 'other' ? 'Unknown muscle region' : regionLabel(slice.region),
 			value: slice.completedSetCount,
 			share: slice.share,
 			color: palette[index % palette.length]
@@ -50,18 +50,32 @@
 		else hiddenKeys.add(key);
 	}
 	const summary = $derived.by(() => {
-		const top = rows[0];
-		if (top === undefined) return 'No completed sets to chart yet.';
+		if (rows.length === 0) return 'No completed sets to chart yet.';
+		// Unknown data is its own bucket, never the "most trained region":
+		// an import with no muscle information must not read as real work.
+		const unknown = rows.find((row) => row.key === 'other');
+		const known = rows.filter((row) => row.key !== 'other');
+		const top = known[0];
 		const base =
-			'Most trained region: ' +
-			top.label +
-			' with ' +
-			top.value +
-			' completed sets (' +
-			Math.round(top.share * 100) +
-			'% of region assignments). ' +
-			rows.length +
-			(rows.length === 1 ? ' region covered.' : ' regions covered.');
+			(top === undefined
+				? 'No completed sets mapped to a known muscle region.'
+				: 'Most trained region: ' +
+					top.label +
+					' with ' +
+					top.value +
+					' completed sets (' +
+					Math.round(top.share * 100) +
+					'% of region assignments).') +
+			(unknown === undefined
+				? ''
+				: ' Unknown muscle region: ' +
+					unknown.value +
+					' completed sets (' +
+					Math.round(unknown.share * 100) +
+					'%).') +
+			' ' +
+			known.length +
+			(known.length === 1 ? ' known region covered.' : ' known regions covered.');
 		if (hiddenKeys.size === 0) return base;
 		return (
 			base +

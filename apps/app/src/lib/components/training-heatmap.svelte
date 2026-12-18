@@ -24,13 +24,17 @@
 
 	let { days, units }: TrainingHeatmapProps = $props();
 
-	const cell = 10;
-	const gap = 2;
-	const step = cell + gap;
 	const rowCount = 7;
+	// Labels stay at 12px or more at every width; the cells take the space
+	// that is left, so the whole year fits a 312px phone column instead of
+	// scrolling inside it.
+	const labelSize = 12;
 	// Room for the weekday labels (left) and month labels (top).
-	const leftGutter = 26;
-	const topGutter = 16;
+	const leftGutter = 36;
+	const topGutter = 20;
+	const minCell = 3;
+	const maxCell = 14;
+	let containerWidth = $state(0);
 	const weekdayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 	const weekdayLabels = weekdayNames
 		.map((label, row) => ({ label, row }))
@@ -51,9 +55,21 @@
 		return columns;
 	});
 
+	const layoutWidth = $derived(containerWidth > 0 ? containerWidth : 660);
+	const step = $derived(
+		Math.max(
+			minCell + 1,
+			Math.min(
+				maxCell + 2,
+				Math.floor((layoutWidth - leftGutter) / Math.max(1, weeks.length))
+			)
+		)
+	);
+	const gap = $derived(step >= 8 ? 2 : 1);
+	const cell = $derived(step - gap);
 	const chartWidth = $derived(Math.max(1, weeks.length * step - gap));
 	const width = $derived(leftGutter + chartWidth);
-	const height = topGutter + rowCount * step - gap;
+	const height = $derived(topGutter + rowCount * step - gap);
 
 	const monthLabels = $derived.by(() => {
 		const labels: { x: number; label: string }[] = [];
@@ -83,7 +99,7 @@
 			' and ' +
 			workoutCount +
 			(workoutCount === 1 ? ' workout' : ' workouts') +
-			'. Training days can be focused for their values, and are listed in the daily table below the chart; monthly totals are in the table below that.'
+			'. Training days can be focused for their values. The daily table below the chart lists every day, including rest days, so every day is reachable with a keyboard there.'
 	);
 
 	function formatDateLong(isoDate: string): string {
@@ -116,11 +132,12 @@
 	}
 </script>
 
-<div class="overflow-x-auto">
+<div class="overflow-x-auto" bind:clientWidth={containerWidth}>
 	<svg
+		width={width}
+		height={height}
 		viewBox="0 0 {width} {height}"
-		class="block h-auto w-full"
-		style:min-width="{width}px"
+		class="block h-auto max-w-full"
 		role="group"
 		aria-labelledby="training-heatmap-title training-heatmap-desc"
 	>
@@ -148,15 +165,17 @@
 			</pattern>
 		</defs>
 		{#each monthLabels as label (label.x)}
-			<text x={label.x} y="10" font-size="9" fill="var(--muted-foreground)">{label.label}</text>
+			<text x={label.x} y={labelSize} font-size={labelSize} fill="var(--muted-foreground)"
+				>{label.label}</text
+			>
 		{/each}
 		{#each weekdayLabels as entry (entry.row)}
 			<text
-				x={leftGutter - 4}
+				x={leftGutter - 6}
 				y={topGutter + entry.row * step + cell / 2}
 				text-anchor="end"
 				dominant-baseline="middle"
-				font-size="9"
+				font-size={labelSize}
 				fill="var(--muted-foreground)">{entry.label}</text>
 		{/each}
 		{#each weeks as week, column (column)}
@@ -169,7 +188,7 @@
 						y={topGutter + row * step}
 						width={cell}
 						height={cell}
-						rx="2"
+						rx={Math.min(2, cell / 4)}
 						style="fill: {day.level === 0 ? 'var(--muted)' : 'var(--accent-text)'};"
 						stroke={day.level >= 4 ? 'var(--foreground)' : 'var(--border)'}
 						stroke-width={day.level >= 4 ? 1.4 : 0.75}
@@ -185,7 +204,7 @@
 							y={topGutter + row * step}
 							width={cell}
 							height={cell}
-							rx="2"
+							rx={Math.min(2, cell / 4)}
 							fill="url(#heatmap-level2-pattern)"
 							aria-hidden="true"
 						/>
@@ -196,7 +215,7 @@
 							y={topGutter + row * step}
 							width={cell}
 							height={cell}
-							rx="2"
+							rx={Math.min(2, cell / 4)}
 							fill="url(#heatmap-level-pattern)"
 							aria-hidden="true"
 						/>
@@ -206,10 +225,6 @@
 		{/each}
 	</svg>
 </div>
-<p class="mt-2 text-sm leading-snug text-muted-foreground sm:hidden">
-	Scroll the heatmap sideways to see the whole year; cells stay readable at this size.
-</p>
-
 <ul class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm leading-snug text-muted-foreground" aria-label="Heatmap legend">
 	<li class="flex items-center gap-2">
 		<span aria-hidden="true" class="inline-block size-3.5 rounded-sm border border-border bg-muted"></span>
@@ -243,8 +258,8 @@
 	<div class="table-scroll">
 		<table class="w-full border-collapse text-left text-sm leading-snug">
 			<caption class="sr-only"
-				>Completed sets, workouts and volume for each training day in the last 12 months, in
-				{units === 'imperial' ? 'pounds' : 'kilograms'}.</caption
+				>Completed sets, workouts and volume for every day in the last 12 months, including
+				rest days, in {units === 'imperial' ? 'pounds' : 'kilograms'}.</caption
 			>
 			<thead>
 				<tr>
@@ -257,7 +272,7 @@
 				</tr>
 			</thead>
 			<tbody>
-				{#each days.filter((day) => day.completedSetCount > 0) as day (day.date)}
+				{#each days as day (day.date)}
 					<tr class="border-t border-border">
 						<th scope="row" class="py-2 pr-3 font-medium">{formatDateLong(day.date)}</th>
 						<td class="px-3 py-2 tabular-nums">{day.completedSetCount}</td>

@@ -730,6 +730,7 @@ async function confirmDeleteAccount(): Promise<void> {
 							{authBusy === 'sign-in' ? 'Signing in…' : 'Sign in'}
 						</Button>
 						<Button
+							id="create-account-trigger"
 							type="button"
 							variant="outline"
 							disabled={authBusy !== null}
@@ -877,7 +878,18 @@ async function confirmDeleteAccount(): Promise<void> {
 </div>
 
 <AlertDialog.Root bind:open={showSignUpConfirm}>
-	<AlertDialog.Content>
+	<AlertDialog.Content
+		onOpenAutoFocus={(event) => {
+			event.preventDefault();
+			document.getElementById('create-account-confirm')?.focus();
+		}}
+		onCloseAutoFocus={(event) => {
+			const trigger = document.getElementById('create-account-trigger');
+			if (trigger === null) return;
+			event.preventDefault();
+			trigger.focus();
+		}}
+	>
 		<AlertDialog.Header>
 			<AlertDialog.Title>Create an account on this server?</AlertDialog.Title>
 			<AlertDialog.Description>
@@ -891,6 +903,7 @@ async function confirmDeleteAccount(): Promise<void> {
 				Cancel
 			</AlertDialog.Cancel>
 			<AlertDialog.Action
+				id="create-account-confirm"
 				disabled={authBusy !== null}
 				class="min-h-11 px-5 text-base"
 				onclick={() => void runAuth('sign-up')}

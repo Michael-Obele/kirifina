@@ -646,7 +646,7 @@
 			{#if groups.length === 0}
 				<Card.Root class="mt-4 w-full">
 					<Card.Header>
-						<Card.Title class="font-heading text-2xl uppercase tracking-wide">No journal entries yet</Card.Title>
+						<p class="font-heading text-2xl uppercase tracking-wide">No journal entries yet</p>
 						<Card.Description class="text-base">
 							Write your first entry above and it will appear here, grouped by date.
 						</Card.Description>
@@ -712,6 +712,7 @@
 										<Pencil aria-hidden="true" /> Edit
 									</Button>
 									<Button
+										id={'delete-entry-' + entry.id}
 										type="button"
 										variant="destructive"
 										onclick={() => askDelete(entry)}
@@ -738,7 +739,19 @@
 		document.getElementById('journal-entries-heading')?.focus();
 	}}
 >
-	<AlertDialog.Content>
+	<AlertDialog.Content
+		onOpenAutoFocus={(event) => {
+			event.preventDefault();
+			document.getElementById('keep-entry-delete')?.focus();
+		}}
+		onCloseAutoFocus={(event) => {
+			const entry = pendingDeleteEntry;
+			if (entry === null) return;
+			event.preventDefault();
+			pendingDeleteEntry = null;
+			document.getElementById('delete-entry-' + entry.id)?.focus();
+		}}
+	>
 		<AlertDialog.Header>
 			<AlertDialog.Title>Delete this entry?</AlertDialog.Title>
 			<AlertDialog.Description>
@@ -754,7 +767,7 @@
 			</p>
 		{/if}
 		<AlertDialog.Footer>
-			<AlertDialog.Cancel variant="outline" disabled={deletingEntry} class="min-h-11 px-5 text-base">Keep entry</AlertDialog.Cancel>
+			<AlertDialog.Cancel id="keep-entry-delete" variant="outline" disabled={deletingEntry} class="min-h-11 px-5 text-base">Keep entry</AlertDialog.Cancel>
 			<AlertDialog.Action
 				variant="destructive"
 				disabled={deletingEntry}

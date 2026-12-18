@@ -405,6 +405,23 @@ const EQUIPMENT_WORDS: Array<{ phrase: string; equipment: Equipment }> = [
 	{ phrase: 'bench', equipment: 'bench' }
 ];
 
+/** Equipment words dropped before comparing two exercise names, so a
+ * source name without an equipment word ("Bent Over Row") can still meet
+ * the catalogue's equipment-qualified one ("Dumbbell Bent Over Row"). */
+const EQUIPMENT_NAME_WORDS = new Set([
+	...EQUIPMENT_WORDS.flatMap((entry) => entry.phrase.split(' ')),
+	'weighted',
+	'assisted'
+]);
+
+/** The normalized name with equipment words removed. */
+function coreExerciseKey(normalizedKey: string): string {
+	return normalizedKey
+		.split(' ')
+		.filter((word) => word.length > 0 && !EQUIPMENT_NAME_WORDS.has(word))
+		.join(' ');
+}
+
 /** Equipment guessed from the exercise name itself, for custom
  * exercises an import creates. Names that say nothing give 'other'. */
 export function equipmentFromName(name: string): Equipment {
@@ -413,6 +430,16 @@ export function equipmentFromName(name: string): Equipment {
 		if (key.includes(' ' + word.phrase + ' ')) return word.equipment;
 	}
 	return 'other';
+}
+
+/** Equipment a source name mentions anywhere, including a parenthetical
+ * such as "Shoulder Press (Dumbbell)", or null when it names none. */
+function equipmentMentionedInName(name: string): Equipment | null {
+	const key = ' ' + name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+	for (const word of EQUIPMENT_WORDS) {
+		if (key.includes(' ' + word.phrase + ' ')) return word.equipment;
+	}
+	return null;
 }
 
 const CATEGORY_REGIONS: Record<string, BodyRegion> = {
@@ -499,6 +526,9 @@ export interface ResolvedExercise {
  */
 export class ExerciseResolver {
 	private catalogueByKey = new Map<string, ExerciseCatalogueEntry>();
+	/** Equipment-stripped name -> entry, or null when two catalogue entries
+	 * share it (ambiguous names are left to the custom-exercise path). */
+	private catalogueByCoreKey = new Map<string, ExerciseCatalogueEntry | null>();
 	private customSlugByKey = new Map<string, string>();
 	private customSlugs = new Set<string>();
 
@@ -511,6 +541,10 @@ export class ExerciseResolver {
 				if (aliasKey.length > 0 && !this.catalogueByKey.has(aliasKey)) {
 					this.catalogueByKey.set(aliasKey, entry);
 				}
+			}
+			const core = coreExerciseKey(key);
+			if (core.length > 0) {
+				this.catalogueByCoreKey.set(core, this.catalogueByCoreKey.has(core) ? null : entry);
 			}
 		}
 		for (const custom of existingCustoms) {
@@ -537,6 +571,20 @@ export class ExerciseResolver {
 					return { exerciseId: remainder.id, customSlug: null, customName: null };
 				}
 			}
+		}
+		// Same movement, different equipment wording: a source's "Lat
+		// Pulldown (Cable)" can meet the catalogue's "Lat Pulldown". Only an
+		// unambiguous match is used, and a source that names its equipment
+		// must agree with the catalogue entry: "Shoulder Press (Dumbbell)"
+		// must not become "Machine Shoulder Press".
+		const coreMatch = this.catalogueByCoreKey.get(coreExerciseKey(key));
+		const namedEquipment = equipmentMentionedInName(name);
+		if (
+			coreMatch !== undefined &&
+			coreMatch !== null &&
+			(namedEquipment === null || coreMatch.equipment === namedEquipment)
+		) {
+			return { exerciseId: coreMatch.id, customSlug: null, customName: null };
 		}
 		const slug = slugify(name);
 		if (this.customSlugs.has(slug)) {

@@ -577,7 +577,7 @@
 			{#if sortedRecords.length === 0}
 				<Card.Root class="mt-4 w-full">
 					<Card.Header>
-						<Card.Title class="font-heading text-2xl uppercase tracking-wide">No body records yet</Card.Title>
+						<p class="font-heading text-2xl uppercase tracking-wide">No body records yet</p>
 						<Card.Description class="text-base">
 							Add your weight or a measurement above and it will appear here, newest first.
 						</Card.Description>
@@ -608,6 +608,7 @@
 								<Pencil aria-hidden="true" /> Edit
 							</Button>
 							<Button
+								id={'delete-record-' + record.id}
 								type="button"
 								variant="destructive"
 								onclick={() => askDeleteRecord(record)}
@@ -677,6 +678,7 @@
 									{/if}
 								</p>
 								<Button
+									id={'delete-photo-' + photo.id}
 									type="button"
 									variant="destructive"
 									onclick={() => askDeletePhoto(photo)}
@@ -702,7 +704,19 @@
 		document.getElementById('body-records-heading')?.focus();
 	}}
 >
-	<AlertDialog.Content>
+	<AlertDialog.Content
+		onOpenAutoFocus={(event) => {
+			event.preventDefault();
+			document.getElementById('keep-record-delete')?.focus();
+		}}
+		onCloseAutoFocus={(event) => {
+			const record = pendingDeleteRecord;
+			if (record === null) return;
+			event.preventDefault();
+			pendingDeleteRecord = null;
+			document.getElementById('delete-record-' + record.id)?.focus();
+		}}
+	>
 		<AlertDialog.Header>
 			<AlertDialog.Title>Delete this record?</AlertDialog.Title>
 			<AlertDialog.Description>
@@ -719,7 +733,7 @@
 			</p>
 		{/if}
 		<AlertDialog.Footer>
-			<AlertDialog.Cancel variant="outline" disabled={deletingRecord} class="min-h-11 px-5 text-base">Keep record</AlertDialog.Cancel>
+			<AlertDialog.Cancel id="keep-record-delete" variant="outline" disabled={deletingRecord} class="min-h-11 px-5 text-base">Keep record</AlertDialog.Cancel>
 			<AlertDialog.Action
 				variant="destructive"
 				disabled={deletingRecord}
@@ -740,7 +754,19 @@
 		document.getElementById('body-photos-heading')?.focus();
 	}}
 >
-	<AlertDialog.Content>
+	<AlertDialog.Content
+		onOpenAutoFocus={(event) => {
+			event.preventDefault();
+			document.getElementById('keep-photo-delete')?.focus();
+		}}
+		onCloseAutoFocus={(event) => {
+			const photo = pendingDeletePhoto;
+			if (photo === null) return;
+			event.preventDefault();
+			pendingDeletePhoto = null;
+			document.getElementById('delete-photo-' + photo.id)?.focus();
+		}}
+	>
 		<AlertDialog.Header>
 			<AlertDialog.Title>Delete this photo?</AlertDialog.Title>
 			<AlertDialog.Description>
@@ -756,7 +782,7 @@
 			</p>
 		{/if}
 		<AlertDialog.Footer>
-			<AlertDialog.Cancel variant="outline" disabled={deletingPhoto} class="min-h-11 px-5 text-base">Keep photo</AlertDialog.Cancel>
+			<AlertDialog.Cancel id="keep-photo-delete" variant="outline" disabled={deletingPhoto} class="min-h-11 px-5 text-base">Keep photo</AlertDialog.Cancel>
 			<AlertDialog.Action
 				variant="destructive"
 				disabled={deletingPhoto}

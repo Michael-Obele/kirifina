@@ -63,6 +63,9 @@
 		formatMonthlyRecap(recap, { exerciseName, units })
 	);
 	const isEmptyMonth = $derived(status === 'ready' && recap.workoutCount === 0);
+	// The month picker only lists months this device has data for, so the
+	// "pick another month" hint must not appear when this is the only one.
+	const hasOtherMonths = $derived(months.some((month) => month !== effectiveMonth));
 	const monthlyPoints = $derived(monthlySeries(workouts, sets, effectiveMonth, 12));
 	const hasMonthlyData = $derived(monthlyPoints.some((point) => point.workoutCount > 0));
 
@@ -342,9 +345,8 @@
 					</h2>
 					<Card.Description class="text-base">
 						No finished workout with a completed set falls in this month on this device, so
-						there is nothing to recap yet. {months.length > 1
-							? 'Pick another month above, or finish a workout and this month will fill in.'
-							: 'Finish a workout this month and it will fill in.'}
+						there is nothing to recap yet. Finish a workout this month and it will fill in
+						here.{hasOtherMonths ? ' Or pick a month with training above.' : ''}
 					</Card.Description>
 				</Card.Header>
 				<Card.Footer>

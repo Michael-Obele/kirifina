@@ -502,7 +502,12 @@
 </Card.Root>
 
 <AlertDialog.Root bind:open={confirmOpen}>
-	<AlertDialog.Content>
+	<AlertDialog.Content
+		onOpenAutoFocus={(event) => {
+			event.preventDefault();
+			document.getElementById('keep-import')?.focus();
+		}}
+	>
 		<AlertDialog.Header>
 			<AlertDialog.Title>Import this file?</AlertDialog.Title>
 			<AlertDialog.Description>
@@ -519,7 +524,7 @@
 			</AlertDialog.Description>
 		</AlertDialog.Header>
 		<AlertDialog.Footer>
-			<AlertDialog.Cancel variant="outline" class="min-h-11 px-5 text-base">Not yet</AlertDialog.Cancel>
+			<AlertDialog.Cancel id="keep-import" variant="outline" class="min-h-11 px-5 text-base">Not yet</AlertDialog.Cancel>
 			<AlertDialog.Action class="min-h-11 px-5 text-base" onclick={() => void commitConfirmed()}>
 				Import now
 			</AlertDialog.Action>

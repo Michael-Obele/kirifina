@@ -1073,6 +1073,11 @@
 		try {
 			await enqueueSetWrite(set.id, () => setsRepo.delete(set.id));
 			saveError = null;
+			// Announcements about the deleted exercise's sets and rest are
+			// stale now: clear them instead of leaving a live region that
+			// describes rows no longer on the page.
+			setAnnouncement = '';
+			exerciseAnnouncement = '';
 			deleteAnnouncement = 'Set ' + (index + 1) + ' deleted.';
 			if (!focusTarget && firstRemainingGroupId) currentExerciseId = firstRemainingGroupId;
 			await tick();
@@ -1576,17 +1581,26 @@
 							</div>
 						{/each}
 					</div>
-					<p class="mt-2 text-sm text-muted-foreground [@media(pointer:fine)]:hidden">
+					<p
+						aria-hidden="true"
+						class="mt-2 text-sm text-muted-foreground [@media(pointer:fine)]:hidden"
+					>
 						Swipe left or right on the exercise to change it.
 					</p>
 				</div>
 
 				<section
 					aria-labelledby={'exercise-' + group.exerciseId + '-heading'}
+					aria-describedby="exercise-swipe-hint"
 					class="mt-6"
 					ontouchstart={onSwipeStart}
 					ontouchend={onSwipeEnd}
 				>
+					<p id="exercise-swipe-hint" class="sr-only">
+						Optional gesture: swipe left or right on the exercise to move to the next or
+						previous one. The numbered exercise buttons above do the same and work with a
+						keyboard.
+					</p>
 					<div class="flex flex-col items-center gap-4 text-center">
 						{#if exercise}
 							<div class="w-full max-w-sm">
@@ -1699,7 +1713,7 @@
 								</div>
 								{#if blankPlanned && !readOnly}
 									<p class="mt-2 text-sm leading-snug text-muted-foreground">
-										Enter reps, load or duration to complete this set.
+										Enter at least one of reps, load or duration to complete this set.
 									</p>
 								{/if}
 
@@ -1898,7 +1912,7 @@
 					{/if}
 				</section>
 
-				<div class="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 px-4 py-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] backdrop-blur sm:static sm:z-auto sm:mt-6 sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
+				<div class="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 px-4 py-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] backdrop-blur sm:sticky sm:bottom-0 sm:z-20 sm:mt-6 sm:border-t sm:border-border sm:bg-background/95 sm:px-0 sm:py-3 sm:backdrop-blur">
 					<div class="flex items-center gap-2">
 						<Button
 							type="button"
@@ -1956,7 +1970,7 @@
 					</div>
 					{#if pendingIsBlank}
 						<p id="pending-set-hint" class="mt-1 text-center text-sm text-muted-foreground sm:text-left">
-							Enter reps, load or duration to mark this set done.
+							Enter at least one of reps, load or duration to mark this set done.
 						</p>
 					{/if}
 				</div>
