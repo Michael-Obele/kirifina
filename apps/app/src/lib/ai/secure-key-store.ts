@@ -245,7 +245,7 @@ export function validateDirectAIBaseUrl(input: string): DirectAIBaseUrlValidatio
 		return {
 			ok: false,
 			message:
-				'The base URL must use https:// (plain http:// is only allowed for localhost), so your API key stays encrypted.'
+				'The base URL must use https:// (plain http:// is only allowed for a loopback address on this device), so your API key stays encrypted.'
 		};
 	}
 	if (parsed.username !== '' || parsed.password !== '') {

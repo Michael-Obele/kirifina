@@ -93,12 +93,17 @@ export function formatDisplayNumber(value: number): string {
 }
 
 /** Precise display number for an editable field, so re-saving an untouched
- * converted value (for example 220.46 lb for 100 kg) does not drift. */
+ * converted value (for example 220.46 lb for 100 kg) does not drift.
+ * Values within 0.05 of a whole number snap to it: a 180 lb record stored
+ * as 81.65 kg round-trips to 180.006 lb and must prefill as 180, not 180.01. */
 export function formatDisplayInputValue(value: number): string {
+	const nearestWhole = Math.round(value);
+	const cleaned =
+		Math.abs(value - nearestWhole) < 0.05 ? nearestWhole : Math.round(value * 100) / 100;
 	return new Intl.NumberFormat(undefined, {
 		minimumFractionDigits: 0,
 		maximumFractionDigits: 2
-	}).format(value);
+	}).format(cleaned);
 }
 
 /** Compact axis number (already in display units): 2750 becomes 2.8k. */

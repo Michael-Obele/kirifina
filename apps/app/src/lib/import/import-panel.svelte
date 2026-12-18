@@ -438,6 +438,12 @@
 							<Button
 								type="button"
 								disabled={busyKey !== null || item.result.report.imported === 0}
+								aria-label={(item.applyReport !== null &&
+								(item.applyReport.failures.length > 0 || item.applyReport.skipped.length > 0)
+									? 'Retry importing '
+									: 'Import ') +
+									item.fileName +
+									'…'}
 								onclick={() => askConfirm(item.key)}
 								class="mt-4 min-h-11 w-full px-4 text-base sm:w-auto"
 							>

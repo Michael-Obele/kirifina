@@ -16,6 +16,7 @@
 		convertKgToDisplay,
 		displayLengthUnitLabel,
 		displayWeightUnitLabel,
+		formatDisplayInputValue,
 		formatDisplayNumber,
 		unitsPreferenceLabel
 	} from '$lib/body/units';
@@ -47,6 +48,8 @@
 		options?: { value: string; label: string }[];
 		step?: string;
 		placeholder?: string;
+		/** The canonical unit the calculator's error bounds are expressed in. */
+		unit?: 'weight' | 'length';
 	}
 
 	interface Evaluation {
@@ -148,21 +151,22 @@
 		switch (id) {
 			case 'one-rep-max':
 				return [
-					{ key: 'loadKg', label: 'Load lifted (' + wu + ')', kind: 'number', step: 'any' },
+					{ key: 'loadKg', label: 'Load lifted (' + wu + ')', kind: 'number', step: 'any', unit: 'weight' },
 					{ key: 'reps', label: 'Reps completed', kind: 'number', step: '1', help: 'A whole number from a hard set taken close to failure.' }
 				];
 			case 'percentage-table':
 				return [
-					{ key: 'maxLoadKg', label: 'One-rep max load (' + wu + ')', kind: 'number', step: 'any' }
+					{ key: 'maxLoadKg', label: 'One-rep max load (' + wu + ')', kind: 'number', step: 'any', unit: 'weight' }
 				];
 			case 'plates-per-side':
 				return [
-					{ key: 'targetLoadKg', label: 'Target load (' + wu + ')', kind: 'number', step: 'any' },
-					{ key: 'barLoadKg', label: 'Bar load (' + wu + ')', kind: 'number', step: 'any', help: 'The bar alone, for example 20 kg Olympic or 45 lb.' },
+					{ key: 'targetLoadKg', label: 'Target load (' + wu + ')', kind: 'number', step: 'any', unit: 'weight' },
+					{ key: 'barLoadKg', label: 'Bar load (' + wu + ')', kind: 'number', step: 'any', unit: 'weight', help: 'The bar alone, for example 20 kg Olympic or 45 lb.' },
 					{
 						key: 'platesKg',
 						label: 'Plates you have, per side (' + wu + ')',
 						kind: 'text',
+						unit: 'weight',
 						placeholder: '25, 10, 5, 2.5',
 						help: 'Plate sizes separated by commas, semicolons, or spaces, for example 25, 20, 2.5 or 25,20 10. A single size with a decimal comma also works on its own, for example 2,5.'
 					}
@@ -171,22 +175,22 @@
 				return [];
 			case 'bmi':
 				return [
-					{ key: 'weightKg', label: 'Weight (' + wu + ')', kind: 'number', step: 'any' },
-					{ key: 'heightCm', label: 'Height (' + lu + ')', kind: 'number', step: 'any' }
+					{ key: 'weightKg', label: 'Weight (' + wu + ')', kind: 'number', step: 'any', unit: 'weight' },
+					{ key: 'heightCm', label: 'Height (' + lu + ')', kind: 'number', step: 'any', unit: 'length' }
 				];
 			case 'body-fat':
 				return [
 					{ key: 'sex', label: 'Sex', kind: 'select', options: sexOptions },
-					{ key: 'heightCm', label: 'Height (' + lu + ')', kind: 'number', step: 'any' },
-					{ key: 'neckCm', label: 'Neck (' + lu + ')', kind: 'number', step: 'any', help: 'Snug at the narrowest point, tape level.' },
-					{ key: 'waistCm', label: 'Waist (' + lu + ')', kind: 'number', step: 'any', help: 'Men: at the navel. Women: at the narrowest point.' },
-					{ key: 'hipCm', label: 'Hip (' + lu + ')', kind: 'number', step: 'any', help: 'Required for women; ignored for men. Widest point.' }
+					{ key: 'heightCm', label: 'Height (' + lu + ')', kind: 'number', step: 'any', unit: 'length' },
+					{ key: 'neckCm', label: 'Neck (' + lu + ')', kind: 'number', step: 'any', unit: 'length', help: 'Snug at the narrowest point, tape level.' },
+					{ key: 'waistCm', label: 'Waist (' + lu + ')', kind: 'number', step: 'any', unit: 'length', help: 'Men: at the navel. Women: at the narrowest point.' },
+					{ key: 'hipCm', label: 'Hip (' + lu + ')', kind: 'number', step: 'any', unit: 'length', help: 'Required for women; ignored for men. Widest point.' }
 				];
 			case 'maintenance-calories':
 				return [
 					{ key: 'sex', label: 'Sex', kind: 'select', options: sexOptions },
-					{ key: 'weightKg', label: 'Weight (' + wu + ')', kind: 'number', step: 'any' },
-					{ key: 'heightCm', label: 'Height (' + lu + ')', kind: 'number', step: 'any' },
+					{ key: 'weightKg', label: 'Weight (' + wu + ')', kind: 'number', step: 'any', unit: 'weight' },
+					{ key: 'heightCm', label: 'Height (' + lu + ')', kind: 'number', step: 'any', unit: 'length' },
 					{ key: 'ageYears', label: 'Age (years)', kind: 'number', step: '1' },
 					{
 						key: 'activity',
@@ -240,7 +244,7 @@
 				];
 			case 'rpe-to-load':
 				return [
-					{ key: 'oneRepMaxKg', label: 'One-rep max load (' + wu + ')', kind: 'number', step: 'any' },
+					{ key: 'oneRepMaxKg', label: 'One-rep max load (' + wu + ')', kind: 'number', step: 'any', unit: 'weight' },
 					{ key: 'rpe', label: 'Target RPE (1 to 10)', kind: 'number', step: '0.5', help: '10 is a maximum single; 8 leaves about two reps in reserve.' }
 				];
 		}
@@ -311,6 +315,21 @@
 
 	function fmtLength(cmValue: number): string {
 		return fmt(convertCmToDisplay(cmValue, units)) + ' ' + lengthUnit;
+	}
+
+	// Calculator errors carry canonical (kg/cm) bounds; show them in the
+	// same display unit as the field label.
+	function displayFieldError(def: FieldDef, message: string): string {
+		if (def.unit === undefined) return message;
+		const unitLabel = def.unit === 'weight' ? weightUnit : lengthUnit;
+		return message.replace(/[0-9]+(?:[.][0-9]+)?/g, (raw) => {
+			const canonical = Number(raw);
+			const display =
+				def.unit === 'weight'
+					? convertKgToDisplay(canonical, units)
+					: convertCmToDisplay(canonical, units);
+			return formatDisplayInputValue(display) + ' ' + unitLabel;
+		});
 	}
 
 	function paceText(secPerUnit: number): string {
@@ -648,6 +667,7 @@ const copyText = $derived(
 
 {#snippet field(def: FieldDef)}
 	{@const errorText = fieldErrors[def.key]}
+	{@const errorDisplay = errorText === undefined ? undefined : displayFieldError(def, errorText)}
 	{@const describedBy =
 		(def.help ? 'help-' + def.key : '') +
 		(def.help && errorText ? ' ' : '') +
@@ -684,7 +704,7 @@ const copyText = $derived(
 		{/if}
 		{#if errorText}
 			<p id={'error-' + def.key} class="text-sm font-medium leading-relaxed text-destructive">
-				{errorText}
+				{errorDisplay}
 			</p>
 		{/if}
 	</div>
@@ -696,9 +716,12 @@ const copyText = $derived(
 	</Button>
 
 	{#if entry === undefined}
+		<h1 class="mt-2 font-heading text-4xl font-semibold uppercase leading-none tracking-wide sm:text-5xl">
+			Calculator not found
+		</h1>
 		<Card.Root class="mt-6 w-full" role="alert">
 			<Card.Header>
-				<Card.Title class="font-heading text-2xl uppercase tracking-wide">Calculator not found</Card.Title>
+				<Card.Title class="font-heading text-2xl uppercase tracking-wide">Nothing at this address</Card.Title>
 				<Card.Description class="text-base">
 					There is no tool at this address. Go back to the list and pick one of the twelve calculators.
 				</Card.Description>
@@ -708,6 +731,9 @@ const copyText = $derived(
 			</Card.Footer>
 		</Card.Root>
 	{:else if !ready}
+		<h1 class="mt-2 font-heading text-4xl font-semibold uppercase leading-none tracking-wide sm:text-5xl">
+			{entry.title}
+		</h1>
 		<div aria-busy="true" aria-label="Loading calculator" class="mt-6">
 			<div class="h-44 animate-pulse rounded-lg bg-muted motion-reduce:animate-none" aria-hidden="true"></div>
 			<p class="mt-4 text-base text-muted-foreground">Preparing the calculator in your units.</p>

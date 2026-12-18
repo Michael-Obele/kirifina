@@ -200,7 +200,11 @@
 
 @layer base {
 	* {
-		@apply border-border outline-ring/50;
+		/* Full-opacity ring: the 50% tint used to animate in on focus
+		 * (transition-colors includes outline-color), showing a low-contrast
+		 * indicator for the first 150ms. The outline is only visible when
+		 * focused, so it can start at full strength. */
+		@apply border-border outline-ring;
 	}
 	body {
 		@apply bg-background text-foreground;
@@ -229,6 +233,33 @@
 :focus-visible {
 	outline: 2px solid var(--ring);
 	outline-offset: 2px;
+}
+
+/* Native date inputs move focus between internal segments, which can leave
+ * a segment without a visible ring. The wrapper carries one for the whole
+ * field, so every segment is clearly focused. */
+.date-field:has(input[type='date']:focus-visible) {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+	border-radius: var(--radius-lg);
+}
+
+/* WCAG 2.2 target size (minimum 24 by 24, comfortable 44 by 44): the
+ * visible switch (32 by 18) and checkbox (16 or 24 square) stay their
+ * designed size, while a centred pseudo-element gives each a 44 by 44
+ * hit area. */
+[data-slot='switch']::after,
+[data-slot='checkbox']::after {
+	content: '';
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	right: auto;
+	bottom: auto;
+	width: 2.75rem;
+	height: 2.75rem;
+	transform: translate(-50%, -50%);
+	border-radius: 9999px;
 }
 
 /* Wide data tables on a phone: the wrapper scrolls sideways (with a

@@ -588,9 +588,9 @@
 							imgClass="size-16"
 						/>
 						<div class="min-w-0 flex-1 basis-44">
-							<h4 title={exercise.name} class="line-clamp-2 text-base font-semibold leading-snug">
+							<h3 title={exercise.name} class="line-clamp-2 text-base font-semibold leading-snug">
 								{exercise.name}
-							</h4>
+							</h3>
 							<p class="mt-1 text-sm leading-snug text-muted-foreground">
 								Primary: {exercise.primaryMuscles.map(regionLabel).join(', ')}
 							</p>
@@ -621,17 +621,17 @@
 					</li>
 				{/snippet}
 				{#if recentExercises.length > 0}
-					<h3 class="mt-4 font-heading text-base font-semibold uppercase tracking-wide">
+					<p class="mt-4 font-heading text-base font-semibold uppercase tracking-wide">
 						Recently trained
-					</h3>
+					</p>
 					<ul class="mt-3 list-none space-y-3 p-0" aria-label="Recently trained exercises">
 						{#each recentExercises as exercise (exercise.id)}
 							{@render exerciseRow(exercise)}
 						{/each}
 					</ul>
-					<h3 class="mt-6 font-heading text-base font-semibold uppercase tracking-wide">
+					<p class="mt-6 font-heading text-base font-semibold uppercase tracking-wide">
 						All exercises
-					</h3>
+					</p>
 				{/if}
 				<ul class="mt-4 list-none space-y-3 p-0" aria-label="Matching exercises">
 					{#each visibleResults as exercise (exercise.id)}

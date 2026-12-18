@@ -13,6 +13,7 @@ import { isValidDateString, localDateString } from '$lib/progress/progress';
 import {
 	canonicalUnitForKind,
 	displayToCanonicalValue,
+	displayUnitForKind,
 	formatDisplayInputValue,
 	canonicalToDisplayValue
 } from './units';
@@ -62,15 +63,22 @@ export const BODY_RECORD_MAX_VALUES: Record<BodyRecordKind, number> = {
 	wrist: 300
 };
 
-function bodyValueCapError(kind: BodyRecordKind, value: number): string | null {
+function bodyValueCapError(
+	kind: BodyRecordKind,
+	value: number,
+	units: UnitsPreference = 'metric'
+): string | null {
 	const max = BODY_RECORD_MAX_VALUES[kind];
 	if (value <= max) return null;
+	// The field is labelled in the reader's units, so the limit is too.
+	// No thousands grouping: the message is also asserted by tests and
+	// read by screen readers, and grouping depends on the device locale.
+	const displayMax = Math.round(canonicalToDisplayValue(kind, max, units) * 100) / 100;
 	return (
-		BODY_KIND_LABELS[kind] +
-		' must be at most ' +
-		max +
+		'Value must be at most ' +
+		String(displayMax) +
 		' ' +
-		canonicalUnitForKind(kind) +
+		displayUnitForKind(kind, units) +
 		'. Enter a value scales or a tape could read.'
 	);
 }
@@ -142,7 +150,7 @@ export function validateBodyInput(input: {
 		return { success: false, errors };
 	}
 	const value = displayToCanonicalValue(kind, displayValue, input.units);
-	const capError = bodyValueCapError(kind, value);
+	const capError = bodyValueCapError(kind, value, input.units);
 	if (capError !== null) {
 		return { success: false, errors: { value: capError } };
 	}

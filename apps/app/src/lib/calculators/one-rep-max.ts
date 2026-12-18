@@ -38,8 +38,8 @@ export interface OneRepMaxValue {
 
 export function calculateOneRepMax(input: OneRepMaxInput): Outcome<OneRepMaxValue> {
 	const errors: Record<string, string> = {};
-	checkNumber(errors, 'loadKg', 'Load', input.loadKg, { above: 0, atMost: 2000 });
-	checkNumber(errors, 'reps', 'Reps', input.reps, {
+	checkNumber(errors, 'loadKg', 'Load lifted', input.loadKg, { above: 0, atMost: 2000 });
+	checkNumber(errors, 'reps', 'Reps completed', input.reps, {
 		atLeast: 1,
 		atMost: 100,
 		integer: true

@@ -345,7 +345,17 @@
 			>
 				{greeting}
 			</h1>
-			<Button href="/progress" variant="outline" class="min-h-11 shrink-0 px-4 text-base">
+			<Button
+				href="/progress"
+				variant="outline"
+				aria-label={'Streak: ' +
+					count(dash.streak.current) +
+					(dash.streak.current === 1 ? ' day' : ' days') +
+					', best ' +
+					count(dash.streak.longest) +
+					'. Open Progress.'}
+				class="min-h-11 shrink-0 px-4 text-base"
+			>
 				<Flame aria-hidden="true" />
 				<span class="tabular-nums">
 					{dash.streak.current === 0

@@ -108,6 +108,9 @@
 	// Direct mode: device-local config from the secure key store.
 	// Mode defaults to server so existing users see no change.
 	let aiMode = $state<AIDraftMode>('server');
+	// Set when Server mode is chosen but no server is saved. The form stays
+	// mounted with every typed value; only the Build action is blocked.
+	let modeBlocker = $state<string | null>(null);
 	let directConfig = $state.raw<DirectAIProviderConfig | null>(null);
 	let draftProviderCategory = $state(AI_PROVIDER_CATEGORY);
 
@@ -444,6 +447,7 @@
 	async function setAIMode(next: AIDraftMode): Promise<void> {
 		if (requesting || next === aiMode) return;
 		draftError = null;
+		modeBlocker = null;
 		try {
 			const store = getDirectAIProviderStore();
 			const current = directConfig ?? (await store.get());
@@ -466,7 +470,22 @@
 				return;
 			}
 			announcement = '';
-			void loadPanel();
+			// Probe the saved address before reloading the panel: with no
+			// server, loadPanel() would replace the filled form with a
+			// blocked page and the typed goal would be unreachable.
+			let savedServerUrl: string | null = null;
+			try {
+				savedServerUrl = (await loadSyncSettings()).serverUrl;
+			} catch {
+				savedServerUrl = null;
+			}
+			if (savedServerUrl === null) {
+				modeBlocker =
+					'Server mode needs a saved server address. Everything you typed is kept here: connect a server under More > Server connection, or switch back to Direct API. Nothing has been sent.';
+				announcement = modeBlocker;
+				return;
+			}
+			loadPanel();
 		} catch (cause) {
 			draftError = {
 				kind: 'unknown',
@@ -481,7 +500,7 @@
 	}
 
 	async function submitDraft(): Promise<void> {
-		if (requesting) return;
+		if (requesting || modeBlocker !== null) return;
 		if (aiMode === 'server' && aiClient === null) return;
 		goalError = null;
 		placesError = null;
@@ -915,6 +934,19 @@
 								</span>
 							</label>
 						</div>
+						{#if modeBlocker}
+							<div role="alert" class="mt-3 rounded-lg border border-destructive bg-destructive/10 px-4 py-3">
+								<p class="text-base font-semibold text-destructive">Server mode is not ready</p>
+								<p class="mt-1 text-base leading-relaxed text-destructive">{modeBlocker}</p>
+								<Button
+									href="/more/server"
+									variant="outline"
+									class="mt-3 min-h-11 px-4 text-base"
+								>
+									<Server aria-hidden="true" /> Open server settings
+								</Button>
+							</div>
+						{/if}
 						{#if aiMode === 'direct'}
 							{#if directConfig !== null && isDirectAIConfigured(directConfig)}
 								<p class="mt-2 text-sm leading-snug text-muted-foreground">
@@ -1120,7 +1152,11 @@
 					{/if}
 
 					<div class="flex flex-col gap-3 sm:flex-row">
-						<Button type="submit" disabled={requesting} class="min-h-11 w-full px-5 text-base sm:w-auto">
+						<Button
+							type="submit"
+							disabled={requesting || modeBlocker !== null}
+							class="min-h-11 w-full px-5 text-base sm:w-auto"
+						>
 							<Sparkles aria-hidden="true" />
 							{requesting ? 'Building your week…' : 'Build my week'}
 						</Button>

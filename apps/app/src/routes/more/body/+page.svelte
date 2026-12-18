@@ -145,6 +145,24 @@
 		document.getElementById('body-value')?.focus();
 	}
 
+	// Move focus to the first field with an error, in form order, so a
+	// keyboard or screen-reader user does not have to hunt for it.
+	async function focusFirstError(errors: BodyFieldErrors): Promise<void> {
+		const order: Array<[keyof BodyFieldErrors, string]> = [
+			['kind', 'body-kind'],
+			['date', 'body-date'],
+			['value', 'body-value'],
+			['unit', 'body-value'],
+			['form', 'body-value']
+		];
+		const first = order.find(([key]) => errors[key] !== undefined);
+		if (first === undefined) return;
+		await tick();
+		const field = document.getElementById(first[1]);
+		field?.scrollIntoView({ block: 'center' });
+		field?.focus();
+	}
+
 	function cancelEdit(): void {
 		editingId = null;
 		valueText = '';
@@ -175,6 +193,7 @@
 		if (!checked.success) {
 			fieldErrors = checked.errors;
 			saveError = null;
+			await focusFirstError(checked.errors);
 			return;
 		}
 		fieldErrors = {};
@@ -192,6 +211,7 @@
 				const built = buildEditedBodyRecord(existing, checked.data, nowIso);
 				if (!built.success) {
 					fieldErrors = built.errors;
+					await focusFirstError(built.errors);
 					return;
 				}
 				await bodyRecordsRepo.put(built.data);
@@ -200,6 +220,7 @@
 				const built = buildBodyRecord(checked.data, freshMeta(crypto.randomUUID(), nowIso));
 				if (!built.success) {
 					fieldErrors = built.errors;
+					await focusFirstError(built.errors);
 					return;
 				}
 				await bodyRecordsRepo.put(built.data);
@@ -414,7 +435,7 @@
 								<p id="body-kind-error" role="alert" class="mt-2 text-sm leading-snug text-destructive">{fieldErrors.kind}</p>
 							{/if}
 						</div>
-						<div>
+						<div class="date-field">
 							<Label for="body-date" class="text-base font-medium">Date</Label>
 							<Input
 								id="body-date"

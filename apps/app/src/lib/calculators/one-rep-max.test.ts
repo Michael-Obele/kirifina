@@ -37,7 +37,7 @@ describe('one-rep-max calculator: five named formulas plus consensus', () => {
 	test('zero and negative loads are rejected under the load field', () => {
 		expect(calculateOneRepMax({ loadKg: 0, reps: 5 })).toEqual({
 			ok: false,
-			errors: { loadKg: 'Load must be greater than 0.' }
+			errors: { loadKg: 'Load lifted must be greater than 0.' }
 		});
 		const negative = calculateOneRepMax({ loadKg: -20, reps: 5 });
 		expect(negative.ok).toBe(false);

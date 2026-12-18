@@ -453,7 +453,7 @@
 			<Card.Content>
 				<form onsubmit={onSubmit} novalidate>
 					<div class="grid gap-4">
-						<div class="max-w-xs">
+						<div class="date-field max-w-xs">
 							<Label for="journal-date" class="text-base font-medium">Date</Label>
 							<Input
 								id="journal-date"

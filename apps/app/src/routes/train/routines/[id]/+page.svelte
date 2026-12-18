@@ -760,13 +760,39 @@
 		}
 	}
 
-	function openPicker(dayId: string): void {
+	async function openPicker(dayId: string): Promise<void> {
 		pickerDayId = pickerDayId === dayId ? null : dayId;
 		pickerQuery = '';
 		pickerEquipment = '';
 		pickerRegion = '';
+		if (pickerDayId === null) return;
+		announcement = 'Exercise picker open. Search the catalogue, then add an exercise.';
+		await tick();
+		document.getElementById('picker-search')?.focus();
+	}
+
+	async function closePicker(): Promise<void> {
+		const dayId = pickerDayId;
+		pickerDayId = null;
+		await tick();
+		if (dayId !== null) document.getElementById('picker-trigger-' + dayId)?.focus();
+	}
+
+	// One window-level Escape handler for both transient panels: a keydown
+	// on their non-interactive <section> wrappers would be an a11y warning,
+	// and Escape should work from any field inside them. A dialog's own
+	// Escape handling wins while one is open.
+	function onGlobalKeydown(event: KeyboardEvent): void {
+		if (event.key !== 'Escape') return;
+		if (document.querySelector('[role="alertdialog"]') !== null) return;
 		if (pickerDayId !== null) {
-			announcement = 'Exercise picker open. Search the catalogue, then add an exercise.';
+			event.preventDefault();
+			void closePicker();
+			return;
+		}
+		if (preview !== null) {
+			event.preventDefault();
+			void cancelPreview();
 		}
 	}
 
@@ -1165,9 +1191,12 @@
 		document.getElementById('start-preview-heading')?.focus();
 	}
 
-	function cancelPreview(): void {
+	async function cancelPreview(): Promise<void> {
+		const dayId = preview?.dayId ?? null;
 		preview = null;
 		startError = null;
+		await tick();
+		if (dayId !== null) document.getElementById('start-preview-trigger-' + dayId)?.focus();
 	}
 
 	async function confirmStart(): Promise<void> {
@@ -1279,6 +1308,8 @@
 
 </script>
 
+<svelte:window onkeydown={onGlobalKeydown} />
+
 <div class="w-full">
 	<p class="text-sm font-semibold uppercase tracking-widest text-primary-text">Routines</p>
 
@@ -1354,8 +1385,9 @@
 				</h1>
 				<p class="mt-3 text-base leading-relaxed text-muted-foreground">
 					Week {weekIndex} · {days.length}
-					{days.length === 1 ? 'day template' : 'day templates'} · weeks count from{' '}
-					{formattedDate(anchorDate)}
+					{days.length === 1 ? 'day template' : 'day templates'} · weeks count from {formattedDate(
+						anchorDate
+					)}
 				</p>
 				{#if deloadNow}
 					<p class="mt-2 max-w-prose text-base font-medium text-foreground">
@@ -1486,6 +1518,8 @@
 							type="number"
 							inputmode="numeric"
 							min="1"
+							max="52"
+							step="1"
 							value={routine.deloadEveryWeeks === null ? '' : String(routine.deloadEveryWeeks)}
 							disabled={routine.deloadEveryWeeks === null}
 							placeholder="Off"
@@ -1719,12 +1753,12 @@
 															{/if}
 														</div>
 														<div class="min-w-0 flex-1 basis-48">
-															<h5
+															<h4
 																title={catalogueName(exercise.exerciseId)}
 																class="line-clamp-2 text-base font-semibold leading-snug"
 															>
 																{exerciseIndex + 1}. {catalogueName(exercise.exerciseId)}
-															</h5>
+															</h4>
 															{#if entry}
 																<p class="mt-1 text-sm leading-snug text-muted-foreground">
 																	{entry.primaryMuscles.map(regionLabel).join(', ')} · {equipmentLabel(
@@ -1909,6 +1943,7 @@
 								<div class="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center">
 									<Button
 										type="button"
+										id={'start-preview-trigger-' + day.id}
 										onclick={() => void openPreview(day)}
 										class="min-h-11 w-full px-4 text-base sm:w-auto"
 										aria-label={'Start a session from day ' + day.name}
@@ -1918,9 +1953,10 @@
 									<Button
 										type="button"
 										variant="outline"
+										id={'picker-trigger-' + day.id}
 										aria-expanded={pickerDayId === day.id}
 										aria-controls={'picker-' + day.id}
-										onclick={() => openPicker(day.id)}
+										onclick={() => void openPicker(day.id)}
 										class="min-h-11 w-full px-4 text-base sm:w-auto"
 									>
 										<Plus aria-hidden="true" />
@@ -1938,13 +1974,13 @@
 										aria-labelledby="start-preview-heading"
 										class="rounded-lg border border-border bg-muted/40 p-4"
 									>
-										<h4
+										<h3
 											id="start-preview-heading"
 											tabindex="-1"
 											class="font-heading text-xl font-semibold uppercase tracking-wide"
 										>
 											Start {preview.dayName}?
-										</h4>
+										</h3>
 										<p class="mt-2 text-base leading-relaxed text-muted-foreground">
 											From routine {routine.name} · week {preview.weekIndex}
 											{preview.deload ? ' · deload week' : ''}
@@ -1998,7 +2034,7 @@
 												type="button"
 												variant="outline"
 												disabled={starting}
-												onclick={cancelPreview}
+												onclick={() => void cancelPreview()}
 												class="min-h-11 w-full px-4 text-base sm:w-auto"
 											>
 												Not yet
@@ -2008,13 +2044,16 @@
 								{/if}
 
 								{#if pickerDayId === day.id}
-									<section id={'picker-' + day.id} aria-labelledby={'picker-heading-' + day.id}>
-										<h4
+									<section
+										id={'picker-' + day.id}
+										aria-labelledby={'picker-heading-' + day.id}
+									>
+										<h3
 											id={'picker-heading-' + day.id}
 											class="font-heading text-xl font-semibold uppercase tracking-wide"
 										>
 											Add exercise to {day.name}
-										</h4>
+										</h3>
 										{#if catalogueError !== null}
 											<Card.Root class="mt-3 w-full" role="alert">
 												<Card.Header>
@@ -2196,17 +2235,17 @@
 														</div>
 													{:else}
 														{#if pickerRecent.length > 0}
-															<h5 class="font-heading text-base font-semibold uppercase tracking-wide">
+															<h4 class="font-heading text-base font-semibold uppercase tracking-wide">
 																Recently trained
-															</h5>
+															</h4>
 															<ul class="mt-3 list-none space-y-2 p-0" aria-label="Recently trained exercises">
 																{#each pickerRecent as entry (entry.id)}
 																	{@render pickerRow(entry)}
 																{/each}
 															</ul>
-															<h5 class="mt-5 font-heading text-base font-semibold uppercase tracking-wide">
+															<h4 class="mt-5 font-heading text-base font-semibold uppercase tracking-wide">
 																All exercises
-															</h5>
+															</h4>
 														{/if}
 														<ul class="mt-3 list-none space-y-2 p-0" aria-label={'Catalogue exercises for ' + day.name}>
 															{#each pickerResults as entry (entry.id)}

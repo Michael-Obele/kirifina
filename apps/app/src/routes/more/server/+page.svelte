@@ -53,6 +53,7 @@
 	let authBusy = $state<AuthBusy>(null);
 	let authError = $state<string | null>(null);
 
+	let showSignUpConfirm = $state(false);
 	let pendingCount = $state(0);
 	let conflicts = $state.raw<ConflictEntry[]>([]);
 	let syncBusy = $state(false);
@@ -177,13 +178,20 @@ async function saveUrl(): Promise<void> {
 		announcement = '';
 		if (settings?.serverUrl === null || settings === null) {
 			authError = 'Enter and save a server address first.';
+			await tick();
+			document.getElementById('server-url')?.focus();
 			return;
 		}
 		if (email.trim() === '' || password === '') {
 			authError = 'Enter your email and password.';
+			await tick();
+			document
+				.getElementById(email.trim() === '' ? 'server-email' : 'server-password')
+				?.focus();
 			return;
 		}
 		authBusy = action;
+		let failed = false;
 		try {
 			// Cookie change + account-scope switch + backfill run as
 			// one serialized wiring transition, so a sync run for the
@@ -207,11 +215,39 @@ async function saveUrl(): Promise<void> {
 			await refreshCounts();
 			await runSyncFromPage();
 		} catch (cause) {
-			password = '';
+			// Keep the typed password: clearing it turned a retry into a
+			// misleading "Enter your email and password" instead of the
+			// real server message.
 			authError = describeCause(cause);
+			failed = true;
 		} finally {
 			authBusy = null;
 		}
+		// Focus only once the field is enabled again: a disabled input
+		// cannot take focus.
+		if (failed) {
+			await tick();
+			document.getElementById('server-password')?.focus();
+		}
+	}
+
+	function askSignUp(): void {
+		if (authBusy !== null) return;
+		if (settings?.serverUrl == null) {
+			authError = 'Enter and save a server address first.';
+			return;
+		}
+		if (email.trim() === '' || password === '') {
+			authError = 'Enter your email and password.';
+			void tick().then(() =>
+				document
+					.getElementById(email.trim() === '' ? 'server-email' : 'server-password')
+					?.focus()
+			);
+			return;
+		}
+		authError = null;
+		showSignUpConfirm = true;
 	}
 
 	async function signOut(): Promise<void> {
@@ -519,6 +555,11 @@ async function confirmDeleteAccount(): Promise<void> {
 					placeholder="http://localhost:3000"
 					bind:value={serverUrlInput}
 					disabled={savingUrl}
+					onkeydown={(event) => {
+						if (event.key !== 'Enter') return;
+						event.preventDefault();
+						void saveUrl();
+					}}
 					aria-invalid={urlError !== null}
 					aria-describedby={urlError !== null ? 'server-url-error' : 'server-url-hint'}
 					class="mt-2 min-h-11 text-base"
@@ -630,7 +671,7 @@ async function confirmDeleteAccount(): Promise<void> {
 							variant="outline"
 							disabled={authBusy !== null}
 							onfocus={() => (passwordAutocomplete = 'new-password')}
-							onclick={() => void runAuth('sign-up')}
+							onclick={askSignUp}
 							class="min-h-11 w-full px-4 text-base sm:flex-1"
 						>
 							{authBusy === 'sign-up' ? 'Creating account…' : 'Create account on this server'}
@@ -771,6 +812,31 @@ async function confirmDeleteAccount(): Promise<void> {
 		{/if}
 	{/if}
 </div>
+
+<AlertDialog.Root bind:open={showSignUpConfirm}>
+	<AlertDialog.Content>
+		<AlertDialog.Header>
+			<AlertDialog.Title>Create an account on this server?</AlertDialog.Title>
+			<AlertDialog.Description>
+				This creates a new account on {settings?.serverUrl ?? 'the saved server'} for
+				{email.trim() || 'the email you typed'} with the password in the form. If you already
+				have an account there, cancel and sign in instead. Nothing is sent until you confirm.
+			</AlertDialog.Description>
+		</AlertDialog.Header>
+		<AlertDialog.Footer>
+			<AlertDialog.Cancel variant="outline" disabled={authBusy !== null} class="min-h-11 px-5 text-base">
+				Cancel
+			</AlertDialog.Cancel>
+			<AlertDialog.Action
+				disabled={authBusy !== null}
+				class="min-h-11 px-5 text-base"
+				onclick={() => void runAuth('sign-up')}
+			>
+				{authBusy === 'sign-up' ? 'Creating account…' : 'Create account'}
+			</AlertDialog.Action>
+		</AlertDialog.Footer>
+	</AlertDialog.Content>
+</AlertDialog.Root>
 
 <AlertDialog.Root
 	bind:open={deleteOpen}

@@ -35,6 +35,7 @@
 	let platformKind = $state<DirectAIPlatformKind>('web');
 
 	let fieldError = $state<string | null>(null);
+	let baseUrlError = $state<string | null>(null);
 	let saving = $state(false);
 	let savedMessage = $state('');
 	let removing = $state(false);
@@ -78,6 +79,7 @@
 	async function save(): Promise<void> {
 		if (busy || loading) return;
 		fieldError = null;
+		baseUrlError = null;
 		savedMessage = '';
 		testResult = null;
 		let normalizedBase = baseURL.trim();
@@ -85,7 +87,7 @@
 		if (normalizedBase.length > 0 || mode === 'direct') {
 			const validated = validateDirectAIBaseUrl(baseURL);
 			if (!validated.ok) {
-				fieldError = validated.message;
+				baseUrlError = validated.message;
 				return;
 			}
 			normalizedBase = validated.url;
@@ -137,10 +139,11 @@
 	async function testConnection(): Promise<void> {
 		if (busy || loading) return;
 		fieldError = null;
+		baseUrlError = null;
 		testResult = null;
 		const validated = validateDirectAIBaseUrl(baseURL);
 		if (!validated.ok) {
-			testResult = { ok: false, message: validated.message };
+			baseUrlError = validated.message;
 			return;
 		}
 		testing = true;
@@ -284,14 +287,23 @@
 							disabled={busy}
 							autocomplete="off"
 							inputmode="url"
-							aria-describedby="direct-ai-base-url-hint"
+							aria-invalid={baseUrlError !== null}
+							aria-describedby={baseUrlError !== null
+								? 'direct-ai-base-url-error'
+								: 'direct-ai-base-url-hint'}
 							class="mt-2 min-h-11 text-base"
 							placeholder="https://api.example.com/v1"
 						/>
-						<p id="direct-ai-base-url-hint" class="mt-2 text-sm leading-snug text-muted-foreground">
-							The base of your OpenAI-compatible endpoint, usually ending in /v1. Plain
-							http:// is only accepted for a loopback address on this device.
-						</p>
+						{#if baseUrlError}
+							<p id="direct-ai-base-url-error" role="alert" class="mt-2 text-sm leading-snug text-destructive">
+								{baseUrlError}
+							</p>
+						{:else}
+							<p id="direct-ai-base-url-hint" class="mt-2 text-sm leading-snug text-muted-foreground">
+								The base of your OpenAI-compatible endpoint, usually ending in /v1. Plain
+								http:// is only accepted for a loopback address on this device.
+							</p>
+						{/if}
 					</div>
 
 					<div>

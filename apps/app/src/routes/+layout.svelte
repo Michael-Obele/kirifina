@@ -1,6 +1,7 @@
 <script lang="ts">
 	import './layout.css';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
+	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ModeWatcher } from 'mode-watcher';
 	import AppNav from '$lib/components/app-nav.svelte';
@@ -65,6 +66,30 @@
 			cancelled = true;
 			stopSyncTriggers?.();
 		};
+	});
+
+	// Route changes move focus to the new page's h1, so screen-reader users
+	// hear the page change. Skipped on the first load and on hash links.
+	let firstNavigation = true;
+	afterNavigate((navigation) => {
+		if (firstNavigation) {
+			firstNavigation = false;
+			return;
+		}
+		const to = navigation.to?.url;
+		const from = navigation.from?.url;
+		if (to === undefined || to.hash.length > 0) return;
+		if (from !== undefined && from.pathname === to.pathname) return;
+		void tick().then(() => {
+			const main = document.getElementById('main-content');
+			const heading = main?.querySelector('h1');
+			if (heading instanceof HTMLElement) {
+				heading.tabIndex = -1;
+				heading.focus();
+			} else {
+				main?.focus();
+			}
+		});
 	});
 
 	const pathname = $derived(page.url.pathname);

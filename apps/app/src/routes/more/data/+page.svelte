@@ -460,6 +460,15 @@
 		}
 	}
 
+	async function cancelRestorePreview(): Promise<void> {
+		pendingBackup = null;
+		preview = null;
+		restoreError = null;
+		announcement = 'Restore preview removed. Nothing was written.';
+		await tick();
+		document.getElementById('restore-file')?.focus();
+	}
+
 	function exportedAtLabel(iso: string): string {
 		const parsed = new Date(iso);
 		if (Number.isNaN(parsed.getTime())) return iso;
@@ -575,13 +584,14 @@
 				<div class="mt-4 flex min-h-11 items-center gap-3">
 					<Checkbox
 						id="backup-include-media"
+						aria-labelledby="backup-include-media-label"
 						checked={includeMedia}
 						disabled={busy !== null}
 						onCheckedChange={(checked) => (includeMedia = checked === true)}
 						class="size-6 shrink-0"
 					/>
 					<Label for="backup-include-media" class="flex min-h-11 cursor-pointer items-center text-base">
-						Include photos and videos kept on this device
+						<span id="backup-include-media-label">Include photos and videos kept on this device</span>
 					</Label>
 				</div>
 				<p class="mt-1 text-sm leading-snug text-muted-foreground">
@@ -745,15 +755,26 @@
 								{/if}
 							</div>
 						{/if}
-						<Button
-							type="button"
-							variant="destructive"
-							disabled={busy !== null}
-							onclick={() => (showRestoreConfirm = true)}
-							class="mt-4 min-h-11 w-full px-4 text-base sm:w-auto"
-						>
-							<FileUp aria-hidden="true" /> Restore this backup…
-						</Button>
+						<div class="mt-4 flex flex-col gap-3 sm:flex-row">
+							<Button
+								type="button"
+								variant="destructive"
+								disabled={busy !== null}
+								onclick={() => (showRestoreConfirm = true)}
+								class="min-h-11 w-full px-4 text-base sm:w-auto"
+							>
+								<FileUp aria-hidden="true" /> Restore this backup…
+							</Button>
+							<Button
+								type="button"
+								variant="outline"
+								disabled={busy !== null}
+								onclick={() => void cancelRestorePreview()}
+								class="min-h-11 w-full px-4 text-base sm:w-auto"
+							>
+								Remove from restore
+							</Button>
+						</div>
 					</section>
 				</Card.Content>
 			{/if}
