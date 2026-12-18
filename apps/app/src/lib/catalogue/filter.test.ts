@@ -6,6 +6,7 @@ import {
 	equipmentLabel,
 	exerciseMatchesQuery,
 	exerciseMatchesRegions,
+	filterCatalogue,
 	filterExercises,
 	regionLabel,
 	toggleBodyRegion,
@@ -194,6 +195,29 @@ describe('filterExercises', () => {
 		]);
 		expect(regions).toEqual(['chest']);
 		expect(equipment).toEqual(['barbell']);
+	});
+});
+
+describe('filterCatalogue', () => {
+	test('empty regions means the whole catalogue, not nothing', () => {
+		expect(filterCatalogue(catalogue, { regions: [] }).map((e) => e.id)).toEqual(
+			catalogue.map((e) => e.id)
+		);
+	});
+
+	test('regions, query and equipment narrow the catalogue together', () => {
+		expect(
+			filterCatalogue(catalogue, { regions: ['chest'], equipment: ['bodyweight'] }).map(
+				(e) => e.id
+			)
+		).toEqual(['exercise-push-up', 'exercise-burpee']);
+		expect(filterCatalogue(catalogue, { regions: [], query: 'deadlift' }).map((e) => e.id)).toEqual([
+			'exercise-deadlift'
+		]);
+	});
+
+	test('returns an empty list when nothing matches', () => {
+		expect(filterCatalogue(catalogue, { regions: ['calves'], query: 'bench' })).toEqual([]);
 	});
 });
 

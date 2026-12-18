@@ -93,6 +93,21 @@ export function filterExercises<T extends ExerciseCatalogueEntry>(
 	);
 }
 
+/** Library-style filter: unlike filterExercises, an empty region list
+ * means every exercise, because the catalogue can be browsed without a
+ * muscle pick. Query and equipment behave the same. */
+export function filterCatalogue<T extends ExerciseCatalogueEntry>(
+	exercises: readonly T[],
+	filter: ExerciseFilter
+): T[] {
+	return exercises.filter(
+		(exercise) =>
+			(filter.regions.length === 0 || exerciseMatchesRegions(exercise, filter.regions)) &&
+			exerciseMatchesQuery(exercise, filter.query) &&
+			exerciseMatchesEquipment(exercise, filter.equipment)
+	);
+}
+
 /** Toggle one value in a selection list, preserving pick order. */
 export function toggleValue<T>(selected: readonly T[], value: T): T[] {
 	return selected.includes(value)

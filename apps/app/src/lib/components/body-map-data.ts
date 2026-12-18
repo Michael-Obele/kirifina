@@ -150,18 +150,73 @@ export const BODY_REGION_RENDER_ORDER: readonly BodyRegion[] = [
 
 export const BACK_OFFSET_X = 112;
 
-/** "Full body" label chip between the heads: 48x28 figure units, about
- * 79x46px at a 320px viewport, clear of every region polygon. */
-export const FULL_BODY_CHIP = { minX: 87, minY: -6, maxX: 135, maxY: 22 } as const;
+/** "Full body" label chip between the heads: 48x34 figure units, about
+ * 65x46px at a 320px viewport, clear of every region polygon and at
+ * least 44px tall once the map is clamped to the viewport. */
+export const FULL_BODY_CHIP = { minX: 87, minY: -8, maxX: 135, maxY: 26 } as const;
 
 export function isInFullBodyChip(x: number, y: number): boolean {
 	return x >= FULL_BODY_CHIP.minX && x <= FULL_BODY_CHIP.maxX && y >= FULL_BODY_CHIP.minY && y <= FULL_BODY_CHIP.maxY;
 }
 
 /** A tap outside every polygon counts for a polygon within this many
- * figure units (about 20px at 320px); the tap area is the polygon grown
- * by this distance, so no region can claim a point inside another. */
-export const HIT_DISTANCE_UNITS = 12;
+ * figure units (about 19px at a 320px viewport); the tap area is the
+ * polygon grown by this distance, so no region can claim a point inside
+ * another. 14 keeps the smallest polygon (6.4 units wide) at a 44px
+ * target once the map is clamped to the viewport. */
+export const HIT_DISTANCE_UNITS = 14;
+
+/** The visible dashed ring around both figures: the Full body control's
+ * outline. Kept here so the drawn rect and its hit test agree. */
+export const FULL_BODY_OUTLINE = { minX: -5, minY: -5, maxX: 217, maxY: 227 } as const;
+
+/** How close to the visible dashed ring a tap still counts as Full body.
+ * The ring is the control; empty figure margins stay inert. */
+export const FULL_BODY_RING_UNITS = 4;
+
+/** Distance from a point to the visible Full body ring, 0 on the line. */
+function distanceToFullBodyRing(x: number, y: number): number {
+	const { minX, minY, maxX, maxY } = FULL_BODY_OUTLINE;
+	const inside = x >= minX && x <= maxX && y >= minY && y <= maxY;
+	if (inside) return Math.min(x - minX, maxX - x, y - minY, maxY - y);
+	const clampedX = Math.min(maxX, Math.max(minX, x));
+	const clampedY = Math.min(maxY, Math.max(minY, y));
+	return Math.hypot(x - clampedX, y - clampedY);
+}
+
+export function isNearFullBodyOutline(x: number, y: number): boolean {
+	return distanceToFullBodyRing(x, y) <= FULL_BODY_RING_UNITS;
+}
+
+/** Region for a tap anywhere on the map: the visible Full body chip
+ * first, then the muscle polygons, then the dashed Full body ring.
+ * Anything else (empty margin between and around the figures) is null. */
+export function bodyMapRegionAtPoint(x: number, y: number): BodyRegion | null {
+	if (isInFullBodyChip(x, y)) return 'full-body';
+	const region = bodyRegionAtPoint(x, y);
+	if (region !== null) return region;
+	if (isNearFullBodyOutline(x, y)) return 'full-body';
+	return null;
+}
+
+/** Keyboard (Tab, then arrow keys) order through the figure: the Full body
+ * chip at the top, then the front-view muscles top to bottom, then the
+ * back-view ones, matching how the drawing is read. Render order stays
+ * BODY_REGION_RENDER_ORDER so overlapping shapes still paint correctly. */
+export const BODY_REGION_TAB_ORDER: readonly BodyRegion[] = [
+	'full-body',
+	'shoulders',
+	'chest',
+	'biceps',
+	'core',
+	'forearms',
+	'quadriceps',
+	'back',
+	'triceps',
+	'glutes',
+	'hamstrings',
+	'calves'
+];
 
 type FigurePoint = { x: number; y: number };
 

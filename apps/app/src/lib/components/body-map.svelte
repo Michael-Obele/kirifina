@@ -9,11 +9,12 @@
 		BACK_OFFSET_X,
 		BACK_REGION_POLYGONS,
 		BODY_REGION_RENDER_ORDER,
+		BODY_REGION_TAB_ORDER,
 		FRONT_BASE_POLYGONS,
 		FRONT_REGION_POLYGONS,
 		FULL_BODY_CHIP,
-		bodyRegionAtPoint,
-		isInFullBodyChip
+		FULL_BODY_OUTLINE,
+		bodyMapRegionAtPoint
 	} from './body-map-data.js';
 
 	type BodyMapProps = {
@@ -56,23 +57,12 @@
 		document.getElementById('region-toggle-' + region)?.focus();
 	}
 
-	function nearFullBodyBorder(x: number, y: number): boolean {
-		const minX = -5;
-		const minY = -5;
-		const maxX = 217;
-		const maxY = 227;
-		const inside = x >= minX && x <= maxX && y >= minY && y <= maxY;
-		const distance = inside
-			? Math.min(x - minX, maxX - x, y - minY, maxY - y)
-			: Math.hypot(x - Math.min(maxX, Math.max(minX, x)), y - Math.min(maxY, Math.max(minY, y)));
-		return distance <= 8;
-	}
-
-	// Pointer taps resolve in figure coordinates: inside a polygon wins
-	// over the nearest-polygon fallback, so a tap on a visible region can
-	// never toggle a neighbour (see bodyRegionAtPoint). A synthetic click
-	// with no pointer position (detail 0, e.g. assistive tech) falls back
-	// to the region group it was dispatched on.
+	// Pointer taps resolve in figure coordinates: the chip, then a polygon
+	// (inside wins over the nearest-polygon fallback), then the visible
+	// Full body ring. Empty figure margins resolve to nothing (see
+	// bodyMapRegionAtPoint). A synthetic click with no pointer position
+	// (detail 0, e.g. assistive tech) falls back to the region group it
+	// was dispatched on.
 	function regionAtEvent(event: MouseEvent): BodyRegion | null {
 		const targetRegion = regionFromEventTarget(event);
 		if (event.detail === 0) return targetRegion;
@@ -81,11 +71,7 @@
 		if (svg === null || matrix === null || matrix === undefined) return targetRegion;
 		const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
 		if (point.x < -20 || point.x > 244 || point.y < -20 || point.y > 268) return targetRegion;
-		if (isInFullBodyChip(point.x, point.y)) return 'full-body';
-		const region = bodyRegionAtPoint(point.x, point.y);
-		if (region !== null) return region;
-		if (nearFullBodyBorder(point.x, point.y)) return 'full-body';
-		return targetRegion;
+		return bodyMapRegionAtPoint(point.x, point.y) ?? targetRegion;
 	}
 
 	function regionFromEventTarget(event: Event): BodyRegion | null {
@@ -95,8 +81,17 @@
 			: null;
 	}
 
-	// Keyboard operation is delegated from the focusable region groups to
-	// the svg; Enter toggles on keydown, Space on keyup, once per press.
+	// Roving tabindex: the figure is one Tab stop. Arrow keys move focus
+	// through BODY_REGION_TAB_ORDER (front view top to bottom, then back
+	// view), so keyboard order follows the drawing. Enter toggles on
+	// keydown, Space on keyup, once per press.
+	let activeRegion = $state<BodyRegion>('full-body');
+
+	function focusRegion(region: BodyRegion): void {
+		activeRegion = region;
+		document.getElementById('body-region-' + region)?.focus();
+	}
+
 	function handleSvgKeydown(event: KeyboardEvent): void {
 		if (event.repeat) return;
 		const region = regionFromEventTarget(event);
@@ -104,8 +99,27 @@
 		if (event.key === 'Enter') {
 			event.preventDefault();
 			onToggle(region);
-		} else if (event.key === ' ') {
+			return;
+		}
+		if (event.key === ' ') {
 			event.preventDefault();
+			return;
+		}
+		const index = BODY_REGION_TAB_ORDER.indexOf(region);
+		const count = BODY_REGION_TAB_ORDER.length;
+		let next: BodyRegion | null = null;
+		if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+			next = BODY_REGION_TAB_ORDER[(index + 1) % count] ?? null;
+		} else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+			next = BODY_REGION_TAB_ORDER[(index - 1 + count) % count] ?? null;
+		} else if (event.key === 'Home') {
+			next = BODY_REGION_TAB_ORDER[0] ?? null;
+		} else if (event.key === 'End') {
+			next = BODY_REGION_TAB_ORDER[count - 1] ?? null;
+		}
+		if (next !== null) {
+			event.preventDefault();
+			focusRegion(next);
 		}
 	}
 
@@ -204,10 +218,12 @@
 	<g
 		class="body-region"
 		role="button"
-		tabindex="0"
+		id={'body-region-' + region}
+		tabindex={activeRegion === region ? 0 : -1}
 		data-body-region={region}
 		aria-pressed={isSelected(region)}
 		aria-label={regionAriaLabel(region)}
+		onfocus={() => (activeRegion = region)}
 	>
 		{@render sideShapes(region, FRONT_REGION_POLYGONS[region] ?? [])}
 		<g transform="translate(112 0)">
@@ -218,14 +234,15 @@
 
 <div class="w-full">
 	<p id="body-map-hint" class="max-w-prose text-base leading-relaxed text-muted-foreground">
-		Tap a muscle on the figure, or use the list below. Selected muscles show a filled shape, a
-		bold outline and a tick, so selection never depends on colour alone.
+		Tap a muscle on the figure, or use the list below. On a keyboard, Tab reaches the figure once
+		and the arrow keys move between muscles. Selected muscles show a filled shape, a bold
+		outline and a tick, so selection never depends on colour alone.
 	</p>
 
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 	<svg
 		viewBox="-6 -6 224 248"
-		class="relative left-1/2 mt-4 block w-[calc(100%_+_5rem)] max-w-xl -translate-x-1/2"
+		class="relative left-1/2 mt-4 block w-[calc(100%+4rem)] max-w-[min(36rem,calc(100vw-1rem))] -translate-x-1/2"
 		role="group"
 		aria-label="Body map, front and back views"
 		aria-describedby="body-map-hint"
@@ -238,12 +255,20 @@
 		<g
 			class="body-region"
 			role="button"
-			tabindex="0"
+			id="body-region-full-body"
+			tabindex={activeRegion === 'full-body' ? 0 : -1}
 			data-body-region="full-body"
 			aria-pressed={isSelected('full-body')}
 			aria-label={regionAriaLabel('full-body')}
+			onfocus={() => (activeRegion = 'full-body')}
 		>
-			<rect x="-5" y="-5" width="222" height="232" class={fullBodyClass()} />
+			<rect
+				x={FULL_BODY_OUTLINE.minX}
+				y={FULL_BODY_OUTLINE.minY}
+				width={FULL_BODY_OUTLINE.maxX - FULL_BODY_OUTLINE.minX}
+				height={FULL_BODY_OUTLINE.maxY - FULL_BODY_OUTLINE.minY}
+				class={fullBodyClass()}
+			/>
 			<rect
 				x={FULL_BODY_CHIP.minX}
 				y={FULL_BODY_CHIP.minY}

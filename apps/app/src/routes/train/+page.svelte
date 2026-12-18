@@ -10,9 +10,7 @@
 	import { Badge } from '$lib/components/ui/badge/index.js';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import * as Card from '$lib/components/ui/card/index.js';
-	import { Checkbox } from '$lib/components/ui/checkbox/index.js';
 	import { Input } from '$lib/components/ui/input/index.js';
-	import { ScrollArea } from '$lib/components/ui/scroll-area/index.js';
 	import { loadCatalogue } from '$lib/catalogue/data';
 	import {
 		equipmentLabel,
@@ -81,18 +79,6 @@
 	let pendingStart = $state<StartAttempt | null>(null);
 	let startError = $state<string | null>(null);
 	let stepHeading = $state<HTMLHeadingElement | null>(null);
-	let resultsViewport = $state<HTMLElement | null>(null);
-
-	// The ScrollArea viewport is the keyboard-scrollable region: make it
-	// focusable and labelled so arrow keys and screen readers can reach
-	// the results list (the wrapper does not forward viewport props).
-	$effect(() => {
-		if (resultsViewport) {
-			resultsViewport.tabIndex = 0;
-			resultsViewport.setAttribute('role', 'region');
-			resultsViewport.setAttribute('aria-label', 'Matching exercises');
-		}
-	});
 
 	const results = $derived(
 		catalogueStatus === 'ready'
@@ -235,6 +221,13 @@
 	function clearSearchAndEquipment(): void {
 		query = '';
 		equipmentFilter = [];
+	}
+
+	/** Keyboard skip path (L35): jump past the equipment chips and result
+	 * Select buttons straight to the always-sticky Start action. */
+	function focusStartAction(event: MouseEvent): void {
+		event.preventDefault();
+		document.getElementById('workout-start')?.focus();
 	}
 
 	function todayIsoDate(): string {
@@ -417,8 +410,14 @@
 			<div class="border-b border-border px-4 py-4 sm:px-6">
 				<h2 class="font-heading text-2xl font-semibold uppercase tracking-wide">Find exercises</h2>
 				<p class="mt-1 text-base text-muted-foreground">
-					Search by name or alias, then narrow by equipment if you need to.
+					Search by name or alias, then narrow by equipment if you need to. The page scrolls
+					normally: filters stay at the top and Start workout stays at the bottom.
 				</p>
+			</div>
+
+			<div
+				class="sticky top-0 z-20 border-b border-border bg-card/95 px-4 py-3 backdrop-blur sm:px-6"
+			>
 				<div class="flex flex-col gap-2 sm:flex-row sm:items-end">
 					<div class="min-w-0 flex-1">
 						<label for="exercise-search" class="text-base font-medium">Search exercises</label>
@@ -436,9 +435,6 @@
 								class="min-h-11 pl-11 pr-3 text-base md:text-base"
 							/>
 						</div>
-						<p class="mt-2 text-sm leading-snug text-muted-foreground">
-							Aliases include names other apps use for the same movement.
-						</p>
 					</div>
 					{#if query.trim().length > 0}
 						<Button
@@ -454,8 +450,8 @@
 					{/if}
 				</div>
 
-				{#if catalogueStatus === 'ready'}
-					<div class="mt-3 flex flex-wrap items-center gap-3">
+				<div class="mt-3 flex flex-wrap items-center gap-3">
+					{#if catalogueStatus === 'ready'}
 						<p class="text-base font-medium" role="status" aria-live="polite">
 							{#if cappedResults.capped}
 								Showing {cappedResults.visible.length} of {cappedResults.total} exercises
@@ -464,51 +460,51 @@
 								{results.length === 1 ? ' exercise found' : ' exercises found'}
 							{/if}
 						</p>
-						{#if hasActiveFilters}
-							<Button
-								type="button"
-								variant="outline"
-								onclick={clearSearchAndEquipment}
-								class="min-h-11 px-4 text-base"
-							>
-								Clear filters
-							</Button>
-						{/if}
-					</div>
-				{/if}
+					{/if}
+					{#if hasActiveFilters}
+						<Button
+							type="button"
+							variant="outline"
+							onclick={clearSearchAndEquipment}
+							class="min-h-11 px-4 text-base"
+						>
+							Clear filters
+						</Button>
+					{/if}
+					<a
+						href="#workout-start"
+						onclick={focusStartAction}
+						class="inline-flex min-h-11 items-center rounded-lg px-2 text-sm font-semibold text-primary-text underline underline-offset-4"
+					>
+						Skip to Start workout
+					</a>
+				</div>
 
-				<fieldset class="mt-5">
-					<legend class="text-base font-medium">Equipment</legend>
-					<p class="mt-1 text-sm leading-snug text-muted-foreground">
-						Leave everything off to include all equipment.
-					</p>
-					<ul class="mt-3 grid list-none grid-cols-2 gap-2 p-0 sm:grid-cols-3 lg:grid-cols-5">
+				<fieldset class="mt-3 min-w-0">
+					<legend class="text-sm font-medium">
+						Equipment <span class="font-normal text-muted-foreground">(everything when none picked)</span>
+					</legend>
+					<ul class="mt-2 flex list-none gap-2 overflow-x-auto p-0 pb-1 md:flex-wrap">
 						{#each Equipments as equipment (equipment)}
-							<li>
-								<label
-									class="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-border bg-background px-3 py-2 text-base"
+							{@const active = equipmentFilter.includes(equipment)}
+							<li class="shrink-0">
+								<Button
+									type="button"
+									variant={active ? 'default' : 'outline'}
+									aria-pressed={active}
+									onclick={() => {
+										equipmentFilter = toggleEquipment(equipmentFilter, equipment);
+									}}
+									class="min-h-11 px-3 text-sm"
 								>
-									<Checkbox
-										id={'equipment-' + equipment}
-										aria-label={equipmentLabel(equipment)}
-										checked={equipmentFilter.includes(equipment)}
-										onCheckedChange={() => {
-											equipmentFilter = toggleEquipment(equipmentFilter, equipment);
-										}}
-										class="size-5 shrink-0"
-									/>
-									<span>{equipmentLabel(equipment)}</span>
-								</label>
+									{equipmentLabel(equipment)}
+								</Button>
 							</li>
 						{/each}
 					</ul>
 				</fieldset>
 			</div>
 
-			<ScrollArea
-				bind:viewportRef={resultsViewport}
-				class="h-[60svh] w-full rounded-b-xl sm:h-[65svh]"
-			>
 			<div class="px-4 py-4 sm:px-6">
 		{#if catalogueStatus === 'loading'}
 			<div aria-busy="true" aria-label="Loading exercises" class="mt-6">
@@ -651,7 +647,6 @@
 			{/if}
 		{/if}
 			</div>
-		</ScrollArea>
 
 		{#if catalogueStatus === 'ready'}
 			<section
@@ -689,33 +684,47 @@
 					</ul>
 				{/if}
 
-				{#if startError}
-					<p role="alert" class="mt-4 rounded-lg border border-destructive bg-destructive/10 px-4 py-3 text-base text-destructive">
-						{startError}
-					</p>
-				{/if}
+			</section>
 
-				<div class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
-					<Button
-						type="button"
-						size="lg"
-						disabled={!canStart}
-						aria-describedby={canStart ? undefined : 'start-reason'}
-						onclick={startWorkout}
-						class="min-h-11 w-full px-5 text-base sm:w-auto"
-					>
-						{starting ? 'Starting…' : 'Start workout'}
-						{#if !starting}
-							<ArrowRight aria-hidden="true" />
-						{/if}
-					</Button>
+			<div
+				class="sticky bottom-[calc(3.875rem+env(safe-area-inset-bottom))] z-30 px-4 pb-4 sm:px-6 md:bottom-0"
+			>
+				<div class="rounded-xl border border-border bg-card/95 p-3 shadow-lg backdrop-blur">
+					<div class="flex flex-wrap items-center gap-3">
+						<p class="min-w-0 flex-1 text-base">
+							<span class="font-semibold">{selectedExerciseIds.length}</span>
+							{selectedExerciseIds.length === 1 ? 'exercise' : 'exercises'} selected
+						</p>
+						<Button
+							id="workout-start"
+							type="button"
+							size="lg"
+							disabled={!canStart}
+							aria-describedby={canStart ? undefined : 'start-reason'}
+							onclick={startWorkout}
+							class="min-h-11 px-5 text-base"
+						>
+							{starting ? 'Starting…' : 'Start workout'}
+							{#if !starting}
+								<ArrowRight aria-hidden="true" />
+							{/if}
+						</Button>
+					</div>
+					{#if startError}
+						<p
+							role="alert"
+							class="mt-3 rounded-lg border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive"
+						>
+							{startError}
+						</p>
+					{/if}
 					{#if !canStart && !starting}
-						<p id="start-reason" class="text-base text-muted-foreground">
+						<p id="start-reason" class="mt-2 text-sm text-muted-foreground">
 							Select at least one exercise to start.
 						</p>
 					{/if}
 				</div>
-			</section>
+			</div>
 		{/if}
 		</div>
 	{/if}

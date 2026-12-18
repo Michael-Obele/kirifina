@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { ModeWatcher } from 'mode-watcher';
 	import AppNav from '$lib/components/app-nav.svelte';
+	import BottomNav from '$lib/components/bottom-nav.svelte';
 	import BrandMark from '$lib/components/brand-mark.svelte';
 	import ThemeToggle from '$lib/components/theme-toggle.svelte';
 	import { checkDeviceStores } from '$lib/data/purge-store';
@@ -184,5 +185,8 @@
 			{@render children()}
 		</main>
 	</div>
+	<!-- After main on purpose: on phones this fixed bar is the last thing
+	     on screen, so it must be last in focus order too (L4). -->
+	<BottomNav {pathname} />
 </div>
 {/if}

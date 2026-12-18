@@ -1,12 +1,17 @@
 import { describe, expect, test } from 'bun:test';
+import { BodyRegions } from '@kirifina/shared';
 import {
 	BACK_REGION_POLYGONS,
 	BODY_REGION_RENDER_ORDER,
+	BODY_REGION_TAB_ORDER,
 	FRONT_REGION_POLYGONS,
 	FULL_BODY_CHIP,
+	FULL_BODY_OUTLINE,
 	HIT_DISTANCE_UNITS,
+	bodyMapRegionAtPoint,
 	bodyRegionAtPoint,
-	isInFullBodyChip
+	isInFullBodyChip,
+	isNearFullBodyOutline
 } from './body-map-data';
 
 function polygonExtent(points: string): [number, number] {
@@ -55,9 +60,10 @@ describe('bodyRegionAtPoint', () => {
 	});
 
 	test('every polygon hit area is at least 44px at a 320px viewport', () => {
-		// SVG width at 320px: (320 - 32px page padding) + 5rem oversize,
+		// At 320px the map is clamped to 100vw - 1rem = 304px (page and
+		// card padding plus the 4rem oversize would exceed the viewport),
 		// over a 224-unit viewBox.
-		const pxPerUnit = (320 - 32 + 80) / 224;
+		const pxPerUnit = 304 / 224;
 		for (const region of BODY_REGION_RENDER_ORDER) {
 			const polygons = [
 				...(FRONT_REGION_POLYGONS[region] ?? []),
@@ -72,12 +78,51 @@ describe('bodyRegionAtPoint', () => {
 	});
 
 	test('the full-body chip is at least 44px at 320px and clear of regions', () => {
-		const pxPerUnit = (320 - 32 + 80) / 224;
+		const pxPerUnit = 304 / 224;
 		const width = FULL_BODY_CHIP.maxX - FULL_BODY_CHIP.minX;
 		const height = FULL_BODY_CHIP.maxY - FULL_BODY_CHIP.minY;
 		expect(width * pxPerUnit).toBeGreaterThanOrEqual(44);
 		expect(height * pxPerUnit).toBeGreaterThanOrEqual(44);
 		expect(isInFullBodyChip(111, 8)).toBe(true);
 		expect(bodyRegionAtPoint(111, 8)).toBeNull();
+	});
+});
+
+describe('bodyMapRegionAtPoint', () => {
+	test('the visible chip and dashed ring are the only Full body hit areas', () => {
+		expect(bodyMapRegionAtPoint(111, 8)).toBe('full-body');
+		// Bottom edge of the ring, far from every muscle polygon.
+		expect(isNearFullBodyOutline(111, FULL_BODY_OUTLINE.maxY)).toBe(true);
+		expect(bodyMapRegionAtPoint(111, FULL_BODY_OUTLINE.maxY)).toBe('full-body');
+	});
+
+	test('empty figure margins do nothing', () => {
+		// Between the figures, well inside the ring: neither a muscle nor
+		// the Full body outline.
+		expect(bodyMapRegionAtPoint(108, 60)).toBeNull();
+		expect(bodyMapRegionAtPoint(108, 140)).toBeNull();
+		expect(isNearFullBodyOutline(108, 60)).toBe(false);
+	});
+
+	test('a visible muscle still wins over the ring', () => {
+		expect(bodyMapRegionAtPoint(60, 50)).toBe('chest');
+	});
+});
+
+describe('BODY_REGION_TAB_ORDER', () => {
+	test('covers every region exactly once', () => {
+		expect(new Set(BODY_REGION_TAB_ORDER).size).toBe(BODY_REGION_TAB_ORDER.length);
+		expect([...BODY_REGION_TAB_ORDER].sort()).toEqual([...BodyRegions].sort());
+	});
+
+	test('front-view regions come before back-view ones', () => {
+		const index = (region: string) => BODY_REGION_TAB_ORDER.indexOf(region as never);
+		expect(index('full-body')).toBe(0);
+		expect(index('chest')).toBeLessThan(index('back'));
+		expect(index('quadriceps')).toBeLessThan(index('triceps'));
+	});
+
+	test('keeps the render order separate so painting stays correct', () => {
+		expect(BODY_REGION_TAB_ORDER).not.toEqual(BODY_REGION_RENDER_ORDER);
 	});
 });

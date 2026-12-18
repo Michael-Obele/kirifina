@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { CalendarDays, ChartColumn, Flame, RotateCcw, Target, Trophy } from '@lucide/svelte';
+	import { CalendarDays, ChartColumn, Flame, History, RotateCcw, Target, Trophy } from '@lucide/svelte';
 	import type { BodyRegion, ExerciseCatalogueEntry, Profile, Workout, WorkoutSet } from '@kirifina/shared';
 	import ChartTableToggle from '$lib/components/chart-table-toggle.svelte';
 	import EmptyState from '$lib/components/empty-state.svelte';
@@ -246,9 +246,12 @@
 		actionLabel="Plan a workout in Train"
 		actionHref="/train"
 	/>
-	<div class="mt-4">
+	<div class="mt-4 flex flex-wrap gap-3">
 		<Button href="/progress/recap" variant="outline" class="min-h-11 w-full px-4 text-base sm:w-auto">
 			<CalendarDays aria-hidden="true" /> Monthly recap
+		</Button>
+		<Button href="/history" variant="outline" class="min-h-11 w-full px-4 text-base sm:w-auto">
+			<History aria-hidden="true" /> View all history
 		</Button>
 	</div>
 {:else}
@@ -263,9 +266,12 @@
 			Proof it is working, worked out from your logged sets. Only finished workouts count, and
 			only the sets you completed inside them.
 		</p>
-		<div class="mt-4">
+		<div class="mt-4 flex flex-wrap gap-3">
 			<Button href="/progress/recap" variant="outline" class="min-h-11 px-4 text-base">
 				<CalendarDays aria-hidden="true" /> Monthly recap
+			</Button>
+			<Button href="/history" variant="outline" class="min-h-11 px-4 text-base">
+				<History aria-hidden="true" /> View all history
 			</Button>
 		</div>
 
