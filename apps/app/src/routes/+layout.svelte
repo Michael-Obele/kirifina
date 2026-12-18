@@ -113,6 +113,7 @@
 		return 'Kirifina';
 	});
 	const pageTitle = $derived.by(() => {
+		if (pathname === '/welcome') return 'Kirifina · offline-first workout log and planner';
 		if (pathname === '/') return 'Today · Kirifina';
 		if (pathname.startsWith('/train/routines')) return 'Routines · Kirifina';
 		if (pathname.startsWith('/train/session/')) return 'Train session · Kirifina';
@@ -147,7 +148,11 @@
 	</div>
 {/snippet}
 
-{#if storeHealth === null}
+{#if pathname === '/welcome'}
+	<!-- Marketing route: its own nav, main and footer, no app chrome and no
+	     device-store gate, so the landing page renders before IndexedDB opens. -->
+	{@render children()}
+{:else if storeHealth === null}
 	{@render openingPanel('Opening your device copy…')}
 {:else if storeHealth.status === 'recovery' && StoreRecovery === null && !recoveryLoadFailed}
 	{@render openingPanel('Opening recovery options…')}
