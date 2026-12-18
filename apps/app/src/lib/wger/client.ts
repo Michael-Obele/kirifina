@@ -2,11 +2,16 @@ import { validateWgerInstanceUrl } from '../ai/secure-key-store.ts';
 import {
 	WGER_ENGLISH_LANGUAGE_ID,
 	WGER_MAX_PAGE_SIZE,
+	exerciseMediaCounts,
+	hasExerciseMedia,
+	parseExerciseImagePage,
 	parseExerciseInfoPage,
+	type WgerAttribution,
 	type WgerExerciseInfoPage,
-	type WgerExerciseRef
+	type WgerExerciseRef,
+	type WgerImageRef
 } from './api.ts';
-import { rankMatches, type ExerciseMatch } from './match.ts';
+import { rankMatchesByMedia, type ExerciseMatch } from './match.ts';
 
 /**
  * Typed wger API client (optional media source). Public reads need no
@@ -80,9 +85,12 @@ export interface WgerPageOptions {
 export interface WgerSearchOptions extends WgerPageOptions {
 	/** Pages fetched at most, so one search can never walk a huge instance. */
 	maxPages?: number;
-	/** Stop as soon as this many matches are found. */
+	/** Stop as soon as this many matches are found, once one has media. */
 	minMatches?: number;
 	matchLimit?: number;
+	/** Matched exercises whose authoritative image list is checked at
+	 * most (0 disables it). Answers are cached per client. */
+	imageFallbackLimit?: number;
 }
 
 export interface WgerSearchResult {
@@ -139,6 +147,8 @@ export class WgerClient {
 	#apiKey: string;
 	#fetch: WgerFetchLike;
 	#timeoutMs: number;
+	/** Authoritative image lists already asked for, by wger exercise id. */
+	#imageCache = new Map<number, WgerImageRef[]>();
 
 	constructor(options: WgerClientOptions) {
 		const validated = validateWgerInstanceUrl(options.instanceUrl);
@@ -237,9 +247,80 @@ export class WgerClient {
 		}
 	}
 
+	/** The authoritative image list for one exercise (exerciseimage
+	 * endpoint). Read once per client and cached, including an empty
+	 * answer, so a bare exercise is never asked for twice. Only the first
+	 * page is read: this is a bounded fallback, not a crawl. */
+	async fetchExerciseImages(
+		exerciseId: number,
+		options: { signal?: AbortSignal; attribution?: WgerAttribution } = {}
+	): Promise<WgerImageRef[]> {
+		const cached = this.#imageCache.get(exerciseId);
+		if (cached !== undefined) return cached;
+		const response = await this.#request(
+			'/api/v2/exerciseimage/?exercise=' + exerciseId + '&limit=' + WGER_MAX_PAGE_SIZE,
+			{ signal: options.signal }
+		);
+		let raw: unknown;
+		try {
+			raw = await response.json();
+		} catch {
+			throw new WgerError('invalid-response', 'wger answered with something that is not JSON.');
+		}
+		let images: WgerImageRef[];
+		try {
+			images = parseExerciseImagePage(raw, {
+				instanceUrl: this.instanceUrl,
+				attribution: options.attribution
+			}).images;
+		} catch (cause) {
+			throw new WgerError(
+				'invalid-response',
+				'wger answered with an unexpected shape: ' +
+					(cause instanceof Error ? cause.message : String(cause))
+			);
+		}
+		this.#imageCache.set(exerciseId, images);
+		return images;
+	}
+
+	/** Check the authoritative image list for the top matches that the
+	 * exerciseinfo payload reported as bare, then rank again. Best
+	 * effort: a failing lookup leaves that match exactly as reported. */
+	async #withAuthoritativeImages(
+		query: string,
+		seen: Map<number, WgerExerciseRef>,
+		options: { matchLimit: number; imageFallbackLimit: number; signal?: AbortSignal }
+	): Promise<ExerciseMatch<WgerExerciseRef>[]> {
+		let budget = options.imageFallbackLimit;
+		const ranked = rankMatchesByMedia(query, [...seen.values()], exerciseMediaCounts, {
+			limit: options.matchLimit
+		});
+		for (const match of ranked) {
+			if (budget <= 0) break;
+			const exercise = match.exercise;
+			if (exercise.images.length > 0) continue;
+			if (!this.#imageCache.has(exercise.id)) budget -= 1;
+			try {
+				const images = await this.fetchExerciseImages(exercise.id, {
+					signal: options.signal,
+					attribution: exercise.attribution
+				});
+				if (images.length > 0) seen.set(exercise.id, { ...exercise, images });
+			} catch {
+				// Best effort: the name search already succeeded.
+			}
+		}
+		return rankMatchesByMedia(query, [...seen.values()], exerciseMediaCounts, {
+			limit: options.matchLimit
+		});
+	}
+
 	/** Search by name over exerciseinfo pages. wger has no name filter on
-	 * that endpoint, so this pages through results and ranks them locally,
-	 * stopping at minMatches or maxPages. */
+	 * that endpoint, so this pages through results and ranks them locally.
+	 * Media-bearing matches rank first, and paging continues past
+	 * minMatches while no match has media, so a later page can supply
+	 * pictures. Stops at maxPages regardless. */
 	async searchExercisesByName(
 		name: string,
 		options: WgerSearchOptions = {}
@@ -249,6 +330,7 @@ export class WgerClient {
 		const maxPages = Math.max(1, Math.trunc(options.maxPages ?? 4));
 		const minMatches = Math.max(1, Math.trunc(options.minMatches ?? 3));
 		const matchLimit = options.matchLimit ?? 8;
+		const imageFallbackLimit = Math.max(0, Math.trunc(options.imageFallbackLimit ?? 2));
 		if (query.length === 0) {
 			return { matches: [], scanned: 0, count: 0, pagesFetched: 0, complete: true };
 		}
@@ -267,9 +349,21 @@ export class WgerClient {
 			pagesFetched += 1;
 			count = result.count;
 			for (const exercise of result.exercises) seen.set(exercise.id, exercise);
-			const matches = rankMatches(query, [...seen.values()], { limit: matchLimit });
-			if (matches.length >= minMatches) {
-				return { matches, scanned: seen.size, count, pagesFetched, complete: false };
+			const matches = rankMatchesByMedia(query, [...seen.values()], exerciseMediaCounts, {
+				limit: matchLimit
+			});
+			if (matches.length >= minMatches && matches.some((match) => hasExerciseMedia(match.exercise))) {
+				return {
+					matches: await this.#withAuthoritativeImages(query, seen, {
+						matchLimit,
+						imageFallbackLimit,
+						signal: options.signal
+					}),
+					scanned: seen.size,
+					count,
+					pagesFetched,
+					complete: false
+				};
 			}
 			const nextOffset = nextPageOffset(result.next);
 			if (nextOffset === null) {
@@ -279,7 +373,11 @@ export class WgerClient {
 			offset = nextOffset;
 		}
 		return {
-			matches: rankMatches(query, [...seen.values()], { limit: matchLimit }),
+			matches: await this.#withAuthoritativeImages(query, seen, {
+				matchLimit,
+				imageFallbackLimit,
+				signal: options.signal
+			}),
 			scanned: seen.size,
 			count,
 			pagesFetched,

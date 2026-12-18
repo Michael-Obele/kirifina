@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Image, RefreshCw } from '@lucide/svelte';
+	import { Image, RefreshCw, Video } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import { getWgerProviderStore } from '$lib/ai/secure-key-store.ts';
+	import type { WgerVideoRef } from './api.ts';
 	import type { WgerCachedImageRecord } from './cache.ts';
 	import { getWgerMediaCache } from './cache-store.ts';
 	import { WgerClient } from './client.ts';
@@ -113,18 +114,44 @@
 		if (open) void loadFor(exerciseName, online);
 	}
 
-	const imageGroups = $derived.by(() => {
-		const groups: { name: string; images: WgerCachedImageRecord[] }[] = [];
-		for (const image of result?.images ?? []) {
-			let group = groups.find((entry) => entry.name === image.exerciseName);
-			if (group === undefined) {
-				group = { name: image.exerciseName, images: [] };
-				groups.push(group);
-			}
-			group.images.push(image);
-		}
-		return groups;
+	interface ExerciseMediaGroup {
+		id: number;
+		name: string;
+		/** Pictures wger lists for the exercise (downloaded or not). */
+		pictures: number;
+		videos: WgerVideoRef[];
+		/** Pictures downloaded (or saved) on this device, ready to show. */
+		images: WgerCachedImageRecord[];
+	}
+
+	const exerciseGroups = $derived.by<ExerciseMediaGroup[]>(() => {
+		const downloaded = result?.images ?? [];
+		return (result?.exercises ?? []).map((exercise) => ({
+			id: exercise.id,
+			name: exercise.name,
+			pictures: exercise.images.length,
+			videos: exercise.videos,
+			images: downloaded.filter((image) => image.exerciseId === exercise.id)
+		}));
 	});
+
+	function pictureLabel(count: number): string {
+		return count === 1 ? '1 picture' : count + ' pictures';
+	}
+
+	function videoLabel(count: number): string {
+		return count === 1 ? '1 video' : count + ' videos';
+	}
+
+	/** What to say when there is no picture to show, honestly: nothing on
+	 * wger, nothing saved offline, or a download that did not work. */
+	function emptyPictureText(group: ExerciseMediaGroup): string {
+		if (group.pictures === 0) return 'No pictures on wger yet';
+		if (result?.state === 'offline-cached' || result?.state === 'offline-none') {
+			return 'No pictures saved on this device';
+		}
+		return 'wger lists ' + pictureLabel(group.pictures) + ', but none could be downloaded on this device';
+	}
 </script>
 
 <svelte:window bind:online />
@@ -157,74 +184,106 @@
 						{loadError}
 					</p>
 				{:else if result}
-					{#if imageGroups.length > 0}
+					{#if exerciseGroups.length > 0}
 						<div class="flex flex-col gap-5">
-							{#each imageGroups as group, groupIndex (group.name)}
+							{#each exerciseGroups as group, groupIndex (group.id)}
 								<div>
 									<h4 class="text-base font-semibold">{group.name}</h4>
-									<ul class="mt-2 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-3 lg:grid-cols-4">
-										{#each group.images as image, index (image.key)}
-											{@const expanded = expandedKey === image.key}
-											<li class="min-w-0 rounded-lg border border-border bg-background p-2">
-												<button
-													type="button"
-													aria-expanded={expanded}
-													aria-controls={uid + '-image-' + groupIndex + '-' + index}
-													aria-label={(expanded ? 'Shrink' : 'Enlarge') +
-														' wger image for ' +
-														image.exerciseName +
-														' by ' +
-														image.author}
-													onclick={() => (expandedKey = expanded ? null : image.key)}
-													class="flex min-h-11 min-w-11 w-full items-center justify-center rounded-md bg-muted p-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-												>
-													{#if objectUrls[image.imageUrl]}
-														<img
-															src={objectUrls[image.imageUrl]}
-															alt=""
-															width="160"
-															height="160"
-															loading="lazy"
-															class="aspect-square h-auto max-h-40 w-full rounded object-contain"
-														/>
-													{:else}
-														<span class="py-6 text-sm text-muted-foreground">No preview</span>
-													{/if}
-												</button>
-												<p class="mt-1 text-xs leading-snug text-muted-foreground">
-													{image.author}
-													·
-													{#if image.licenceUrl}
-														<a
-															href={image.licenceUrl}
-															target="_blank"
-															rel="noreferrer"
-															class="underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-														>
-															{image.licenceShortName}
-														</a>
-													{:else}
-														{image.licenceShortName}
-													{/if}
-													· via wger
-												</p>
-												{#if expanded}
-													<div id={uid + '-image-' + groupIndex + '-' + index}>
+									<p class="mt-1 text-sm text-muted-foreground">
+										{pictureLabel(group.pictures)}
+										·
+										{videoLabel(group.videos.length)}
+										from wger
+									</p>
+									{#if group.videos.length > 0}
+										<ul class="mt-2 flex list-none flex-col gap-1 p-0">
+											{#each group.videos as video, videoIndex (video.id)}
+												<li>
+													<a
+														href={video.videoUrl}
+														target="_blank"
+														rel="noreferrer"
+														class="inline-flex min-h-11 items-center gap-2 text-sm underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+													>
+														<Video aria-hidden="true" />
+														{group.videos.length === 1
+															? 'Video on wger'
+															: 'Video ' + (videoIndex + 1) + ' on wger'}
+														<span class="sr-only">(opens in a new tab)</span>
+													</a>
+												</li>
+											{/each}
+										</ul>
+									{/if}
+									{#if group.images.length > 0}
+										<ul class="mt-2 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-3 lg:grid-cols-4">
+											{#each group.images as image, index (image.key)}
+												{@const expanded = expandedKey === image.key}
+												<li class="min-w-0 rounded-lg border border-border bg-background p-2">
+													<button
+														type="button"
+														aria-expanded={expanded}
+														aria-controls={uid + '-image-' + groupIndex + '-' + index}
+														aria-label={(expanded ? 'Shrink' : 'Enlarge') +
+															' wger image for ' +
+															image.exerciseName +
+															' by ' +
+															image.author}
+														onclick={() => (expandedKey = expanded ? null : image.key)}
+														class="flex min-h-11 min-w-11 w-full items-center justify-center rounded-md bg-muted p-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+													>
 														{#if objectUrls[image.imageUrl]}
 															<img
 																src={objectUrls[image.imageUrl]}
-																alt={'wger demonstration image for ' +
-																	image.exerciseName +
-																	' by ' +
-																	image.author}
-																class="mt-2 max-h-96 w-full rounded object-contain"
+																alt=""
+																width="160"
+																height="160"
+																loading="lazy"
+																class="aspect-square h-auto max-h-40 w-full rounded object-contain"
 															/>
+														{:else}
+															<span class="py-6 text-sm text-muted-foreground">No preview</span>
 														{/if}
-													</div>
-												{/if}
-											</li>
-										{/each}
-									</ul>
+													</button>
+													<p class="mt-1 text-xs leading-snug text-muted-foreground">
+														{image.author}
+														·
+														{#if image.licenceUrl}
+															<a
+																href={image.licenceUrl}
+																target="_blank"
+																rel="noreferrer"
+																class="underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+															>
+																{image.licenceShortName}
+															</a>
+														{:else}
+															{image.licenceShortName}
+														{/if}
+														· via wger
+													</p>
+													{#if expanded}
+														<div id={uid + '-image-' + groupIndex + '-' + index}>
+															{#if objectUrls[image.imageUrl]}
+																<img
+																	src={objectUrls[image.imageUrl]}
+																	alt={'wger demonstration image for ' +
+																		image.exerciseName +
+																		' by ' +
+																		image.author}
+																	class="mt-2 max-h-96 w-full rounded object-contain"
+																/>
+															{/if}
+														</div>
+													{/if}
+												</li>
+											{/each}
+										</ul>
+									{:else}
+										<p class="mt-2 rounded-lg border border-dashed border-border px-3 py-2 text-sm text-muted-foreground">
+											{emptyPictureText(group)}
+										</p>
+									{/if}
 								</div>
 							{/each}
 						</div>
@@ -237,9 +296,6 @@
 							: 'mt-3 text-base leading-relaxed text-muted-foreground'}
 					>
 						{result.message}
-						{#if result.state === 'matches' && result.images.length === 0}
-							Those wger entries have no pictures yet.
-						{/if}
 					</p>
 
 					{#if result.state === 'offline-none' || result.state === 'error'}

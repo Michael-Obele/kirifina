@@ -99,6 +99,13 @@ export async function loadWgerMediaForExercise(
 				thumbnailUrl: image.thumbnailUrl,
 				isMain: image.isMain,
 				attribution: image.attribution
+			})),
+			videos: record.videos.map((video) => ({
+				id: video.id,
+				videoUrl: video.videoUrl,
+				thumbnailUrl: video.thumbnailUrl,
+				isMain: video.isMain,
+				attribution: video.attribution
 			}))
 		});
 	}
@@ -154,11 +161,14 @@ export async function loadWgerMediaForExercise(
 	for (const match of matches) {
 		await cache.putExercise(cachedExerciseFromRef(options.instanceUrl, match, nowIso));
 	}
+	// Only matches that actually have pictures are worth downloading:
+	// a bare exercise would just burn the traffic cap.
+	const withPictures = matches.filter((match) => match.images.length > 0);
 	const images = await cacheImagesForExercises(
 		cache,
 		options.client,
 		options.instanceUrl,
-		matches.slice(0, options.maxExercisesWithImages ?? 2),
+		withPictures.slice(0, options.maxExercisesWithImages ?? 2),
 		{ maxImages, now }
 	);
 	const cachedKeys = new Map(images.map((image) => [image.imageUrl, image.key]));
@@ -174,9 +184,23 @@ export async function loadWgerMediaForExercise(
 		state: 'matches',
 		exercises: matches,
 		images,
-		message:
-			matches.length === 1
-				? '1 wger exercise matches, with media from wger.'
-				: matches.length + ' wger exercises match, with media from wger.'
+		message: describeWgerMediaMatches(matches)
 	};
+}
+
+/**
+ * Honest summary of what wger actually has for the matched exercises:
+ * pictures when any exist, videos-only when that is all there is, and a
+ * plain "no pictures yet" otherwise. Never claims media that is absent.
+ */
+export function describeWgerMediaMatches(exercises: readonly WgerExerciseRef[]): string {
+	const total = exercises.length;
+	const withPictures = exercises.filter((exercise) => exercise.images.length > 0).length;
+	const withVideosOnly = exercises.filter(
+		(exercise) => exercise.images.length === 0 && exercise.videos.length > 0
+	).length;
+	const lead = total === 1 ? '1 wger exercise matches' : total + ' wger exercises match';
+	if (withPictures > 0) return lead + ', ' + withPictures + ' with pictures.';
+	if (withVideosOnly > 0) return lead + ', with videos only.';
+	return lead + ', but wger has no pictures for them yet.';
 }

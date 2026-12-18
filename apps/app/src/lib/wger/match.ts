@@ -112,3 +112,38 @@ export function rankMatches<T extends NamedExercise>(
 	scored.sort((a, b) => (b.score - a.score) || a.exercise.name.localeCompare(b.exercise.name));
 	return scored.slice(0, limit);
 }
+
+export interface MediaCounts {
+	pictures: number;
+	videos: number;
+}
+
+/**
+ * Rank like rankMatches, but a match that actually has media always
+ * beats a bare one: pictures first, then videos, then the name score.
+ * A perfect name match with no pictures is useless in a media section
+ * when a slightly looser match has them.
+ */
+export function rankMatchesByMedia<T extends NamedExercise>(
+	query: string,
+	candidates: readonly T[],
+	counts: (exercise: T) => MediaCounts,
+	options: MatchOptions = {}
+): ExerciseMatch<T>[] {
+	const limit = options.limit ?? 8;
+	const minScore = options.minScore ?? 0.45;
+	const scored: (ExerciseMatch<T> & { media: MediaCounts })[] = [];
+	for (const exercise of candidates) {
+		const score = matchScore(query, exercise.name);
+		if (score < minScore) continue;
+		scored.push({ exercise, score, media: counts(exercise) });
+	}
+	scored.sort(
+		(a, b) =>
+			Number(b.media.pictures > 0) - Number(a.media.pictures > 0) ||
+			Number(b.media.videos > 0) - Number(a.media.videos > 0) ||
+			b.score - a.score ||
+			a.exercise.name.localeCompare(b.exercise.name)
+	);
+	return scored.slice(0, limit).map(({ exercise, score }) => ({ exercise, score }));
+}

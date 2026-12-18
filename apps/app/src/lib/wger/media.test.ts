@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { WgerExerciseRef } from './api.ts';
+import { exerciseMediaCounts, type WgerExerciseRef } from './api.ts';
 import {
 	WgerMediaCache,
 	cachedExerciseFromRef,
@@ -7,7 +7,11 @@ import {
 	createMemoryWgerCacheBackend
 } from './cache.ts';
 import { WgerError } from './client.ts';
-import { loadWgerMediaForExercise, type WgerMediaSource } from './media.ts';
+import {
+	describeWgerMediaMatches,
+	loadWgerMediaForExercise,
+	type WgerMediaSource
+} from './media.ts';
 
 const INSTANCE = 'https://wger.de';
 const NOW = () => new Date('2026-12-18T10:00:00.000Z');
@@ -23,6 +27,26 @@ function ref(id: number, name: string, imageId = id * 10): WgerExerciseRef {
 				id: imageId,
 				imageUrl: 'https://wger.de/media/' + id + '.png',
 				thumbnailUrl: 'https://wger.de/media/' + id + '.400.png',
+				isMain: true,
+				attribution: { author: 'Author ' + id, licenceShortName: 'CC-BY-SA 4', licenceUrl: 'https://cc' }
+			}
+		],
+		videos: []
+	};
+}
+
+function bareRef(id: number, name: string): WgerExerciseRef {
+	return { ...ref(id, name), images: [] };
+}
+
+function videoRef(id: number, name: string): WgerExerciseRef {
+	return {
+		...bareRef(id, name),
+		videos: [
+			{
+				id: id * 100,
+				videoUrl: 'https://wger.de/media/' + id + '.mp4',
+				thumbnailUrl: null,
 				isMain: true,
 				attribution: { author: 'Author ' + id, licenceShortName: 'CC-BY-SA 4', licenceUrl: 'https://cc' }
 			}
@@ -72,6 +96,35 @@ describe('loadWgerMediaForExercise online', () => {
 		expect(cached[0].images[0].cacheKey).toBe('https://wger.de/media/51.png');
 	});
 
+	test('only matches that have pictures are downloaded', async () => {
+		const client = source([bareRef(70, 'Bench Press'), ref(52, 'Barbell Bench Press')]);
+		const result = await loadWgerMediaForExercise('bench press', {
+			cache: cache(),
+			instanceUrl: INSTANCE,
+			online: true,
+			client,
+			now: NOW
+		});
+		expect(result.state).toBe('matches');
+		expect(result.exercises).toHaveLength(2);
+		expect(client.requests).toEqual(['https://wger.de/media/52.png']);
+		expect(result.images.map((image) => image.exerciseId)).toEqual([52]);
+	});
+
+	test('a videos-only match reports videos, never imaginary media', async () => {
+		const result = await loadWgerMediaForExercise('bench press', {
+			cache: cache(),
+			instanceUrl: INSTANCE,
+			online: true,
+			client: source([videoRef(53, 'Barbell Bench Press')]),
+			now: NOW
+		});
+		expect(result.state).toBe('matches');
+		expect(result.images).toEqual([]);
+		expect(result.message).toBe('1 wger exercise matches, with videos only.');
+		expect(exerciseMediaCounts(result.exercises[0])).toEqual({ pictures: 0, videos: 1 });
+	});
+
 	test('an honest empty state when nothing matches', async () => {
 		const result = await loadWgerMediaForExercise('zzzz', {
 			cache: cache(),
@@ -116,6 +169,7 @@ describe('loadWgerMediaForExercise offline', () => {
 			category: null,
 			attribution: { author: 'A', licenceShortName: 'CC-BY-SA 4', licenceUrl: 'https://cc' },
 			images: [],
+			videos: [],
 			fetchedAt: NOW().toISOString()
 		});
 		const result = await loadWgerMediaForExercise('bench press', {
@@ -128,6 +182,23 @@ describe('loadWgerMediaForExercise offline', () => {
 		expect(result.message).toContain('no pictures are saved');
 	});
 
+	test('keeps video links in the offline metadata', async () => {
+		const mediaCache = cache();
+		await mediaCache.putExercise(
+			cachedExerciseFromRef(INSTANCE, videoRef(53, 'Barbell Bench Press'), NOW().toISOString())
+		);
+		const result = await loadWgerMediaForExercise('bench press', {
+			cache: mediaCache,
+			instanceUrl: INSTANCE,
+			online: false,
+			now: NOW
+		});
+		expect(result.state).toBe('offline-none');
+		expect(result.exercises[0].videos).toHaveLength(1);
+		expect(result.exercises[0].videos[0].videoUrl).toBe('https://wger.de/media/53.mp4');
+		expect(result.message).toContain('no pictures are saved');
+	});
+
 	test('nothing cached at all is still an honest offline state', async () => {
 		const result = await loadWgerMediaForExercise('bench press', {
 			cache: cache(),
@@ -137,6 +208,30 @@ describe('loadWgerMediaForExercise offline', () => {
 		});
 		expect(result.state).toBe('offline-none');
 		expect(result.message).toContain('no wger media is saved');
+	});
+});
+
+describe('describeWgerMediaMatches', () => {
+	test('claims pictures only when they exist', () => {
+		expect(describeWgerMediaMatches([ref(1, 'A')])).toBe('1 wger exercise matches, 1 with pictures.');
+		expect(describeWgerMediaMatches([ref(1, 'A'), ref(2, 'B')])).toBe(
+			'2 wger exercises match, 2 with pictures.'
+		);
+		expect(describeWgerMediaMatches([ref(1, 'A'), bareRef(2, 'B')])).toBe(
+			'2 wger exercises match, 1 with pictures.'
+		);
+		expect(describeWgerMediaMatches([bareRef(1, 'A')])).toBe(
+			'1 wger exercise matches, but wger has no pictures for them yet.'
+		);
+		expect(describeWgerMediaMatches([bareRef(1, 'A'), bareRef(2, 'B')])).toBe(
+			'2 wger exercises match, but wger has no pictures for them yet.'
+		);
+		expect(describeWgerMediaMatches([videoRef(1, 'A')])).toBe(
+			'1 wger exercise matches, with videos only.'
+		);
+		expect(describeWgerMediaMatches([videoRef(1, 'A'), videoRef(2, 'B')])).toBe(
+			'2 wger exercises match, with videos only.'
+		);
 	});
 });
 

@@ -32,6 +32,14 @@ export interface WgerCachedImageMeta {
 	cacheKey: string | null;
 }
 
+export interface WgerCachedVideoMeta {
+	id: number;
+	videoUrl: string;
+	thumbnailUrl: string | null;
+	isMain: boolean;
+	attribution: WgerAttribution;
+}
+
 export interface WgerCachedExerciseRecord {
 	/** instanceUrl + '#' + wger exercise id */
 	key: string;
@@ -41,6 +49,9 @@ export interface WgerCachedExerciseRecord {
 	category: string | null;
 	attribution: WgerAttribution;
 	images: WgerCachedImageMeta[];
+	/** Video links only (never downloaded). Rows cached before videos
+	 * were recorded parse as an empty list. */
+	videos: WgerCachedVideoMeta[];
 	fetchedAt: string;
 }
 
@@ -101,6 +112,18 @@ function isImageMeta(value: unknown): value is WgerCachedImageMeta {
 	);
 }
 
+function isVideoMeta(value: unknown): value is WgerCachedVideoMeta {
+	if (typeof value !== 'object' || value === null) return false;
+	const row = value as Record<string, unknown>;
+	return (
+		typeof row.id === 'number' &&
+		typeof row.videoUrl === 'string' &&
+		typeof row.isMain === 'boolean' &&
+		(row.thumbnailUrl === null || typeof row.thumbnailUrl === 'string') &&
+		isAttribution(row.attribution)
+	);
+}
+
 /** Defensive parse of one stored exercise row; null means corrupt. */
 export function parseCachedExercise(raw: unknown): WgerCachedExerciseRecord | null {
 	if (typeof raw !== 'object' || raw === null) return null;
@@ -111,6 +134,9 @@ export function parseCachedExercise(raw: unknown): WgerCachedExerciseRecord | nu
 	if (typeof row.name !== 'string' || row.name.length === 0) return null;
 	if (!isAttribution(row.attribution)) return null;
 	if (!Array.isArray(row.images) || !row.images.every(isImageMeta)) return null;
+	if (row.videos !== undefined && (!Array.isArray(row.videos) || !row.videos.every(isVideoMeta))) {
+		return null;
+	}
 	if (typeof row.fetchedAt !== 'string') return null;
 	return {
 		key: row.key,
@@ -120,6 +146,7 @@ export function parseCachedExercise(raw: unknown): WgerCachedExerciseRecord | nu
 		category: typeof row.category === 'string' ? row.category : null,
 		attribution: row.attribution,
 		images: row.images,
+		videos: Array.isArray(row.videos) ? row.videos : [],
 		fetchedAt: row.fetchedAt
 	};
 }
@@ -172,6 +199,13 @@ export function cachedExerciseFromRef(
 			isMain: image.isMain,
 			attribution: image.attribution,
 			cacheKey: null
+		})),
+		videos: exercise.videos.map((video) => ({
+			id: video.id,
+			videoUrl: video.videoUrl,
+			thumbnailUrl: video.thumbnailUrl,
+			isMain: video.isMain,
+			attribution: video.attribution
 		})),
 		fetchedAt: nowIso
 	};

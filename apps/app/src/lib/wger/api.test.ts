@@ -2,7 +2,10 @@ import { describe, expect, test } from 'bun:test';
 import {
 	WGER_ENGLISH_LANGUAGE_ID,
 	attributionFor,
+	exerciseMediaCounts,
 	exerciseName,
+	hasExerciseMedia,
+	parseExerciseImagePage,
 	parseExerciseInfoPage,
 	resolveMediaUrl
 } from './api.ts';
@@ -39,6 +42,46 @@ describe('parseExerciseInfoPage', () => {
 		const kettlebell = page.exercises.find((exercise) => exercise.id === 9);
 		expect(kettlebell?.name).toBe('2 Handed Kettlebell Swing');
 		expect(kettlebell?.images).toEqual([]);
+	});
+
+	test('maps videos with resolved URLs and attribution, dropping unusable ones', () => {
+		const raw = {
+			count: 1,
+			next: null,
+			results: [
+				{
+					id: 60,
+					license_author: 'sevae',
+					license: { short_name: 'CC-BY-SA 4', url: 'https://cc/sa' },
+					translations: [{ language: 2, name: 'Squat' }],
+					images: [],
+					videos: [
+						{
+							id: 5,
+							video: '/media/videos/60/a.mp4',
+							thumbnail: '/media/videos/60/a.jpg',
+							is_main: true,
+							license_author: 'Ada'
+						},
+						{ id: 6, video: 'javascript:alert(1)' },
+						{ id: 7, video: 'https://cdn.example.com/b.mp4', thumbnail: 'data:text/html,x' }
+					]
+				}
+			]
+		};
+		const page = parseExerciseInfoPage(raw, { instanceUrl: 'https://wger.de' });
+		const videos = page.exercises[0].videos;
+		expect(videos.map((video) => video.id)).toEqual([5, 7]);
+		expect(videos[0]).toMatchObject({
+			videoUrl: 'https://wger.de/media/videos/60/a.mp4',
+			thumbnailUrl: 'https://wger.de/media/videos/60/a.jpg',
+			isMain: true,
+			attribution: { author: 'Ada', licenceShortName: 'CC-BY-SA 4', licenceUrl: 'https://cc/sa' }
+		});
+		// An unusable thumbnail is null, never the video URL pretending to be one.
+		expect(videos[1].thumbnailUrl).toBeNull();
+		expect(exerciseMediaCounts(page.exercises[0])).toEqual({ pictures: 0, videos: 2 });
+		expect(hasExerciseMedia(page.exercises[0])).toBe(true);
 	});
 
 	test('picks the requested language, falling back to the first named translation', () => {
@@ -90,6 +133,50 @@ describe('parseExerciseInfoPage', () => {
 		const badImages = fixture() as { results: { images: unknown }[] };
 		badImages.results[0].images = 'not-an-array';
 		expect(() => parseExerciseInfoPage(badImages, { instanceUrl: INSTANCE })).toThrow();
+	});
+});
+
+describe('parseExerciseImagePage', () => {
+	test('maps the authoritative image list and falls back to the exercise attribution', () => {
+		const raw = {
+			count: 2,
+			next: 'https://wger.de/api/v2/exerciseimage/?exercise=50&offset=100',
+			results: [
+				{
+					id: 1,
+					exercise: 50,
+					image: '/media/50/a.png',
+					thumbnails: { small: '/media/50/a.small.jpg', medium: '/media/50/a.medium.jpg' },
+					is_main: true,
+					license_title: '',
+					license_author: ''
+				},
+				{ id: 2, exercise: 50, image: 'javascript:alert(1)' },
+				{ id: 3, exercise: 50, image: 'https://cdn.example.com/c.png' }
+			]
+		};
+		const page = parseExerciseImagePage(raw, {
+			instanceUrl: 'https://wger.de',
+			attribution: { author: 'sevae', licenceShortName: 'CC-BY-SA 4', licenceUrl: 'https://cc/sa' }
+		});
+		expect(page.count).toBe(2);
+		expect(page.next).toContain('offset=100');
+		expect(page.images.map((image) => image.id)).toEqual([1, 3]);
+		expect(page.images[0].thumbnailUrl).toBe('https://wger.de/media/50/a.medium.jpg');
+		expect(page.images[0].attribution).toEqual({
+			author: 'sevae',
+			licenceShortName: 'CC-BY-SA 4',
+			licenceUrl: 'https://cc/sa'
+		});
+		// No thumbnail: the full image is used, never an invented URL.
+		expect(page.images[1].thumbnailUrl).toBe('https://cdn.example.com/c.png');
+	});
+
+	test('rejects malformed payloads instead of returning half a page', () => {
+		expect(() => parseExerciseImagePage(null, { instanceUrl: INSTANCE })).toThrow();
+		expect(() =>
+			parseExerciseImagePage({ results: [{ id: 'x' }] }, { instanceUrl: INSTANCE })
+		).toThrow();
 	});
 });
 

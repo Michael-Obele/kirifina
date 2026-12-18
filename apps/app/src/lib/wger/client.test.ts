@@ -149,6 +149,7 @@ describe('honest error kinds', () => {
 describe('searchExercisesByName', () => {
 	test('pages locally and rebuilds the next URL against the instance, never the next link host', async () => {
 		const { client, calls } = clientWith((url) => {
+			if (url.includes('/exerciseimage/')) return jsonResponse({ count: 0, next: null, results: [] });
 			if (url.includes('offset=100')) return jsonResponse(secondPage());
 			return jsonResponse(pageFixture);
 		});
@@ -156,22 +157,152 @@ describe('searchExercisesByName', () => {
 			limit: 100,
 			minMatches: 1
 		});
-		// The first page has no plausible match, so the second page is read.
-		expect(calls).toHaveLength(2);
-		const second = calls[1];
+		// The first page has no plausible match, so the second page is read;
+		// its match has no media, so paging ends and the image list is checked.
+		const infoCalls = calls.filter((call) => call.url.includes('/exerciseinfo/'));
+		expect(infoCalls).toHaveLength(2);
+		const second = infoCalls[1];
 		expect(second.url.startsWith(INSTANCE + '/api/v2/exerciseinfo/')).toBe(true);
 		expect(second.url).toContain('offset=100');
 		expect(second.url).not.toContain('wger.de');
 		expect(result.matches[0].exercise.name).toBe('Barbell Bench Press');
 		expect(result.pagesFetched).toBe(2);
+		const imageCalls = calls.filter((call) => call.url.includes('/exerciseimage/'));
+		expect(imageCalls).toHaveLength(1);
+		expect(imageCalls[0].url).toContain('exercise=51');
 
 		const all = await client.searchExercisesByName('Barbell Bench Press', {
 			limit: 100,
 			minMatches: 3
 		});
-		expect(calls.length).toBe(4);
+		expect(calls.filter((call) => call.url.includes('/exerciseinfo/'))).toHaveLength(4);
+		// The image list for exercise 51 is cached, so no second request.
+		expect(calls.filter((call) => call.url.includes('/exerciseimage/'))).toHaveLength(1);
 		expect(all.matches.some((match) => match.exercise.name === 'Barbell Bench Press')).toBe(true);
 		expect(all.complete).toBe(true);
+	});
+
+	test('keeps paging while matches are bare, then prefers the picture-bearing one', async () => {
+		const barePage = {
+			count: 3,
+			next: 'https://wger.de/api/v2/exerciseinfo/?language=2&limit=100&offset=100',
+			results: [{ id: 70, translations: [{ language: 2, name: 'Bench Press' }], images: [] }]
+		};
+		const picturePage = {
+			count: 3,
+			next: null,
+			results: [
+				{
+					id: 71,
+					translations: [{ language: 2, name: 'Barbell Bench Press' }],
+					images: [{ id: 900, image: 'https://wger.de/media/71.png', thumbnails: {}, is_main: true }]
+				}
+			]
+		};
+		const { client, calls } = clientWith((url) => {
+			if (url.includes('/exerciseimage/')) return jsonResponse({ count: 0, next: null, results: [] });
+			if (url.includes('offset=100')) return jsonResponse(picturePage);
+			return jsonResponse(barePage);
+		});
+		const result = await client.searchExercisesByName('bench press', {
+			limit: 100,
+			minMatches: 1
+		});
+		// minMatches was already reached on page 1, but nothing had media.
+		expect(result.pagesFetched).toBe(2);
+		expect(calls.filter((call) => call.url.includes('/exerciseinfo/'))).toHaveLength(2);
+		expect(result.matches[0].exercise.id).toBe(71);
+		expect(result.matches[0].exercise.images).toHaveLength(1);
+	});
+
+	test('never reads more than maxPages, even when every match is bare', async () => {
+		const { client, calls } = clientWith((url) => {
+			if (url.includes('/exerciseimage/')) return jsonResponse({ count: 0, next: null, results: [] });
+			const current = Number(new URL(url).searchParams.get('offset'));
+			return jsonResponse({
+				count: 1000,
+				next: 'https://wger.de/api/v2/exerciseinfo/?language=2&limit=100&offset=' + (current + 100),
+				results: [
+					{ id: 100 + current, translations: [{ language: 2, name: 'Bench Press ' + current }], images: [] }
+				]
+			});
+		});
+		const result = await client.searchExercisesByName('bench press', {
+			limit: 100,
+			maxPages: 2,
+			minMatches: 1,
+			imageFallbackLimit: 0
+		});
+		expect(result.pagesFetched).toBe(2);
+		expect(result.complete).toBe(false);
+		expect(calls.filter((call) => call.url.includes('/exerciseinfo/'))).toHaveLength(2);
+	});
+
+	test('the authoritative image fallback is used once per exercise and cached', async () => {
+		const info = {
+			count: 1,
+			next: null,
+			results: [{ id: 80, translations: [{ language: 2, name: 'Squat' }], images: [] }]
+		};
+		const images = {
+			count: 1,
+			next: null,
+			results: [
+				{
+					id: 500,
+					exercise: 80,
+					image: 'https://wger.de/media/80.png',
+					thumbnails: { medium: 'https://wger.de/media/80.400.png' },
+					is_main: true,
+					license_author: 'Ada'
+				}
+			]
+		};
+		const { client, calls } = clientWith((url) =>
+			url.includes('/exerciseimage/') ? jsonResponse(images) : jsonResponse(info)
+		);
+		const imageCalls = () => calls.filter((call) => call.url.includes('/exerciseimage/')).length;
+		const first = await client.searchExercisesByName('squat', { limit: 100, minMatches: 1 });
+		expect(first.matches[0].exercise.images).toHaveLength(1);
+		expect(first.matches[0].exercise.images[0].thumbnailUrl).toBe('https://wger.de/media/80.400.png');
+		expect(imageCalls()).toBe(1);
+		await client.searchExercisesByName('squat', { limit: 100, minMatches: 1 });
+		expect(imageCalls()).toBe(1);
+		expect(await client.fetchExerciseImages(80)).toHaveLength(1);
+		expect(imageCalls()).toBe(1);
+	});
+
+	test('an empty authoritative answer is cached too', async () => {
+		const { client, calls } = clientWith(() => jsonResponse({ count: 0, next: null, results: [] }));
+		expect(await client.fetchExerciseImages(90)).toEqual([]);
+		expect(await client.fetchExerciseImages(90)).toEqual([]);
+		expect(calls).toHaveLength(1);
+	});
+
+	test('ranks a picture-bearing match above a better name match without pictures', async () => {
+		const page = {
+			count: 2,
+			next: null,
+			results: [
+				{ id: 60, translations: [{ language: 2, name: 'Bench Press' }], images: [] },
+				{
+					id: 61,
+					translations: [{ language: 2, name: 'Bench Press Dumbbell Fly' }],
+					images: [{ id: 1, image: 'https://wger.de/media/61.png' }]
+				}
+			]
+		};
+		const { client } = clientWith((url) =>
+			url.includes('/exerciseimage/')
+				? jsonResponse({ count: 0, next: null, results: [] })
+				: jsonResponse(page)
+		);
+		const result = await client.searchExercisesByName('bench press', {
+			limit: 100,
+			minMatches: 1,
+			imageFallbackLimit: 0
+		});
+		expect(result.matches[0].exercise.id).toBe(61);
 	});
 
 	test('an empty query makes no request', async () => {

@@ -31,7 +31,8 @@ function exerciseRef(): WgerExerciseRef {
 				isMain: true,
 				attribution: { author: 'Franpol', licenceShortName: 'CC-BY-SA 4', licenceUrl: 'https://cc' }
 			}
-		]
+		],
+		videos: []
 	};
 }
 
@@ -62,6 +63,32 @@ describe('cache record parsing', () => {
 			licenceUrl: 'https://cc'
 		});
 		expect(backend.rows.exercises).toHaveLength(1);
+	});
+
+	test('round-trips videos and still parses rows cached before videos existed', async () => {
+		const backend = createMemoryWgerCacheBackend();
+		const cache = new WgerMediaCache(backend);
+		const exercise: WgerExerciseRef = {
+			...exerciseRef(),
+			images: [],
+			videos: [
+				{
+					id: 7,
+					videoUrl: 'https://wger.de/media/v.mp4',
+					thumbnailUrl: null,
+					isMain: true,
+					attribution: { author: 'A', licenceShortName: 'CC', licenceUrl: '' }
+				}
+			]
+		};
+		await cache.putExercise(cachedExerciseFromRef(INSTANCE, exercise, NOW));
+		const got = await cache.getExercise(exerciseCacheKey(INSTANCE, 50));
+		expect(got?.videos).toEqual(exercise.videos);
+
+		const legacy = { ...cachedExerciseFromRef(INSTANCE, exerciseRef(), NOW) } as Record<string, unknown>;
+		delete legacy.videos;
+		expect(parseCachedExercise(legacy)?.videos).toEqual([]);
+		expect(parseCachedExercise({ ...legacy, videos: [{ id: 'x' }] })).toBeNull();
 	});
 
 	test('round-trips an image blob with author and licence beside it', async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { matchScore, normalizeExerciseName, rankMatches } from './match.ts';
+import { matchScore, normalizeExerciseName, rankMatches, rankMatchesByMedia } from './match.ts';
 
 const CANDIDATES = [
 	{ id: 1, name: 'Barbell Bench Press' },
@@ -49,5 +49,51 @@ describe('rankMatches', () => {
 		expect(rankMatches('bench', CANDIDATES, { limit: 1 })).toHaveLength(1);
 		expect(rankMatches('pullup', CANDIDATES)[0].exercise.name).toBe('Pull-Up');
 		expect(rankMatches('chinup', CANDIDATES)[0].exercise.name).toBe('Chin-Up');
+	});
+});
+
+describe('rankMatchesByMedia', () => {
+	const counts =
+		(exercise: { pictures: number; videos?: number }) =>
+		({ pictures: exercise.pictures, videos: exercise.videos ?? 0 });
+
+	test('a picture-bearing match beats a better name match without pictures', () => {
+		const ranked = rankMatchesByMedia(
+			'bench press',
+			[
+				{ id: 1, name: 'Bench Press', pictures: 0 },
+				{ id: 2, name: 'Bench Press Dumbbell Fly', pictures: 1 }
+			],
+			counts
+		);
+		expect(ranked[0].exercise.id).toBe(2);
+		expect(ranked[0].score).toBeLessThan(1);
+		expect(ranked[1].exercise.id).toBe(1);
+	});
+
+	test('pictures rank above videos, and videos above nothing', () => {
+		const ranked = rankMatchesByMedia(
+			'bench press',
+			[
+				{ id: 1, name: 'Bench Press', pictures: 0 },
+				{ id: 2, name: 'Bench Press', pictures: 0, videos: 2 },
+				{ id: 3, name: 'Bench Press', pictures: 1 }
+			],
+			counts
+		);
+		expect(ranked.map((match) => match.exercise.id)).toEqual([3, 2, 1]);
+	});
+
+	test('keeps the name score order among equally media-bearing matches', () => {
+		const ranked = rankMatchesByMedia(
+			'bench press',
+			[
+				{ id: 1, name: 'Bench Press Dumbbell Fly', pictures: 1 },
+				{ id: 2, name: 'Barbell Bench Press', pictures: 1 }
+			],
+			counts
+		);
+		expect(ranked[0].exercise.id).toBe(2);
+		expect(ranked[0].score).toBeGreaterThan(ranked[1].score);
 	});
 });
