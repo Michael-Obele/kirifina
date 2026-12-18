@@ -20,6 +20,7 @@ import {
 	validateBodyInput,
 	validateBodyRecordCandidate,
 	validateJournalInput,
+	withProfileChanges,
 	withUnitsPreference
 } from './body';
 import {
@@ -394,6 +395,20 @@ describe('profile units', () => {
 		const created = buildDefaultProfile('imperial', meta());
 		expect(created.unitsPreference).toBe('imperial');
 		expect(created.weeklyGoal).toBe(0);
+	});
+
+	test('one profile save applies name, goal and units with a single version bump', () => {
+		const original = profile('2026-01-01T00:00:00.000Z', 'metric', '000000000001');
+		const changed = withProfileChanges(
+			original,
+			{ displayName: 'Sam', weeklyGoal: 4, unitsPreference: 'imperial' },
+			'2026-12-10T00:00:00.000Z'
+		);
+		expect(changed.displayName).toBe('Sam');
+		expect(changed.weeklyGoal).toBe(4);
+		expect(changed.unitsPreference).toBe('imperial');
+		expect(changed.version).toBe(2);
+		expect(changed.updatedAt).toBe('2026-12-10T00:00:00.000Z');
 	});
 });
 

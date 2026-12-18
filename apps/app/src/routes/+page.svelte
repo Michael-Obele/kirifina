@@ -69,6 +69,7 @@
 
 	const units = $derived(profile?.unitsPreference ?? 'metric');
 	const unit = $derived(displayUnitLabel(units));
+	const hasRoutines = $derived(routines.length > 0);
 	const dayNameById = $derived(new Map(routineDays.map((day) => [day.id, day.name])));
 	const dashboard = $derived.by(() => {
 		if (status !== 'ready') return null;
@@ -249,14 +250,14 @@
 	}
 
 	function formatDuration(durationSec: number): string {
-		const minutes = Math.round(durationSec / 60);
-		return count(minutes) + ' min';
+		if (!Number.isFinite(durationSec) || durationSec < 60) return '<1 min';
+		return count(Math.round(durationSec / 60)) + ' min';
 	}
 
 	function stripHref(entry: WeekdayEntry): string {
 		if (entry.trained) return '/history';
 		if (entry.isToday) return dashboard?.nextRoutineDay?.routineHref ?? '/train';
-		if (entry.isFuture) return '/train/routines';
+		if (entry.isFuture) return hasRoutines ? '/train/routines' : '/train';
 		return '/history';
 	}
 
@@ -276,7 +277,7 @@
 					'. Open history'
 			);
 		} else if (entry.isFuture) {
-			parts.push('coming up. Open routines');
+			parts.push(hasRoutines ? 'coming up. Open routines' : 'coming up. Open Train');
 		} else if (entry.isToday) {
 			parts.push('not trained yet. Open it in Train');
 		} else {
@@ -359,7 +360,9 @@
 				<Flame aria-hidden="true" />
 				<span class="tabular-nums">
 					{dash.streak.current === 0
-						? 'No streak yet'
+						? dash.countableWorkoutCount > 0
+							? '0-day streak'
+							: 'No streak yet'
 						: count(dash.streak.current) + '-day streak'}
 				</span>
 				<span class="text-muted-foreground tabular-nums">best {count(dash.streak.longest)}</span>
@@ -436,8 +439,9 @@
 						Let's log your first workout
 					</h2>
 					<Card.Description class="text-base leading-relaxed">
-						Finish one workout in Train and Today fills itself in: your week goal, streak, volume
-						and records — all worked out from your logged sets, nothing invented.
+						Finish one workout in Train and Today fills itself in: your week goal, streak and
+						volume, all worked out from your logged sets, nothing invented. Records appear once
+						there is an earlier mark to beat.
 					</Card.Description>
 				</Card.Header>
 				<Card.Footer>
@@ -652,9 +656,17 @@
 								more to go this week ·
 								<span class="tabular-nums">{count(dash.weekGoal.percent)}%</span> there.
 							{/if}
-							{dash.weekGoal.isDefaultGoal
-								? ' Default goal — change it in Settings.'
-								: ' Your profile goal.'}
+							{#if dash.weekGoal.isDefaultGoal}
+								{' '}Default goal — change it in
+								<a
+									href="/more"
+									class="font-medium text-primary-text underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+								>
+									More
+								</a>.
+							{:else}
+								{' '}Your profile goal.
+							{/if}
 						</p>
 					</Card.Content>
 				</Card.Root>
@@ -677,8 +689,7 @@
 						</p>
 						<p class="mt-3 text-sm leading-relaxed text-muted-foreground">
 							Longest streak: <span class="tabular-nums">{count(dash.streak.longest)}</span>
-							{word(dash.streak.longest, 'day')}.{#if dash.trainedToday}
-								Trained today counts.{/if}
+							{word(dash.streak.longest, 'day')}.{#if dash.trainedToday}{' '}Trained today counts.{/if}
 						</p>
 					</Card.Content>
 					<Card.Footer>

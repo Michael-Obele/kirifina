@@ -27,6 +27,7 @@
 		calculateCalorieTarget,
 		calculateHeartRateZones,
 		calculateMacroSplit,
+		HEART_RATE_ZONES_BOUNDARY_NOTE,
 		calculateMaintenanceCalories,
 		calculateOneRepMax,
 		calculatePace,
@@ -603,16 +604,12 @@
 				const r = calculateHeartRateZones({ maxHeartRateBpm: num('maxHeartRateBpm') });
 				if (!r.ok) return { lines: null, errors: r.errors };
 				return {
-					lines: r.value.zones.map(
-						(z) =>
-							z.name +
-							': ' +
-							z.bpmLabel +
-							' (' +
-							z.percentLabel +
-							'). ' +
-							z.boundaryNote
-					),
+					lines: [
+						...r.value.zones.map(
+							(z) => z.name + ': ' + z.bpmLabel + ' (' + z.percentLabel + ')'
+						),
+						'Boundary rule: ' + HEART_RATE_ZONES_BOUNDARY_NOTE
+					],
 					errors: {}
 				};
 			}
@@ -712,7 +709,7 @@ const copyText = $derived(
 
 <div class="w-full">
 	<Button href="/more/tools" variant="ghost" class="min-h-11 px-3 text-base">
-		<ArrowLeft aria-hidden="true" /> All tools
+		<ArrowLeft aria-hidden="true" /> Back to Tools
 	</Button>
 
 	{#if entry === undefined}
@@ -727,7 +724,7 @@ const copyText = $derived(
 				</Card.Description>
 			</Card.Header>
 			<Card.Footer>
-				<Button href="/more/tools" class="min-h-11 px-4 text-base">Back to tools</Button>
+				<Button href="/more" variant="outline" class="min-h-11 px-4 text-base">Back to More</Button>
 			</Card.Footer>
 		</Card.Root>
 	{:else if !ready}

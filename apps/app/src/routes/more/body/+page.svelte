@@ -74,6 +74,15 @@
 	const trends = $derived(bodyTrends(records));
 	const editing = $derived(editingId !== null);
 	const formUnitLabel = $derived(displayUnitForKind(formKind, units));
+	const formUnitName = $derived(
+		formKind === 'weight'
+			? units === 'imperial'
+				? 'pounds (lb)'
+				: 'kilograms (kg)'
+			: units === 'imperial'
+				? 'inches (in)'
+				: 'centimetres (cm)'
+	);
 
 	function revokePhotoUrls(urls: Record<string, string>): void {
 		for (const url of Object.values(urls)) URL.revokeObjectURL(url);
@@ -350,7 +359,7 @@
 <div class="w-full">
 	<p class="text-sm font-semibold uppercase tracking-widest text-primary-text">
 		<a href="/more" class="inline-flex min-h-11 items-center gap-2 text-primary-text hover:underline">
-			<ArrowLeft aria-hidden="true" class="size-5" /> More
+			<ArrowLeft aria-hidden="true" class="size-5" /> Back to More
 		</a>
 	</p>
 	<h1 class="mt-2 font-heading text-4xl font-semibold uppercase leading-none tracking-wide sm:text-5xl">
@@ -410,7 +419,7 @@
 					{editing ? 'Edit record' : 'Add a record'}
 				</Card.Title>
 				<Card.Description class="text-base">
-					Enter the value in {formUnitLabel}. It is stored in
+					Enter the value in {formUnitName}. It is stored in
 					{formKind === 'weight' ? 'kilograms' : 'centimetres'} so every device shows the same records.
 				</Card.Description>
 			</Card.Header>
@@ -468,7 +477,7 @@
 								<p id="body-value-error" role="alert" class="mt-2 text-sm leading-snug text-destructive">{fieldErrors.value}</p>
 							{:else}
 								<p id="body-value-hint" class="mt-2 text-sm leading-snug text-muted-foreground">
-									In {formUnitLabel}, stored as {formKind === 'weight' ? 'kilograms' : 'centimetres'}.
+									In {formUnitName}, stored as {formKind === 'weight' ? 'kilograms' : 'centimetres'}.
 								</p>
 							{/if}
 						</div>

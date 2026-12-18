@@ -11,6 +11,8 @@ import { checkNumber, fail, hasErrors, ok, type Outcome } from './shared.ts';
 export const HEART_RATE_ZONES_FORMULA_NAME = 'Zone bpm = percentage x maximum heart rate';
 export const HEART_RATE_ZONES_EXPLANATION =
 	'Heart-rate zones split effort from easy recovery to maximum by share of your top heart rate. Zone 2 is conversation-pace aerobic work; zones 4 and 5 are hard efforts to use in short doses. A measured max beats any age formula.';
+export const HEART_RATE_ZONES_BOUNDARY_NOTE =
+	'Boundaries are low-inclusive and high-exclusive: a bpm at a boundary belongs to the higher zone, except zone 5, which includes your maximum.';
 
 export interface HeartRateZonesInput {
 	maxHeartRateBpm: number;
@@ -27,7 +29,6 @@ export interface HeartRateZone {
 	bpmLabel: string;
 	/** e.g. '50 to below 60% of max' (zone 5: '90 to 100% of max'). */
 	percentLabel: string;
-	boundaryNote: string;
 }
 
 export interface HeartRateZonesValue {
@@ -72,10 +73,7 @@ export function calculateHeartRateZones(
 					: lowBpm + ' to below ' + highBpm + ' bpm',
 				percentLabel: isTop
 					? zone.low + ' to ' + zone.high + '% of max'
-					: zone.low + ' to below ' + zone.high + '% of max',
-				boundaryNote: isTop
-					? 'Low end included, high end included (maximum).'
-					: 'Low end included, high end excluded: a bpm at the top boundary belongs to the next zone.'
+					: zone.low + ' to below ' + zone.high + '% of max'
 			};
 		})
 	});

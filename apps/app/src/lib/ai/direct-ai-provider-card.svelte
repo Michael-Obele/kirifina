@@ -43,13 +43,14 @@
 	let removeError = $state<string | null>(null);
 	let testing = $state(false);
 	let testResult = $state<{ ok: boolean; message: string } | null>(null);
-	let announcement = $state('');
 
 	function describeCause(cause: unknown): string {
 		return cause instanceof Error ? cause.message : String(cause);
 	}
 
 	async function load(): Promise<void> {
+		loading = true;
+		loadError = '';
 		try {
 			const store = getDirectAIProviderStore();
 			platformKind = store.kind;
@@ -125,7 +126,6 @@
 							? ' Because the endpoint changed, direct consent was reset — review it on the Routines screen before the next direct draft.'
 							: '')
 					: 'Server mode saved. Drafts go through your Kirifina server again.';
-			announcement = savedMessage;
 		} catch (cause) {
 			fieldError =
 				'Direct AI settings could not be saved on this device (' +
@@ -156,13 +156,11 @@
 			testResult = result.ok
 				? { ok: true, message: result.message }
 				: { ok: false, message: result.message };
-			announcement = result.message;
 		} catch {
 			testResult = {
 				ok: false,
 				message: 'The connection test could not finish. Check the base URL and try again.'
 			};
-			announcement = testResult.message;
 		} finally {
 			testing = false;
 		}
@@ -191,7 +189,7 @@
 			storedBaseURL = '';
 			hasStored = false;
 			showRemoveConfirm = false;
-			announcement =
+			savedMessage =
 				'Direct AI provider settings removed from this device. Server mode is selected again; drafts go through your Kirifina server.';
 		} catch (cause) {
 			removeError =
@@ -216,8 +214,6 @@
 		</Card.Description>
 	</Card.Header>
 	<Card.Content>
-		<p class="sr-only" role="status" aria-live="polite">{announcement}</p>
-
 		{#if loading}
 			<div aria-busy="true" aria-label="Loading direct AI provider settings" class="w-full">
 				<div class="h-20 animate-pulse rounded-lg bg-muted motion-reduce:animate-none" aria-hidden="true"></div>

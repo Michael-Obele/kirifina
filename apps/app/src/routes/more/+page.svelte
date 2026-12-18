@@ -1,29 +1,43 @@
 <script lang="ts">
-	import { Calculator, DatabaseBackup, NotebookPen, RotateCcw, Ruler, ScrollText, Server } from '@lucide/svelte';
+	import { Calculator, DatabaseBackup, NotebookPen, Ruler, ScrollText, Server } from '@lucide/svelte';
 	import type { Profile, UnitsPreference } from '@kirifina/shared';
 	import * as Card from '$lib/components/ui/card/index.js';
 	import { Button } from '$lib/components/ui/button/index.js';
+	import { Input } from '$lib/components/ui/input/index.js';
+	import { Label } from '$lib/components/ui/label/index.js';
 	import { profiles as profilesRepo } from '#lib/data/repository.ts';
 	import {
 		buildDefaultProfile,
 		freshMeta,
 		resolveProfile,
-		withUnitsPreference
+		withProfileChanges
 	} from '$lib/body/body';
 	import { unitsPreferenceLabel } from '$lib/body/units';
 
 	type MoreStatus = 'loading' | 'ready' | 'error';
 
+	const WEEK_GOAL_OPTIONS = [1, 2, 3, 4, 5, 6, 7] as const;
+
 	let status = $state<MoreStatus>('loading');
 	let profile = $state.raw<Profile | null>(null);
-	let units = $state<UnitsPreference>('metric');
+	let nameDraft = $state('');
+	let goalDraft = $state(0);
+	let unitsDraft = $state<UnitsPreference>('metric');
 	let saving = $state(false);
 	let errorMessage = $state<string | null>(null);
 	let saveError = $state<string | null>(null);
+	let nameError = $state<string | null>(null);
 	let announcement = $state('');
 	let corruptRowCount = $state(0);
 	let reloadCount = $state(0);
 	let loadGeneration = 0;
+
+	const dirty = $derived(
+		profile === null ||
+			nameDraft.trim() !== profile.displayName ||
+			goalDraft !== profile.weeklyGoal ||
+			unitsDraft !== profile.unitsPreference
+	);
 
 	async function loadMore(): Promise<void> {
 		const generation = ++loadGeneration;
@@ -31,13 +45,16 @@
 		status = 'loading';
 		errorMessage = null;
 		saveError = null;
+		nameError = null;
 		corruptRowCount = 0;
 		try {
 			const profileResult = await profilesRepo.list();
 			if (!isCurrent()) return;
 			corruptRowCount = profileResult.corrupt.length;
 			profile = resolveProfile(profileResult.records);
-			units = profile?.unitsPreference ?? 'metric';
+			nameDraft = profile?.displayName ?? '';
+			goalDraft = profile?.weeklyGoal ?? 0;
+			unitsDraft = profile?.unitsPreference ?? 'metric';
 			status = 'ready';
 		} catch (cause) {
 			if (!isCurrent()) return;
@@ -51,31 +68,66 @@
 		void loadMore();
 	});
 
-	async function chooseUnits(next: UnitsPreference): Promise<void> {
-		// With no saved profile the metric button only shows the default,
-		// so choosing it must still save an explicit profile instead of
-		// early-returning on the default value.
-		if (saving || (next === units && profile !== null)) return;
-		saving = true;
+	function chooseGoal(value: number): void {
+		if (saving) return;
+		goalDraft = value;
+		announcement = '';
+	}
+
+	function chooseUnits(next: UnitsPreference): void {
+		if (saving) return;
+		unitsDraft = next;
+		announcement = '';
+	}
+
+	async function saveProfile(event: SubmitEvent): Promise<void> {
+		event.preventDefault();
+		if (saving) return;
+		nameError = null;
 		saveError = null;
 		announcement = '';
+		const trimmedName = nameDraft.trim();
+		if (trimmedName.length === 0) {
+			nameError = 'Enter a name to show on Today.';
+			document.getElementById('profile-name')?.focus();
+			return;
+		}
+		saving = true;
 		try {
 			const nowIso = new Date().toISOString();
 			const saved =
 				profile === null
-					? await profilesRepo.put(
-							buildDefaultProfile(next, freshMeta(crypto.randomUUID(), nowIso))
-						)
-					: await profilesRepo.put(withUnitsPreference(profile, next, nowIso));
+					? await profilesRepo.put({
+							...buildDefaultProfile(unitsDraft, freshMeta(crypto.randomUUID(), nowIso)),
+							displayName: trimmedName,
+							weeklyGoal: goalDraft
+						})
+					: await profilesRepo.put(
+							withProfileChanges(
+								profile,
+								{
+									displayName: trimmedName,
+									weeklyGoal: goalDraft,
+									unitsPreference: unitsDraft
+								},
+								nowIso
+							)
+						);
 			profile = saved;
-			units = saved.unitsPreference;
+			nameDraft = saved.displayName;
+			goalDraft = saved.weeklyGoal;
+			unitsDraft = saved.unitsPreference;
 			announcement =
-				'Units saved. Loads and body records now show in ' +
-				unitsPreferenceLabel(units) +
-				'. Stored values stay metric.';
+				'Profile saved on this device. Loads and body records show in ' +
+				unitsPreferenceLabel(saved.unitsPreference).toLowerCase() +
+				(saved.weeklyGoal >= 1 && saved.weeklyGoal <= 7
+					? ', and your weekly goal is ' +
+						saved.weeklyGoal +
+						(saved.weeklyGoal === 1 ? ' workout.' : ' workouts.')
+					: ', with the default weekly goal of 3.');
 		} catch (cause) {
 			saveError =
-				'Units could not be saved on this device. ' +
+				'Profile could not be saved on this device. ' +
 				(cause instanceof Error ? cause.message : String(cause));
 		} finally {
 			saving = false;
@@ -89,11 +141,9 @@
 		More
 	</h1>
 	<p class="mt-4 max-w-prose text-base leading-relaxed text-muted-foreground">
-		Your body records, journal and display units live here. Everything works offline on this
-		device.
+		Your profile, body records, journal and display units live here. Everything works offline
+		on this device.
 	</p>
-
-	<p class="sr-only" role="status" aria-live="polite">{announcement}</p>
 
 	{#if status === 'loading'}
 		<div aria-busy="true" aria-label="Loading settings" class="mt-6">
@@ -110,7 +160,7 @@
 			</Card.Header>
 			<Card.Footer>
 				<Button type="button" onclick={() => (reloadCount += 1)} class="min-h-11 px-4 text-base">
-					<RotateCcw aria-hidden="true" /> Try reading again
+					Try reading again
 				</Button>
 			</Card.Footer>
 		</Card.Root>
@@ -130,52 +180,110 @@
 
 		<Card.Root class="mt-6 w-full">
 			<Card.Header>
-				<Card.Title class="font-heading text-2xl uppercase tracking-wide">Units</Card.Title>
+				<Card.Title class="font-heading text-2xl uppercase tracking-wide">Profile</Card.Title>
 				<Card.Description class="text-base">
-					How loads, weight and measurements are shown everywhere: the live session, History,
-					Progress and Body. Saved values stay in kilograms and centimetres, so switching units
-					never changes what is stored.
+					Your name on Today, the weekly goal Progress measures, and the units every screen
+					shows. Saved on this device only.
 				</Card.Description>
 			</Card.Header>
 			<Card.Content>
-				<div class="flex flex-col gap-3 sm:flex-row" role="group" aria-label="Display units">
-					<Button
-						type="button"
-						variant={units === 'metric' ? 'default' : 'outline'}
-						aria-pressed={units === 'metric'}
-						disabled={saving}
-						onclick={() => void chooseUnits('metric')}
-						class="min-h-11 flex-1 px-4 text-base"
-					>
-						Kilograms and centimetres
-					</Button>
-					<Button
-						type="button"
-						variant={units === 'imperial' ? 'default' : 'outline'}
-						aria-pressed={units === 'imperial'}
-						disabled={saving}
-						onclick={() => void chooseUnits('imperial')}
-						class="min-h-11 flex-1 px-4 text-base"
-					>
-						Pounds and inches
-					</Button>
-				</div>
-				<p class="mt-3 text-base leading-relaxed text-muted-foreground">
-					{#if profile === null}
-						No units saved yet, so kilograms and centimetres are shown. Choosing above saves
-						your setting on this device.
-					{:else}
-						Currently showing {unitsPreferenceLabel(units).toLowerCase()}.
+				<form onsubmit={saveProfile} novalidate class="flex flex-col gap-6">
+					<div class="max-w-md">
+						<Label for="profile-name" class="text-base font-medium">Display name</Label>
+						<Input
+							id="profile-name"
+							type="text"
+							autocomplete="nickname"
+							bind:value={nameDraft}
+							disabled={saving}
+							aria-invalid={nameError !== null}
+							aria-describedby={nameError !== null ? 'profile-name-error' : 'profile-name-hint'}
+							class="mt-2 min-h-11 text-base"
+						/>
+						{#if nameError}
+							<p id="profile-name-error" role="alert" class="mt-2 text-sm leading-snug text-destructive">
+								{nameError}
+							</p>
+						{:else}
+							<p id="profile-name-hint" class="mt-2 text-sm leading-snug text-muted-foreground">
+								Used in the greeting on Today.
+							</p>
+						{/if}
+					</div>
+
+					<fieldset>
+						<legend class="text-base font-medium">Weekly goal</legend>
+						<p class="mt-1 text-sm leading-snug text-muted-foreground">
+							How many workouts a week you aim for. With none chosen, Kirifina uses a default
+							of 3.
+						</p>
+						<div class="mt-3 flex flex-wrap gap-2" role="group" aria-label="Weekly goal, workouts per week">
+							{#each WEEK_GOAL_OPTIONS as option (option)}
+								<Button
+									type="button"
+									variant={goalDraft === option ? 'default' : 'outline'}
+									aria-pressed={goalDraft === option}
+									disabled={saving}
+									onclick={() => chooseGoal(option)}
+									class="min-h-11 min-w-11 px-4 text-base tabular-nums"
+								>
+									{option}
+								</Button>
+							{/each}
+						</div>
+						<p class="mt-2 text-sm leading-snug text-muted-foreground">
+							{goalDraft >= 1
+								? goalDraft + (goalDraft === 1 ? ' workout' : ' workouts') + ' a week.'
+								: 'No goal chosen yet; the default of 3 applies.'}
+						</p>
+					</fieldset>
+
+					<fieldset>
+						<legend class="text-base font-medium">Units</legend>
+						<p class="mt-1 text-sm leading-snug text-muted-foreground">
+							How loads, weight and measurements are shown everywhere: the live session,
+							History, Progress and Body. Saved values stay in kilograms and centimetres, so
+							switching units never changes what is stored.
+						</p>
+						<div class="mt-3 flex flex-col gap-3 sm:flex-row" role="group" aria-label="Display units">
+							<Button
+								type="button"
+								variant={unitsDraft === 'metric' ? 'default' : 'outline'}
+								aria-pressed={unitsDraft === 'metric'}
+								disabled={saving}
+								onclick={() => chooseUnits('metric')}
+								class="min-h-11 flex-1 px-4 text-base"
+							>
+								Kilograms and centimetres
+							</Button>
+							<Button
+								type="button"
+								variant={unitsDraft === 'imperial' ? 'default' : 'outline'}
+								aria-pressed={unitsDraft === 'imperial'}
+								disabled={saving}
+								onclick={() => chooseUnits('imperial')}
+								class="min-h-11 flex-1 px-4 text-base"
+							>
+								Pounds and inches
+							</Button>
+						</div>
+					</fieldset>
+
+					{#if saveError}
+						<p role="alert" class="rounded-lg border border-destructive bg-destructive/10 px-4 py-3 text-base text-destructive">
+							{saveError}
+						</p>
 					{/if}
-				</p>
-				{#if saving}
-					<p class="mt-2 text-base text-muted-foreground" aria-busy="true">Saving units…</p>
-				{/if}
-				{#if saveError}
-					<p role="alert" class="mt-3 rounded-lg border border-destructive bg-destructive/10 px-4 py-3 text-base text-destructive">
-						{saveError}
-					</p>
-				{/if}
+
+					<div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+						<Button type="submit" disabled={saving || !dirty} class="min-h-11 px-5 text-base">
+							{saving ? 'Saving…' : 'Save profile'}
+						</Button>
+						<p role="status" aria-live="polite" class="text-sm leading-snug text-muted-foreground">
+							{announcement}
+						</p>
+					</div>
+				</form>
 			</Card.Content>
 		</Card.Root>
 

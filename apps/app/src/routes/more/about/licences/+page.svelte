@@ -66,7 +66,7 @@
 
 <div class="w-full">
 	<Button href="/more/about" variant="outline" class="min-h-11 px-4 text-base">
-		<ArrowLeft aria-hidden="true" /> About
+		<ArrowLeft aria-hidden="true" /> Back to About
 	</Button>
 
 	<p class="mt-6 text-sm font-semibold uppercase tracking-widest text-primary-text">About</p>
@@ -77,7 +77,7 @@
 		Kirifina code is all rights reserved (see About). Everything below is a third-party work
 		shipped in this app under its own licence, with the full licence text bundled in the app —
 		reading this screen needs no network; the online links are for convenience only.
-		{INVENTORY_COUNTS.shippedWeb} shipped packages and {INVENTORY_COUNTS.artFiles} artwork
+		{RUNTIME_ENTRIES.length} runtime packages shipped in this app and {INVENTORY_COUNTS.artFiles} artwork
 		frames are covered by the generated inventory in the source repository
 		(docs/licences/inventory.json).
 	</p>

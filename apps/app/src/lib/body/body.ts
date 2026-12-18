@@ -493,15 +493,29 @@ export function buildDefaultProfile(units: UnitsPreference, meta: RecordMetaInpu
 	};
 }
 
+export type ProfileChanges = Partial<
+	Pick<Profile, 'displayName' | 'unitsPreference' | 'weeklyGoal'>
+>;
+
+/** Apply profile field changes as one versioned update, so saving a
+ * name, goal and units together bumps the version once. */
+export function withProfileChanges(
+	profile: Profile,
+	changes: ProfileChanges,
+	nowIso: string
+): Profile {
+	return {
+		...profile,
+		...changes,
+		version: profile.version + 1,
+		updatedAt: nowIso
+	};
+}
+
 export function withUnitsPreference(
 	profile: Profile,
 	units: UnitsPreference,
 	nowIso: string
 ): Profile {
-	return {
-		...profile,
-		unitsPreference: units,
-		version: profile.version + 1,
-		updatedAt: nowIso
-	};
+	return withProfileChanges(profile, { unitsPreference: units }, nowIso);
 }

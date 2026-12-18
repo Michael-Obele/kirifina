@@ -3,12 +3,16 @@
 	import * as Card from '$lib/components/ui/card/index.js';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import BrandMark from '$lib/components/brand-mark.svelte';
-	import { APP_VERSION, INVENTORY_COUNTS } from '$lib/licences/licence-data.generated.ts';
+	import {
+		APP_VERSION,
+		INVENTORY_COUNTS,
+		RUNTIME_ENTRIES
+	} from '$lib/licences/licence-data.generated.ts';
 </script>
 
 <div class="w-full">
 	<Button href="/more" variant="outline" class="min-h-11 px-4 text-base">
-		<ArrowLeft aria-hidden="true" /> Settings
+		<ArrowLeft aria-hidden="true" /> Back to More
 	</Button>
 
 	<p class="mt-6 text-sm font-semibold uppercase tracking-widest text-primary-text">About</p>
@@ -54,11 +58,8 @@
 		<Card.Content>
 			<dl class="grid grid-cols-1 gap-3 text-base sm:grid-cols-3">
 				<div>
-					<dt class="font-semibold">Shipped packages</dt>
-					<dd class="text-muted-foreground">
-						{INVENTORY_COUNTS.shippedWeb} ({INVENTORY_COUNTS.runtime} runtime in the full
-						inventory)
-					</dd>
+					<dt class="font-semibold">Runtime packages in this app</dt>
+					<dd class="text-muted-foreground">{RUNTIME_ENTRIES.length}</dd>
 				</div>
 				<div>
 					<dt class="font-semibold">Exercise artwork</dt>
@@ -68,7 +69,10 @@
 				</div>
 				<div>
 					<dt class="font-semibold">Lockfile packages inventoried</dt>
-					<dd class="text-muted-foreground">{INVENTORY_COUNTS.lockfilePackages}</dd>
+					<dd class="text-muted-foreground">
+						{INVENTORY_COUNTS.lockfilePackages} ({INVENTORY_COUNTS.runtime} runtime in the
+						full inventory, {INVENTORY_COUNTS.dev} development-only)
+					</dd>
 				</div>
 			</dl>
 		</Card.Content>

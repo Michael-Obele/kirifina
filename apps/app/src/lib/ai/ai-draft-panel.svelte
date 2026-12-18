@@ -378,6 +378,19 @@
 		});
 	}
 
+	/** Re-run the availability checks and say what happened: the old
+	 * button only bumped the reload counter, so an unchanged blocked
+	 * panel looked like nothing happened. */
+	async function recheck(): Promise<void> {
+		if (phase === 'loading') return;
+		announcement = 'Checking again…';
+		await loadPanel();
+		announcement =
+			phase === 'blocked'
+				? 'Checked again: still blocked. The reason above still applies.'
+				: 'Checked again: the block is cleared.';
+	}
+
 	async function grantConsent(): Promise<void> {
 		if (consentBusy) return;
 		if (aiMode === 'direct') {
@@ -482,7 +495,6 @@
 			if (savedServerUrl === null) {
 				modeBlocker =
 					'Server mode needs a saved server address. Everything you typed is kept here: connect a server under More > Server connection, or switch back to Direct API. Nothing has been sent.';
-				announcement = modeBlocker;
 				return;
 			}
 			loadPanel();
@@ -607,14 +619,12 @@
 			draftError = described;
 			if (described.kind === 'consent_required') {
 				phase = 'consent';
-			} else {
-				// Every other failure (not configured, turned off,
-				// sign-in expired, provider error, ...) stays inline
-				// on the filled form: the user's entries remain
-				// mounted and editable, with a way back via retrying
-				// or the manual builder in the alert.
-				announcement = described.title + '. ' + described.message;
 			}
+			// Every other failure (not configured, turned off, sign-in
+			// expired, provider error, ...) stays inline on the filled form
+			// as an alert: the user's entries remain mounted and editable,
+			// with a way back via retrying or the manual builder. The alert
+			// announces itself; repeating it in the live region says it twice.
 		} finally {
 			requesting = false;
 		}
@@ -763,8 +773,6 @@
 		savedRoutineId = records.routine.id;
 		savedRoutineName = records.routine.name;
 		phase = 'saved';
-		announcement =
-			'Saved as a new routine: ' + records.routine.name + '. It is a normal routine you can edit, start and delete like any other.';
 		onSaved?.();
 	}
 </script>
@@ -812,7 +820,7 @@
 						<Server aria-hidden="true" /> {blockedKind === 'direct-unconfigured' ? 'Direct AI provider settings' : 'Server connection and consent'}
 					</Button>
 				{/if}
-				<Button type="button" variant="outline" onclick={() => (reloadCount += 1)} class="min-h-11 w-full px-4 text-base sm:w-auto">
+				<Button type="button" variant="outline" onclick={() => void recheck()} class="min-h-11 w-full px-4 text-base sm:w-auto">
 					<RotateCcw aria-hidden="true" /> Check again
 				</Button>
 			</div>
@@ -834,9 +842,9 @@
 					</li>
 										{#if aiMode === 'direct'}
 						<li>
-							Your API key, stored only on this device in its secure store, sent only to
-							the endpoint you configured as its API key. It never goes to a Kirifina
-							server, sync, backups or exports.
+							Your API key, stored only on this device in its secure store, is sent only
+							to the endpoint you configured. It never goes to a Kirifina server, sync,
+							backups or exports.
 						</li>
 					{:else}
 						<li>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import {
+		ArrowLeft,
 		ChartColumn,
 		Dumbbell,
 		Flame,
@@ -37,7 +38,10 @@
 </script>
 
 <div class="w-full">
-	<p class="text-sm font-semibold uppercase tracking-widest text-primary-text">More · Tools</p>
+	<Button href="/more" variant="ghost" class="min-h-11 px-3 text-base">
+		<ArrowLeft aria-hidden="true" /> Back to More
+	</Button>
+	<p class="mt-2 text-sm font-semibold uppercase tracking-widest text-primary-text">More · Tools</p>
 	<h1 class="mt-2 font-heading text-4xl font-semibold uppercase leading-none tracking-wide sm:text-5xl">
 		Tools
 	</h1>

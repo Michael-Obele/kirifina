@@ -369,7 +369,15 @@
 								: count(goalProgress.remaining) +
 									(goalProgress.remaining === 1 ? ' workout' : ' workouts') +
 									' to go this week.'}
-							{goalInfo.isDefault ? ' Default goal of 3, since none is set in your profile.' : ''}
+							{#if goalInfo.isDefault}
+								{' '}Default goal of 3, since none is set in your profile. Change it in
+								<a
+									href="/more"
+									class="font-medium text-primary-text underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+								>
+									More
+								</a>.
+							{/if}
 						</Card.Description>
 					</Card.Header>
 					<Card.Content>

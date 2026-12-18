@@ -46,6 +46,8 @@
 	let serverUrlInput = $state('');
 	let urlError = $state<string | null>(null);
 	let savingUrl = $state(false);
+	let checkingConnection = $state(false);
+	let lastCheckedAt = $state<Date | null>(null);
 
 	let email = $state('');
 	let password = $state('');
@@ -124,6 +126,8 @@
 						? { kind: 'unverified' }
 						: { kind: 'unreachable' };
 				loadError = describeCause(cause);
+			} finally {
+				if (isCurrent()) lastCheckedAt = new Date();
 			}
 			status = 'ready';
 		} catch (cause) {
@@ -137,6 +141,43 @@
 		void reloadCount;
 		void loadPage();
 	});
+
+	function connectionSummary(state: ObservedConnection | null): string {
+		if (state === null) return 'checking connection';
+		if (state.kind === 'connected') return 'connected as ' + state.email;
+		if (state.kind === 'unreachable') return 'server unreachable';
+		if (state.kind === 'unverified') return 'server answered but could not be verified';
+		if (state.kind === 'reachable-signed-out') return 'server reachable, not signed in';
+		return 'no server connected';
+	}
+
+	function formatCheckedAt(value: Date): string {
+		return new Intl.DateTimeFormat(undefined, { timeStyle: 'short' }).format(value);
+	}
+
+	/** Re-check the saved address without blanking the page, and say the
+	 * result out loud: the old button only re-ran the whole load, so an
+	 * unchanged state looked like nothing happened. */
+	async function checkConnection(): Promise<void> {
+		if (checkingConnection || settings?.serverUrl == null) return;
+		checkingConnection = true;
+		loadError = null;
+		try {
+			const observed = await observeConnection(clientFor(settings.serverUrl));
+			connection = observed;
+			announcement = 'Connection checked: ' + connectionSummary(observed) + '.';
+		} catch (cause) {
+			connection =
+				cause instanceof ServerClientError && !cause.unreachable
+					? { kind: 'unverified' }
+					: { kind: 'unreachable' };
+			loadError = describeCause(cause);
+			announcement = 'Connection checked: ' + connectionSummary(connection) + '.';
+		} finally {
+			lastCheckedAt = new Date();
+			checkingConnection = false;
+		}
+	}
 
 async function saveUrl(): Promise<void> {
 		if (savingUrl) return;
@@ -157,6 +198,7 @@ async function saveUrl(): Promise<void> {
 			connection = null;
 			await refreshCounts();
 			connection = observed;
+			lastCheckedAt = new Date();
 			announcement =
 				connection.kind === 'connected'
 					? 'Server saved and connected as ' + connection.email + '.'
@@ -178,6 +220,15 @@ async function saveUrl(): Promise<void> {
 		announcement = '';
 		if (settings?.serverUrl === null || settings === null) {
 			authError = 'Enter and save a server address first.';
+			await tick();
+			document.getElementById('server-url')?.focus();
+			return;
+		}
+		// Never blame the email or password when the server itself could
+		// not be verified: the address is the thing to check first.
+		if (connection?.kind === 'unverified') {
+			authError =
+				'This server answered but could not be verified as a Kirifina server, so signing in was not tried. Check the server address above, then try again.';
 			await tick();
 			document.getElementById('server-url')?.focus();
 			return;
@@ -523,6 +574,11 @@ async function confirmDeleteAccount(): Promise<void> {
 				</Badge>
 			{/if}
 		</div>
+		{#if lastCheckedAt}
+			<p class="mt-3 text-base text-muted-foreground">
+				Last checked at {formatCheckedAt(lastCheckedAt)}.
+			</p>
+		{/if}
 		{#if loadError}
 			<p role="alert" class="mt-3 rounded-lg border border-destructive bg-destructive/10 px-4 py-3 text-base text-destructive">
 				{loadError}
@@ -565,7 +621,7 @@ async function confirmDeleteAccount(): Promise<void> {
 					class="mt-2 min-h-11 text-base"
 				/>
 				<p id="server-url-hint" class="mt-2 text-base text-muted-foreground">
-					Enter only the origin, like http://localhost:3000. The address is checked against the server before anything is called connected.
+					Enter only the origin, like http://localhost:3000. Plain http:// is accepted only for a loopback address on this device. The address is checked against the server before anything is called connected.
 				</p>
 				{#if urlError}
 					<p id="server-url-error" role="alert" class="mt-2 text-base text-destructive">{urlError}</p>
@@ -575,8 +631,15 @@ async function confirmDeleteAccount(): Promise<void> {
 				<Button type="button" disabled={savingUrl} onclick={() => void saveUrl()} class="min-h-11 w-full px-4 text-base sm:w-auto">
 					{savingUrl ? 'Saving…' : 'Save server address'}
 				</Button>
-				<Button type="button" variant="outline" disabled={connection === null || status !== 'ready'} onclick={() => (reloadCount += 1)} class="min-h-11 w-full px-4 text-base sm:w-auto">
-					<RefreshCw aria-hidden="true" /> Check connection again
+				<Button
+					type="button"
+					variant="outline"
+					disabled={settings?.serverUrl == null || checkingConnection}
+					onclick={() => void checkConnection()}
+					class="min-h-11 w-full px-4 text-base sm:w-auto"
+				>
+					<RefreshCw aria-hidden="true" class={checkingConnection ? 'animate-spin motion-reduce:animate-none' : ''} />
+					{checkingConnection ? 'Checking…' : 'Check connection again'}
 				</Button>
 			</Card.Footer>
 		</Card.Root>

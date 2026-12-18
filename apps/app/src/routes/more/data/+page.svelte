@@ -504,7 +504,7 @@
 <div class="w-full">
 	<p class="text-sm font-semibold uppercase tracking-widest text-primary-text">
 		<a href="/more" class="inline-flex min-h-11 items-center gap-2 text-primary-text hover:underline">
-			<ArrowLeft aria-hidden="true" class="size-5" /> More
+			<ArrowLeft aria-hidden="true" class="size-5" /> Back to More
 		</a>
 	</p>
 	<h1 class="mt-2 font-heading text-4xl font-semibold uppercase leading-none tracking-wide sm:text-5xl">

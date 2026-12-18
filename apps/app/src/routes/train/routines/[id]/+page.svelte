@@ -1385,9 +1385,11 @@
 				</h1>
 				<p class="mt-3 text-base leading-relaxed text-muted-foreground">
 					Week {weekIndex} · {days.length}
-					{days.length === 1 ? 'day template' : 'day templates'} · weeks count from {formattedDate(
-						anchorDate
-					)}
+					{days.length === 1 ? 'day template' : 'day templates'} ·
+					{routine.weeklyTarget === 0
+						? 'no weekly target'
+						: routine.weeklyTarget + (routine.weeklyTarget === 1 ? ' day' : ' days') + ' a week target'} ·
+					weeks count from {formattedDate(anchorDate)}
 				</p>
 				{#if deloadNow}
 					<p class="mt-2 max-w-prose text-base font-medium text-foreground">
@@ -1495,14 +1497,22 @@
 						>
 							{#each WEEK_TARGET_OPTIONS as option (option)}
 								<NativeSelect.Option value={String(option)}>
-									{option}{option === 1 ? ' day' : ' days'}
+									{option === 0
+										? '0 days (no weekly target)'
+										: option + (option === 1 ? ' day' : ' days')}
 								</NativeSelect.Option>
 							{/each}
 						</NativeSelect.Root>
 						<p id="weekly-target-help" class="mt-2 text-sm leading-snug text-muted-foreground">
-							Informational for this routine: Progress measures its weekly goal from your
-							profile goal (or the default of 3 when none is set), so changing this target
-							does not change the Progress goal.
+							How many days a week you aim to train with this routine. 0 means no weekly
+							target. This is informational for the routine: Progress measures its weekly
+							goal from your profile goal in More (or the default of 3 when none is set),
+							so changing this does not change the Progress goal.
+							{#if routine.weeklyTarget > days.length}
+								Your target is {routine.weeklyTarget} days but this routine has {days.length}
+								{days.length === 1 ? 'day template' : 'day templates'}. Add another day
+								template or lower the target.
+							{/if}
 						</p>
 						{#if fieldError('weekly-target')}
 							<p id="weekly-target-error" role="alert" class="mt-2 text-sm leading-snug text-destructive">

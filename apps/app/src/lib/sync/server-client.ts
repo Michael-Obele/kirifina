@@ -106,7 +106,7 @@ export function validateServerUrl(input: string): ServerUrlValidation {
 		return {
 			ok: false,
 			message:
-				'The server address must use https:// (plain http:// is only allowed for localhost), so your password and session stay encrypted.'
+				'The server address must use https:// (plain http:// is only allowed for a loopback address on this device), so your password and session stay encrypted.'
 		};
 	}
 	if (parsed.username !== '' || parsed.password !== '') {

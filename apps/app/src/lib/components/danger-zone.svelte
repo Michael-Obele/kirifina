@@ -81,13 +81,11 @@
 			Delete everything on this device: {recordCount}
 			{recordCount === 1 ? 'record' : 'records'} (workouts, sets, routines, body records,
 			journal entries and the rest), {mediaCount}
-			{mediaCount === 1 ? 'photo or video' : 'photos and videos'} kept on this device, proof
-			markers, saved rest-timer settings ({restTimerKeyCount}
-			{restTimerKeyCount === 1 ? 'key' : 'keys'}), and the sync outbox when present. Records
-			already deleted but waiting to sync (tombstones) are erased too; they are not counted
-			above. The store itself stays and shows the empty first-run screens. Download a backup
-			from the ZIP backup section above first if you might want any of this back. Deleting
-			cannot be undone.
+			{mediaCount === 1 ? 'photo or video' : 'photos and videos'} kept here, and your saved
+			settings. Anything still waiting to sync is cleared too, including records you already
+			deleted. The app itself stays and shows the first-run screens. Download a backup from
+			the ZIP backup section above first if you might want any of this back. This cannot be
+			undone.
 		</Card.Description>
 	</Card.Header>
 	<Card.Content>
@@ -97,6 +95,15 @@
 				this device. Deleting everything removes those too.
 			</p>
 		{/if}
+		<details class="mt-3 text-sm leading-snug text-muted-foreground">
+			<summary class="cursor-pointer font-medium">Technical detail</summary>
+			<p class="mt-2">
+				Also erased: {restTimerKeyCount} saved rest-timer
+				{restTimerKeyCount === 1 ? 'setting' : 'settings'}, storage-check markers, the sync
+				outbox, and markers for records you already deleted that are still waiting to sync
+				(tombstones). Tombstones are not counted in the totals above.
+			</p>
+		</details>
 		<p class="mt-2 text-sm leading-snug text-muted-foreground">
 			This erases this device only. If a server is connected, the server copy and your
 			account stay as they are: use More > Server sync to export or delete the server
@@ -155,8 +162,8 @@
 			<AlertDialog.Description>
 				This permanently deletes {totalItems}
 				{totalItems === 1 ? 'saved item' : 'saved items'} listed in the danger zone, plus
-				tombstones waiting to sync and saved rest-timer settings. This cannot be undone, so
-				download a backup first if you might want these records back.
+				anything waiting to sync and your saved settings. This cannot be undone, so download
+				a backup first if you might want these records back.
 			</AlertDialog.Description>
 		</AlertDialog.Header>
 		<div>
