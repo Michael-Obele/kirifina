@@ -66,6 +66,7 @@
 		parseNullableIntegerInput,
 		parseNullableNumberInput,
 		plannedSetFrom,
+	prefersDurationTracking,
 	prefillValuesFrom,
 	resolveEffortMode,
 		sessionRecords,
@@ -75,7 +76,11 @@
 		type EffortMode,
 	type SessionRecord
 	} from '$lib/session/session';
-	import { DEFAULT_REST_SEC, clampRestDurationSec } from '$lib/session/rest-timer';
+	import {
+		DEFAULT_REST_SEC,
+		clampRestDurationSec,
+		parseStoredRestDuration
+	} from '$lib/session/rest-timer';
 
 	type SessionStatus = 'loading' | 'ready' | 'not-found' | 'error';
 	type NumericField = 'reps' | 'loadKg' | 'durationSec' | 'restSec';
@@ -149,6 +154,9 @@
 	let restStartedBySet = $state<{ setId: string; endsAt: number } | null>(null);
 	let soundEnabled = $state(true);
 	let vibrationEnabled = $state(false);
+	// The rest length is a device preference; this gates its persist effect
+	// until the stored value has been read, so defaults never overwrite it.
+	let restHydrated = false;
 
 	const readOnly = $derived(workout !== null && workout.finishedAt !== null);
 	// While finishing, every set control is disabled so no edit or delete can
@@ -168,6 +176,11 @@
 	);
 	const firstPendingInCurrent = $derived(
 		currentGroup ? firstPendingSet(currentGroup.sets) : undefined
+	);
+	// The next set to log has no reps/load/duration yet: completing it would
+	// record an empty set, so Set done stays disabled until a value exists.
+	const pendingIsBlank = $derived(
+		firstPendingInCurrent !== undefined && isBlankPlannedSet(firstPendingInCurrent)
 	);
 	const nextPendingIndex = $derived(nextPendingExerciseIndex(groups, currentIndex));
 	const performanceHistory = $derived(performanceSetsFrom(historyWorkouts, historySets));
@@ -207,6 +220,8 @@
 		return 'kirifina:rest-timer:' + id;
 	}
 
+	const REST_DEFAULT_STORAGE_KEY = 'kirifina:rest-default';
+
 	function loadRestState(id: string): void {
 		restDurationSec = DEFAULT_REST_SEC;
 		restEndsAt = null;
@@ -215,10 +230,18 @@
 		// A restored rest has no known owning set, so no uncheck cancels it.
 		restStartedBySet = null;
 		try {
+			// The chosen rest length is a device preference (one key, not per
+			// workout), so a reload or the next session keeps it.
+			const storedDefault = parseStoredRestDuration(
+				window.localStorage.getItem(REST_DEFAULT_STORAGE_KEY)
+			);
+			if (storedDefault !== null) restDurationSec = storedDefault;
 			const raw = window.localStorage.getItem(restStorageKey(id));
 			if (raw) {
 				const parsed = JSON.parse(raw) as Record<string, unknown>;
-				if (typeof parsed.durationSec === 'number') {
+				// Older records kept a per-workout copy; read it only to
+				// migrate when no device default has been saved yet.
+				if (storedDefault === null && typeof parsed.durationSec === 'number') {
 					restDurationSec = clampRestDurationSec(parsed.durationSec);
 				}
 				if (typeof parsed.endsAt === 'number' && Number.isFinite(parsed.endsAt)) {
@@ -247,6 +270,7 @@
 		} catch {
 			// Storage unavailable: timer still works from in-memory state.
 		}
+		restHydrated = true;
 	}
 
 	// Persist the wall-clock rest target so a killed process resumes correctly.
@@ -258,17 +282,18 @@
 		const notified = restNotifiedEndsAt;
 		const sound = soundEnabled;
 		const vibrate = vibrationEnabled;
-		if (!id) return;
+		if (!id || !restHydrated) return;
 		try {
 			window.localStorage.setItem(
 				restStorageKey(id),
 				JSON.stringify({
-					durationSec: duration,
 					endsAt,
 					pausedRemainingSec: paused,
 					notifiedEndsAt: notified
 				})
 			);
+			// One device-wide key for the chosen rest length (see loadRestState).
+			window.localStorage.setItem(REST_DEFAULT_STORAGE_KEY, String(duration));
 			window.localStorage.setItem('kirifina:rest-sound', String(sound));
 			window.localStorage.setItem('kirifina:rest-vibrate', String(vibrate));
 		} catch {
@@ -485,6 +510,7 @@
 		restPausedRemainingSec = null;
 		restNotifiedEndsAt = null;
 		restStartedBySet = null;
+		restHydrated = false;
 		currentExerciseId = null;
 		exerciseAnnouncement = '';
 		historyWorkouts = [];
@@ -856,6 +882,13 @@
 
 	function onCompletedChange(checked: boolean, set: WorkoutSet): void {
 		if (finishing) return;
+		// A blank set has nothing to log: completing it would record a 0-rep,
+		// 0-load set and start a rest for no work. The row hint and the Set
+		// done button say what to fill in first.
+		if (checked && isBlankPlannedSet(set)) {
+			setAnnouncement = 'Enter reps, load or duration before completing this set.';
+			return;
+		}
 		const candidate = bumpSetVersion({ ...set, completed: checked }, new Date().toISOString());
 		void persistSet(candidate, set).then((saved) => {
 			if (!saved) return;
@@ -954,6 +987,7 @@
 		if (readOnly || finishing) return;
 		const source = duplicateSourceFor(groupSets, current.id);
 		if (!source) return;
+		const sourceIndex = groupSets.findIndex((set) => set.id === source.id);
 		const nowIso = new Date().toISOString();
 		const fresh = plannedSetFrom(source, {
 			id: crypto.randomUUID(),
@@ -987,7 +1021,9 @@
 				(newSetIndex >= 0 ? newSetIndex + 1 : '') +
 				' added for ' +
 				exerciseName +
-				' (duplicated from the previous set).'
+				' (copied from set ' +
+				(sourceIndex + 1) +
+				').'
 		);
 	}
 
@@ -1303,9 +1339,12 @@
 					onclick={() => void keepTraining()}
 					class="min-h-11 w-full px-5 text-base sm:w-auto"
 				>
-					{finishing ? 'Reopening…' : 'Keep training'}
+					{finishing ? 'Reopening…' : 'Reopen workout'}
 				</Button>
 			</div>
+			<p class="mt-2 text-sm text-muted-foreground">
+				Reopening moves this workout back to in progress in History so you can add sets.
+			</p>
 		{:else}
 		<div class="flex flex-wrap items-start justify-between gap-4">
 			<div class="min-w-0 flex-1 basis-64">
@@ -1460,21 +1499,34 @@
 			<Card.Root class="mt-6 w-full">
 				<Card.Header>
 					<Card.Title id="empty-workout-heading" tabindex={-1} class="font-heading text-2xl uppercase tracking-wide">
-						No sets in this workout
+						{readOnly ? 'No sets in this workout' : 'No sets yet'}
 					</Card.Title>
 					<Card.Description class="text-base">
-						This workout was saved without sets. Start a new workout from the body map to pick
-						exercises.
+						{#if readOnly}
+							This workout was saved without sets. Start a new workout from the body map to pick
+							exercises.
+						{:else}
+							This workout is still in progress with no sets. Finish it to file it in history,
+							or start a new workout in Train and pick exercises.
+						{/if}
 					</Card.Description>
 				</Card.Header>
-				<Card.Footer>
-					<Button href="/train" class="min-h-11 w-full px-4 text-base sm:w-auto">Start from the body map</Button>
+				<Card.Footer class="flex flex-col gap-3 sm:flex-row">
+					{#if readOnly}
+						<Button href="/train" class="min-h-11 w-full px-4 text-base sm:w-auto">Start from the body map</Button>
+					{:else}
+						<Button href="/train" class="min-h-11 w-full px-4 text-base sm:w-auto">Start a new workout in Train</Button>
+						<Button type="button" variant="outline" onclick={onFinishClick} class="min-h-11 w-full px-4 text-base sm:w-auto">
+							Finish workout
+						</Button>
+					{/if}
 				</Card.Footer>
 			</Card.Root>
 		{:else}
 			{#if currentGroup}
 				{@const group = currentGroup}
 				{@const exercise = currentExercise}
+				{@const durationFirst = prefersDurationTracking(exercise?.name)}
 				<div class="mt-6">
 					<p class="text-sm font-medium text-muted-foreground">
 						Exercise {currentIndex + 1} of {groups.length} · {currentProgress.done} of {currentProgress.total} sets done
@@ -1524,6 +1576,9 @@
 							</div>
 						{/each}
 					</div>
+					<p class="mt-2 text-sm text-muted-foreground [@media(pointer:fine)]:hidden">
+						Swipe left or right on the exercise to change it.
+					</p>
 				</div>
 
 				<section
@@ -1540,7 +1595,6 @@
 									name={exercise.name}
 									cycling={true}
 									controls={true}
-									tapToToggle={true}
 									boxClass="flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg bg-muted ring-1 ring-border"
 									imgClass="size-full object-contain p-3"
 								/>
@@ -1591,6 +1645,7 @@
 							{@const effortMode = effortModeFor(set)}
 							{@const effortValue = effortMode === 'rpe' ? set.rpe : set.rir}
 							{@const setContext = 'set ' + (setIndex + 1) + ' for ' + (exercise?.name ?? group.exerciseId)}
+							{@const blankPlanned = isBlankPlannedSet(set)}
 							<li class="rounded-lg border border-border bg-card p-3 sm:p-4">
 								<div class="flex flex-wrap items-center gap-2">
 									<h3 id={'set-' + set.id + '-heading'} tabindex="-1" class="text-base font-semibold">Set {setIndex + 1}</h3>
@@ -1604,13 +1659,16 @@
 											<Button
 												type="button"
 												variant="outline"
-												aria-label={'Duplicate previous set for set ' + (setIndex + 1)}
+												aria-label={(setIndex === 0 ? 'Duplicate this set' : 'Duplicate previous set') +
+													' (set ' +
+													(setIndex + 1) +
+													')'}
 												disabled={finishing}
 												onclick={() => void duplicatePreviousSet(set, group.sets)}
 												class="min-h-11 min-w-11 shrink-0 px-3 text-base"
 											>
 												<Copy aria-hidden="true" />
-												<span class="hidden sm:inline">Duplicate previous</span>
+												<span class="hidden sm:inline">{setIndex === 0 ? 'Duplicate set' : 'Duplicate previous'}</span>
 											</Button>
 											<Button
 												type="button"
@@ -1631,7 +1689,7 @@
 									<Checkbox
 										id={'set-' + set.id + '-completed'}
 										checked={set.completed}
-										disabled={controlsDisabled}
+										disabled={controlsDisabled || blankPlanned}
 										onCheckedChange={(checked) => onCompletedChange(checked === true, set)}
 										class="size-6 shrink-0"
 									/>
@@ -1639,6 +1697,11 @@
 										Completed — starts the rest timer
 									</Label>
 								</div>
+								{#if blankPlanned && !readOnly}
+									<p class="mt-2 text-sm leading-snug text-muted-foreground">
+										Enter reps, load or duration to complete this set.
+									</p>
+								{/if}
 
 								<div class="mt-3 grid grid-cols-2 gap-3">
 									<div class="col-span-2 sm:col-span-1">
@@ -1663,6 +1726,7 @@
 										{/if}
 									</div>
 
+									{#if !durationFirst || set.reps !== null}
 									<div>
 										<label for={'set-' + set.id + '-reps'} class="text-base font-medium">Reps</label>
 										<Input
@@ -1686,6 +1750,7 @@
 											</p>
 										{/if}
 									</div>
+									{/if}
 
 									<div>
 										<label for={'set-' + set.id + '-load'} class="text-base font-medium">Load ({loadUnit})</label>
@@ -1711,6 +1776,7 @@
 										{/if}
 									</div>
 
+									{#if durationFirst || set.durationSec !== null}
 									<div>
 										<label for={'set-' + set.id + '-duration'} class="text-base font-medium">Duration (seconds)</label>
 										<Input
@@ -1734,6 +1800,7 @@
 											</p>
 										{/if}
 									</div>
+									{/if}
 
 									<div class="col-span-2 sm:col-span-1">
 										<span id={'set-' + set.id + '-effort-label'} class="text-base font-medium">Effort</span>
@@ -1831,7 +1898,8 @@
 					{/if}
 				</section>
 
-					<div class="mt-6 flex items-center gap-2">
+				<div class="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 px-4 py-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] backdrop-blur sm:static sm:z-auto sm:mt-6 sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
+					<div class="flex items-center gap-2">
 						<Button
 							type="button"
 							variant="outline"
@@ -1847,7 +1915,8 @@
 								{@const pendingSet = firstPendingInCurrent}
 								<Button
 									type="button"
-									disabled={controlsDisabled || isSaving}
+									disabled={controlsDisabled || isSaving || pendingIsBlank}
+									aria-describedby={pendingIsBlank ? 'pending-set-hint' : undefined}
 									onclick={() => onCompletedChange(true, pendingSet)}
 									class="min-h-11 flex-1 px-4 text-base"
 								>
@@ -1885,6 +1954,12 @@
 							<ChevronRight aria-hidden="true" class="size-5" />
 						</Button>
 					</div>
+					{#if pendingIsBlank}
+						<p id="pending-set-hint" class="mt-1 text-center text-sm text-muted-foreground sm:text-left">
+							Enter reps, load or duration to mark this set done.
+						</p>
+					{/if}
+				</div>
 			{/if}
 		{/if}
 
@@ -1903,7 +1978,12 @@
 </div>
 
 <AlertDialog.Root bind:open={showNoCompletedConfirm}>
-	<AlertDialog.Content>
+	<AlertDialog.Content
+		onOpenAutoFocus={(event) => {
+			event.preventDefault();
+			document.getElementById('keep-editing-button')?.focus();
+		}}
+	>
 		<AlertDialog.Header>
 			<AlertDialog.Title>Finish with no completed sets?</AlertDialog.Title>
 			<AlertDialog.Description>
@@ -1912,7 +1992,7 @@
 			</AlertDialog.Description>
 		</AlertDialog.Header>
 		<AlertDialog.Footer>
-			<AlertDialog.Cancel variant="outline" class="min-h-11 px-5 text-base">Keep editing</AlertDialog.Cancel>
+			<AlertDialog.Cancel id="keep-editing-button" variant="outline" class="min-h-11 px-5 text-base">Keep editing</AlertDialog.Cancel>
 			<AlertDialog.Action variant="destructive" class="min-h-11 px-5 text-base" onclick={() => void finishWorkout()}>
 				Finish anyway
 			</AlertDialog.Action>
@@ -1921,7 +2001,12 @@
 </AlertDialog.Root>
 
 <AlertDialog.Root bind:open={showDeleteConfirm}>
-	<AlertDialog.Content>
+	<AlertDialog.Content
+		onOpenAutoFocus={(event) => {
+			event.preventDefault();
+			document.getElementById('keep-set-button')?.focus();
+		}}
+	>
 		<AlertDialog.Header>
 			<AlertDialog.Title>Delete this set?</AlertDialog.Title>
 			<AlertDialog.Description>
@@ -1930,7 +2015,7 @@
 			</AlertDialog.Description>
 		</AlertDialog.Header>
 		<AlertDialog.Footer>
-			<AlertDialog.Cancel variant="outline" class="min-h-11 px-5 text-base" onclick={cancelDeleteSet}>
+			<AlertDialog.Cancel id="keep-set-button" variant="outline" class="min-h-11 px-5 text-base" onclick={cancelDeleteSet}>
 				Keep set
 			</AlertDialog.Cancel>
 			<AlertDialog.Action variant="destructive" class="min-h-11 px-5 text-base" onclick={() => void confirmDeleteSet()}>

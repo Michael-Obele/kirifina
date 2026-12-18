@@ -23,6 +23,7 @@ import {
 	nextOrder,
 	parseNullableIntegerInput,
 	parseNullableNumberInput,
+	prefersDurationTracking,
 	plannedSetFrom,
 	resolveEffortMode,
 	sessionVolumeKg,
@@ -165,6 +166,37 @@ describe('effort toggle', () => {
 		expect(corruptRowsForWorkout(rows, 'w-1')).toEqual([rows[0], rows[2], rows[3]]);
 		expect(corruptRowsForWorkout(rows, 'w-2')).toEqual([rows[1], rows[2], rows[3]]);
 		expect(corruptRowsForWorkout([], 'w-1')).toEqual([]);
+	});
+});
+
+describe('prefersDurationTracking', () => {
+	test('holds, carries, planks, sits, hangs and stretches are timed', () => {
+		for (const name of [
+			'Plank',
+			'Side Plank',
+			'Wall Sit',
+			'Farmer Carry',
+			'Dead Hang',
+			'Cable Pallof Hold',
+			'Cat-Cow Stretch'
+		]) {
+			expect(prefersDurationTracking(name)).toBe(true);
+		}
+	});
+
+	test('reps exercises that merely mention a timed word stay reps-first', () => {
+		for (const name of [
+			'Bench Press',
+			'Hanging Leg Raise',
+			'Plank Jack',
+			'Plank Shoulder Tap',
+			'Glute Bridge',
+			'Jump Rope'
+		]) {
+			expect(prefersDurationTracking(name)).toBe(false);
+		}
+		expect(prefersDurationTracking(null)).toBe(false);
+		expect(prefersDurationTracking('')).toBe(false);
 	});
 });
 

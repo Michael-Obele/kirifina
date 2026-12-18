@@ -7,6 +7,7 @@ import {
 	getRestSnapshot,
 	isRestFinished,
 	overshootSecAt,
+	parseStoredRestDuration,
 	pauseRestRemainingSec,
 	remainingSecAt,
 	restProgress,
@@ -23,6 +24,23 @@ describe('clampRestDurationSec', () => {
 		expect(clampRestDurationSec(-5)).toBe(0);
 		expect(clampRestDurationSec(99999)).toBe(3600);
 		expect(clampRestDurationSec(90.6)).toBe(91);
+	});
+});
+
+describe('parseStoredRestDuration', () => {
+	test('missing or unreadable storage falls back to null', () => {
+		expect(parseStoredRestDuration(null)).toBeNull();
+		expect(parseStoredRestDuration('')).toBeNull();
+		expect(parseStoredRestDuration('   ')).toBeNull();
+		expect(parseStoredRestDuration('ninety')).toBeNull();
+		expect(parseStoredRestDuration('NaN')).toBeNull();
+	});
+
+	test('a stored number is clamped like a typed one', () => {
+		expect(parseStoredRestDuration('20')).toBe(20);
+		expect(parseStoredRestDuration('34.6')).toBe(35);
+		expect(parseStoredRestDuration('-5')).toBe(0);
+		expect(parseStoredRestDuration('99999')).toBe(3600);
 	});
 });
 

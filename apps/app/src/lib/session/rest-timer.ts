@@ -20,6 +20,16 @@ export function clampRestDurationSec(value: number): number {
 	return Math.min(MAX_REST_SEC, Math.max(0, Math.round(value)));
 }
 
+/** Read a rest length saved in device storage. Missing or unreadable
+ * values return null so the caller falls back to DEFAULT_REST_SEC; a stored
+ * number is clamped exactly like a typed one. */
+export function parseStoredRestDuration(raw: string | null): number | null {
+	if (raw === null) return null;
+	const value = Number(raw);
+	if (raw.trim().length === 0 || !Number.isFinite(value)) return null;
+	return clampRestDurationSec(value);
+}
+
 export function createRestEndsAt(durationSec: number, nowMs: number): number {
 	return nowMs + clampRestDurationSec(durationSec) * 1000;
 }

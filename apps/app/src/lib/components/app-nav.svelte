@@ -19,6 +19,11 @@
 		{ href: '/more', label: 'More', icon: Ellipsis }
 	];
 
+	// A live session owns the bottom of the phone screen: its sticky action
+	// bar replaces this nav there, so only one fixed bar exists (design
+	// decision D1). The desktop sidebar stays.
+	const sessionFocused = $derived(pathname.startsWith('/train/session/'));
+
 	function isCurrent(href: string): boolean {
 		if (href === '/') return pathname === '/';
 		return pathname === href || pathname.startsWith(`${href}/`);
@@ -27,7 +32,9 @@
 
 <nav
 	aria-label="Primary"
-	class="bg-card fixed inset-x-0 bottom-0 z-40 border-t border-border pb-[env(safe-area-inset-bottom)] md:bg-sidebar md:text-sidebar-foreground md:sticky md:top-0 md:inset-x-auto md:bottom-auto md:flex md:h-dvh md:w-72 md:shrink-0 md:flex-col md:self-start md:border-r md:border-t-0 lg:w-80"
+	class="bg-card fixed inset-x-0 bottom-0 z-40 border-t border-border pb-[env(safe-area-inset-bottom)] {sessionFocused
+		? 'hidden'
+		: ''} md:bg-sidebar md:text-sidebar-foreground md:sticky md:top-0 md:inset-x-auto md:bottom-auto md:flex md:h-dvh md:w-72 md:shrink-0 md:flex-col md:self-start md:border-r md:border-t-0 lg:w-80"
 >
 	<div class="hidden items-center gap-3 px-6 pt-6 md:flex">
 		<BrandMark decorative class="size-8 shrink-0" />

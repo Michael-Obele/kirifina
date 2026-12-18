@@ -217,6 +217,21 @@ export function nextPendingExerciseIndex(
 	return -1;
 }
 
+/** Exercise names that lead with a timed hold rather than reps/load. The
+ * catalogue has no tracking field, so this reads the last word of the name:
+ * holds, carries, planks, sits, hangs and stretches are timed. Anything else
+ * (raises, taps, jacks, bridges) counts reps. */
+const TIMED_NAME_SUFFIXES = new Set(['hold', 'plank', 'sit', 'carry', 'hang', 'stretch']);
+
+export function prefersDurationTracking(
+	exerciseName: string | null | undefined
+): boolean {
+	if (!exerciseName) return false;
+	const words = exerciseName.toLowerCase().match(/[a-z]+/g);
+	const last = words?.[words.length - 1];
+	return last !== undefined && TIMED_NAME_SUFFIXES.has(last);
+}
+
 /** A planned placeholder row: nothing logged yet and not completed. */
 export function isBlankPlannedSet(
 	set: Pick<WorkoutSet, 'reps' | 'loadKg' | 'durationSec' | 'completed'>

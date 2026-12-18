@@ -42,6 +42,9 @@
 
 	let nowMs = $state(Date.now());
 	let reducedMotion = $state(false);
+	// Phone keeps the timer compact: the big ring and the settings fold away,
+	// leaving the countdown, status and the controls that act on the rest.
+	let settingsOpen = $state(false);
 	let durationError = $state<string | null>(null);
 	let awayEndsAt = $state<number | null>(null);
 	let finishedOvershootSec = $state<number | null>(null);
@@ -78,7 +81,16 @@
 			reducedMotion = event.matches;
 		};
 		query.addEventListener('change', onChange);
-		return () => query.removeEventListener('change', onChange);
+		const wide = window.matchMedia('(min-width: 640px)');
+		settingsOpen = wide.matches;
+		const onWideChange = (event: MediaQueryListEvent) => {
+			settingsOpen = event.matches;
+		};
+		wide.addEventListener('change', onWideChange);
+		return () => {
+			query.removeEventListener('change', onChange);
+			wide.removeEventListener('change', onWideChange);
+		};
 	});
 
 	// Tick a quarter-second while a target exists. The display always derives
@@ -292,11 +304,14 @@
 		<h2 id="rest-timer-heading" class="font-heading text-2xl font-semibold uppercase tracking-wide">
 			Rest timer
 		</h2>
+		<span class="ml-auto font-heading text-3xl font-semibold tabular-nums leading-none sm:hidden">
+			{countdownText}
+		</span>
 	</div>
 
 	<div class="mt-4 flex flex-col items-center gap-4 sm:flex-row sm:gap-6">
 		{#if reducedMotion}
-			<div class="w-full max-w-xs flex-1">
+			<div class="hidden w-full max-w-xs flex-1 sm:block">
 				<p class="text-center font-heading text-6xl font-semibold tabular-nums leading-none" aria-hidden="true">
 					{countdownText}
 				</p>
@@ -318,7 +333,7 @@
 				<p class="mt-2 text-center text-sm text-muted-foreground">{progressPercent}% of rest left</p>
 			</div>
 		{:else}
-			<div class="relative size-36 shrink-0">
+			<div class="relative hidden size-36 shrink-0 sm:block">
 				<svg viewBox="0 0 120 120" class="size-36 -rotate-90" aria-hidden="true">
 					<circle cx="60" cy="60" r={RING_RADIUS} fill="none" stroke-width="10" class="stroke-muted" />
 					<circle
@@ -374,7 +389,7 @@
 				<Button type="button" variant="outline" disabled={disabled} onclick={resetRest} class="min-h-11 min-w-11 px-4 text-base">
 					<RotateCcw aria-hidden="true" /> Reset
 				</Button>
-				{#if snapshot.status === 'running' || snapshot.status === 'paused' || snapshot.status === 'finished'}
+				{#if snapshot.status === 'running' || snapshot.status === 'paused'}
 					<Button type="button" variant="outline" disabled={disabled} onclick={skipRest} class="min-h-11 min-w-11 px-4 text-base">
 						<SkipForward aria-hidden="true" /> Skip rest
 					</Button>
@@ -383,49 +398,65 @@
 		</div>
 	</div>
 
-	<div class="mt-6 max-w-xs">
-		<label for="rest-duration" class="text-base font-medium">Rest seconds</label>
-		<Input
-			id="rest-duration"
-			type="number"
-			inputmode="numeric"
-			min={1}
-			max={3600}
-			step={15}
-			value={durationSec}
-			disabled={disabled}
-			onchange={onDurationChange}
-			aria-invalid={durationError !== null}
-			aria-describedby={durationError ? 'rest-duration-error' : 'rest-duration-hint'}
-			class="mt-2 min-h-11 text-base tabular-nums md:text-base"
-		/>
-		{#if durationError}
-			<p id="rest-duration-error" role="alert" class="mt-2 text-sm text-destructive">{durationError}</p>
-		{:else}
-			<p id="rest-duration-hint" class="mt-2 text-sm leading-snug text-muted-foreground">
-				Default 90 seconds. Changing it while resting restarts the countdown.
-			</p>
-		{/if}
+	<div class="mt-3 flex items-center gap-2 sm:hidden">
+		<div class="h-2 flex-1 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+			<div
+				class="h-full rounded-full bg-chart-1 transition-[width] duration-200 ease-linear motion-reduce:transition-none"
+				style="width: {progressPercent}%"
+			></div>
+		</div>
+		<span class="text-sm tabular-nums text-muted-foreground">{progressPercent}%</span>
 	</div>
 
-	<div class="mt-4 grid gap-2 sm:grid-cols-2">
-		<div class="flex min-h-11 items-center gap-3">
-			<Switch id="rest-sound" bind:checked={soundEnabled} disabled={disabled} class="shrink-0" />
-			<Label for="rest-sound" class="flex min-h-11 cursor-pointer items-center gap-2 text-base">
-				{#if soundEnabled}
-					<Volume2 aria-hidden="true" class="size-5 shrink-0" />
-				{:else}
-					<VolumeX aria-hidden="true" class="size-5 shrink-0" />
-				{/if}
-				Sound when rest finishes
-			</Label>
+	<details bind:open={settingsOpen} class="mt-4">
+		<summary class="flex min-h-11 cursor-pointer items-center text-base font-medium sm:hidden">
+			Timer settings
+		</summary>
+		<div class="mt-2 max-w-xs sm:mt-0">
+			<label for="rest-duration" class="text-base font-medium">Rest seconds</label>
+			<Input
+				id="rest-duration"
+				type="number"
+				inputmode="numeric"
+				min={1}
+				max={3600}
+				step={15}
+				value={durationSec}
+				disabled={disabled}
+				onchange={onDurationChange}
+				aria-invalid={durationError !== null}
+				aria-describedby={durationError ? 'rest-duration-error' : 'rest-duration-hint'}
+				class="mt-2 min-h-11 text-base tabular-nums md:text-base"
+			/>
+			{#if durationError}
+				<p id="rest-duration-error" role="alert" class="mt-2 text-sm text-destructive">{durationError}</p>
+			{:else}
+				<p id="rest-duration-hint" class="mt-2 text-sm leading-snug text-muted-foreground">
+					Used for this workout and saved on this device. Changing it while resting restarts
+					the countdown.
+				</p>
+			{/if}
 		</div>
-		<div class="flex min-h-11 items-center gap-3">
-			<Switch id="rest-vibrate" bind:checked={vibrationEnabled} disabled={disabled} class="shrink-0" />
-			<Label for="rest-vibrate" class="flex min-h-11 cursor-pointer items-center gap-2 text-base">
-				<Vibrate aria-hidden="true" class="size-5 shrink-0" />
-				Vibrate once when rest finishes
-			</Label>
+
+		<div class="mt-4 grid gap-2 sm:grid-cols-2">
+			<div class="flex min-h-11 items-center gap-3">
+				<Switch id="rest-sound" bind:checked={soundEnabled} disabled={disabled} class="shrink-0" />
+				<Label for="rest-sound" class="flex min-h-11 cursor-pointer items-center gap-2 text-base">
+					{#if soundEnabled}
+						<Volume2 aria-hidden="true" class="size-5 shrink-0" />
+					{:else}
+						<VolumeX aria-hidden="true" class="size-5 shrink-0" />
+					{/if}
+					Sound when rest finishes
+				</Label>
+			</div>
+			<div class="flex min-h-11 items-center gap-3">
+				<Switch id="rest-vibrate" bind:checked={vibrationEnabled} disabled={disabled} class="shrink-0" />
+				<Label for="rest-vibrate" class="flex min-h-11 cursor-pointer items-center gap-2 text-base">
+					<Vibrate aria-hidden="true" class="size-5 shrink-0" />
+					Vibrate once when rest finishes
+				</Label>
+			</div>
 		</div>
-	</div>
+	</details>
 </section>
