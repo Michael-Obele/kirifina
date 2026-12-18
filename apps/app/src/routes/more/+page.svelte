@@ -13,6 +13,7 @@
 		withProfileChanges
 	} from '$lib/body/body';
 	import { unitsPreferenceLabel } from '$lib/body/units';
+	import WgerSettingsCard from '$lib/wger/wger-settings-card.svelte';
 
 	type MoreStatus = 'loading' | 'ready' | 'error';
 
@@ -304,6 +305,8 @@
 				</Button>
 			</Card.Footer>
 		</Card.Root>
+
+		<WgerSettingsCard />
 
 		<Card.Root class="mt-6 w-full">
 			<Card.Header>

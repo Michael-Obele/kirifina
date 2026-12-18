@@ -14,6 +14,7 @@
 	import * as v from 'valibot';
 	import ExerciseArt from '$lib/components/exercise-art.svelte';
 	import RestTimer from '$lib/components/rest-timer.svelte';
+	import WgerMediaSection from '$lib/wger/wger-media-section.svelte';
 	import * as AlertDialog from '$lib/components/ui/alert-dialog/index.js';
 	import { Badge } from '$lib/components/ui/badge/index.js';
 	import { Button } from '$lib/components/ui/button/index.js';
@@ -1636,6 +1637,11 @@
 										{/if}
 									</p>
 								{/if}
+							</div>
+							<div class="w-full max-w-sm text-left">
+								{#key group.exerciseId}
+									<WgerMediaSection exerciseName={exercise.name} />
+								{/key}
 							</div>
 						{:else}
 							<div class="min-w-0">

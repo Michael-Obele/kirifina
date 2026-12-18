@@ -201,10 +201,10 @@ export function getDirectAIProviderStore(): DirectAIStore {
 	return cachedStore;
 }
 
-/** Honest per-platform storage copy for the settings UI. The Tauri
- * limitation is documented here and shown to the user: desktop uses
- * the web fallback until an OS-keyring plugin is adopted. */
-export function directAIStorageWarning(kind: DirectAIPlatformKind): string {
+/** Honest per-platform storage copy for any device-local key. The
+ * Tauri limitation is documented here and shown to the user: desktop
+ * uses the web fallback until an OS-keyring plugin is adopted. */
+export function deviceKeyStorageWarning(kind: DirectAIPlatformKind): string {
 	switch (kind) {
 		case 'capacitor':
 			return 'Stored in this device’s secure storage (Android Keystore) on this device only. It is never synced, included in backups or exports, or logged.';
@@ -214,6 +214,8 @@ export function directAIStorageWarning(kind: DirectAIPlatformKind): string {
 			return 'Stored only in this browser’s local storage on this device. Anyone with access to this browser profile can read it, so use a dedicated, limited key that you can revoke easily. The key is never synced, included in backups or exports, or logged.';
 	}
 }
+
+export const directAIStorageWarning = deviceKeyStorageWarning;
 
 export type DirectAIBaseUrlValidation =
 	| { ok: true; url: string }
@@ -302,4 +304,164 @@ export function toPublicDirectAIConfig(config: DirectAIProviderConfig): PublicDi
 		apiKeyConfigured: config.apiKey.trim().length > 0,
 		directConsentGranted: config.directConsentGranted
 	};
+}
+
+// ---------------------------------------------------------------------------
+// wger media source (optional): the same device-local key-store abstraction
+// with one new namespaced key. The API key is never synced, backed up,
+// exported or logged; the instance URL and the opt-in flag ride in the same
+// blob so removal is a single delete from localStorage or the Keystore.
+
+/** The single web-storage key for the whole wger config. */
+export const WGER_PROVIDER_STORAGE_KEY = 'kirifina:wger-provider';
+
+export interface WgerProviderConfig {
+	/** Normalized instance base URL (no trailing slash). */
+	instanceUrl: string;
+	apiKey: string;
+	/** Opt-in: false until the user saves the card, so wger is off by default. */
+	enabled: boolean;
+}
+
+export const DEFAULT_WGER_PROVIDER_CONFIG: WgerProviderConfig = {
+	instanceUrl: 'https://wger.de',
+	apiKey: '',
+	enabled: false
+};
+
+export interface WgerProviderStore {
+	readonly kind: DirectAIPlatformKind;
+	get(): Promise<WgerProviderConfig>;
+	set(config: WgerProviderConfig): Promise<void>;
+	remove(): Promise<void>;
+}
+
+/** Defensive parse: corrupt or partial data yields the off-by-default
+ * config instead of throwing into the settings card or media section. */
+export function parseWgerProviderConfig(raw: string | null): WgerProviderConfig {
+	if (raw === null || raw.length === 0) return { ...DEFAULT_WGER_PROVIDER_CONFIG };
+	try {
+		const value = JSON.parse(raw) as Record<string, unknown>;
+		if (typeof value !== 'object' || value === null) return { ...DEFAULT_WGER_PROVIDER_CONFIG };
+		return {
+			instanceUrl:
+				typeof value.instanceUrl === 'string' && value.instanceUrl.length > 0
+					? value.instanceUrl
+					: DEFAULT_WGER_PROVIDER_CONFIG.instanceUrl,
+			apiKey: typeof value.apiKey === 'string' ? value.apiKey : '',
+			enabled: value.enabled === true
+		};
+	} catch {
+		return { ...DEFAULT_WGER_PROVIDER_CONFIG };
+	}
+}
+
+export function createWebWgerProviderStore(
+	storage: StorageLike,
+	kind: 'web' | 'tauri' = 'web'
+): WgerProviderStore {
+	return {
+		kind,
+		async get() {
+			try {
+				return parseWgerProviderConfig(storage.getItem(WGER_PROVIDER_STORAGE_KEY));
+			} catch {
+				return { ...DEFAULT_WGER_PROVIDER_CONFIG };
+			}
+		},
+		async set(config) {
+			storage.setItem(WGER_PROVIDER_STORAGE_KEY, JSON.stringify(config));
+		},
+		async remove() {
+			storage.removeItem(WGER_PROVIDER_STORAGE_KEY);
+		}
+	};
+}
+
+export function createCapacitorWgerProviderStore(
+	ports: CapacitorSecurePorts = defaultCapacitorPorts
+): WgerProviderStore {
+	return {
+		kind: 'capacitor',
+		async get() {
+			try {
+				return parseWgerProviderConfig(await ports.getItem(WGER_PROVIDER_STORAGE_KEY));
+			} catch {
+				return { ...DEFAULT_WGER_PROVIDER_CONFIG };
+			}
+		},
+		async set(config) {
+			await ports.setItem(WGER_PROVIDER_STORAGE_KEY, JSON.stringify(config));
+		},
+		async remove() {
+			await ports.removeItem(WGER_PROVIDER_STORAGE_KEY);
+		}
+	};
+}
+
+let cachedWgerStore: WgerProviderStore | null = null;
+
+/** The wger key store for this device, cached so the settings card and the
+ * exercise media section share one backend. */
+export function getWgerProviderStore(): WgerProviderStore {
+	if (cachedWgerStore !== null) return cachedWgerStore;
+	const kind = detectDirectAIPlatformKind(currentDirectAIPlatformSignals());
+	cachedWgerStore =
+		kind === 'capacitor'
+			? createCapacitorWgerProviderStore()
+			: createWebWgerProviderStore(webStorageOrFallback(), kind === 'tauri' ? 'tauri' : 'web');
+	return cachedWgerStore;
+}
+
+/** Log/export-safe view: the API key value is absent by construction, so
+ * serializing this object can never leak the key into logs or messages. */
+export interface PublicWgerProviderConfig {
+	instanceUrl: string;
+	apiKeyConfigured: boolean;
+	enabled: boolean;
+}
+
+export function toPublicWgerProviderConfig(config: WgerProviderConfig): PublicWgerProviderConfig {
+	return {
+		instanceUrl: config.instanceUrl,
+		apiKeyConfigured: config.apiKey.trim().length > 0,
+		enabled: config.enabled
+	};
+}
+
+/** Validate a wger instance URL with the same transport rule as server and
+ * AI endpoint URLs: https everywhere, plain http only for loopback hosts.
+ * A pasted /api or /api/v2 suffix is stripped because the client appends the
+ * API paths itself. No embedded credentials, query or fragment. */
+export function validateWgerInstanceUrl(input: string): DirectAIBaseUrlValidation {
+	const trimmed = input.trim();
+	if (trimmed === '') {
+		return { ok: false, message: 'Enter the wger instance URL, for example https://wger.de.' };
+	}
+	let parsed: URL;
+	try {
+		parsed = new URL(trimmed);
+	} catch {
+		return { ok: false, message: 'That is not a valid address. Enter it like https://wger.de.' };
+	}
+	if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+		return { ok: false, message: 'The instance URL must start with https:// (or http:// for a loopback address on this device).' };
+	}
+	if (parsed.protocol === 'http:' && !isLoopbackHost(parsed.hostname)) {
+		return {
+			ok: false,
+			message: 'The instance URL must use https:// (plain http:// is only allowed for a loopback address on this device).'
+		};
+	}
+	if (parsed.username !== '' || parsed.password !== '') {
+		return { ok: false, message: 'Remove the username and password from the instance URL.' };
+	}
+	if (parsed.search !== '' || parsed.hash !== '') {
+		return { ok: false, message: 'Remove the query and fragment from the instance URL.' };
+	}
+	let path = parsed.pathname.replace(/\/+$/, '');
+	if (path.endsWith('/api/v2')) path = path.slice(0, -'/api/v2'.length);
+	else if (path.endsWith('/api')) path = path.slice(0, -'/api'.length);
+	path = path.replace(/\/+$/, '');
+	return { ok: true, url: parsed.origin + path };
 }

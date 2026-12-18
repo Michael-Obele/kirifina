@@ -78,6 +78,9 @@ export interface DeleteEverythingDeps {
 	/** Sync outbox, when the platform has one (M6). Resolves true when an
 	 * outbox existed and was cleared. */
 	clearOutbox?: () => Promise<boolean>;
+	/** wger media cache and its device-local API key (optional source). */
+	clearWger?: () => Promise<void>;
+	removeWgerKey?: () => Promise<void>;
 	serverConnected?: boolean;
 }
 
@@ -86,6 +89,8 @@ export interface DeleteEverythingReport {
 	mediaCleared: boolean;
 	restTimerKeysRemoved: number;
 	outboxCleared: boolean;
+	wgerCacheCleared: boolean;
+	wgerKeyRemoved: boolean;
 }
 
 function describeCause(cause: unknown): string {
@@ -142,6 +147,31 @@ export async function deleteEverything(
 			failures.push('sync outbox: ' + describeCause(cause));
 		}
 	}
+	let wgerCacheCleared = false;
+	if (deps.clearWger !== undefined) {
+		try {
+			await deps.clearWger();
+			wgerCacheCleared = true;
+		} catch (cause) {
+			failures.push('wger media cache: ' + describeCause(cause));
+		}
+	}
+	let wgerKeyRemoved = false;
+	if (deps.removeWgerKey !== undefined) {
+		try {
+			await deps.removeWgerKey();
+			wgerKeyRemoved = true;
+		} catch (cause) {
+			failures.push('wger API key: ' + describeCause(cause));
+		}
+	}
 	if (failures.length > 0) throw new PurgeError(failures);
-	return { clearedStores, mediaCleared, restTimerKeysRemoved, outboxCleared };
+	return {
+		clearedStores,
+		mediaCleared,
+		restTimerKeysRemoved,
+		outboxCleared,
+		wgerCacheCleared,
+		wgerKeyRemoved
+	};
 }

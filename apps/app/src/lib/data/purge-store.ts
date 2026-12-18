@@ -130,6 +130,17 @@ export async function purgeEverythingOnDevice(): Promise<DeleteEverythingReport>
 		clearMedia: clearAllMedia,
 		clearRestTimerKeys: clearRestTimerKeysOnDevice,
 		clearOutbox: clearOutboxIfPresent,
+		// wger is optional and device-local: its cached pictures and saved key
+		// are erased with everything else, never synced. Both modules load on
+		// demand so the optional source stays out of the startup shell.
+		clearWger: async () => {
+			const { clearAllWgerCache } = await import('../wger/cache-store');
+			await clearAllWgerCache();
+		},
+		removeWgerKey: async () => {
+			const { getWgerProviderStore } = await import('../ai/secure-key-store');
+			await getWgerProviderStore().remove();
+		},
 		serverConnected: false
 	});
 }

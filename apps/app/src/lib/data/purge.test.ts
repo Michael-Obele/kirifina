@@ -128,6 +128,53 @@ describe('deleteEverything', () => {
 		expect(report.outboxCleared).toBe(true);
 	});
 
+	test('clears the wger cache and its saved key, and reports both', async () => {
+		const workouts = new FakeStore('workouts', [{ id: 'w1' }]);
+		let wgerCacheCleared = false;
+		let wgerKeyRemoved = false;
+		const report = await deleteEverything({
+			stores: [workouts],
+			clearMedia: async () => undefined,
+			clearRestTimerKeys: () => 0,
+			clearWger: async () => {
+				wgerCacheCleared = true;
+			},
+			removeWgerKey: async () => {
+				wgerKeyRemoved = true;
+			}
+		});
+		expect(wgerCacheCleared).toBe(true);
+		expect(wgerKeyRemoved).toBe(true);
+		expect(report.wgerCacheCleared).toBe(true);
+		expect(report.wgerKeyRemoved).toBe(true);
+	});
+
+	test('a failing wger clear is reported with the other failures', async () => {
+		let error: unknown = null;
+		try {
+			await deleteEverything({
+				stores: [],
+				clearMedia: async () => undefined,
+				clearRestTimerKeys: () => 0,
+				clearWger: async () => {
+					throw new Error('cache is blocked');
+				},
+				removeWgerKey: async () => {
+					throw new Error('keystore unavailable');
+				}
+			});
+		} catch (cause) {
+			error = cause;
+		}
+		expect(error).toBeInstanceOf(PurgeError);
+		if (error instanceof PurgeError) {
+			expect(error.failures).toEqual([
+				'wger media cache: cache is blocked',
+				'wger API key: keystore unavailable'
+			]);
+		}
+	});
+
 	test('server mode (M6 branch) refuses and clears nothing', async () => {
 		const workouts = new FakeStore('workouts', [{ id: 'w1' }]);
 		let mediaCleared = false;

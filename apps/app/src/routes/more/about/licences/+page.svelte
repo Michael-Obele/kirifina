@@ -84,6 +84,51 @@
 
 	<Card.Root class="mt-6 w-full">
 		<Card.Header>
+			<Card.Title class="font-heading text-2xl uppercase tracking-wide">
+				wger exercise media (optional, downloaded)
+			</Card.Title>
+			<Card.Description class="text-base">
+				Exercise names and pictures from wger, fetched only when you turn wger media on in
+				More.
+			</Card.Description>
+		</Card.Header>
+		<Card.Content class="space-y-3">
+			<p class="text-base leading-relaxed">
+				<span class="font-semibold">wger media by the wger contributors (https://wger.de).</span>
+				Every wger exercise and image carries its own licence and author in the API, and
+				Kirifina shows the author with a licence link on each picture. Most entries are
+				Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0).
+			</p>
+			<p class="text-base leading-relaxed text-muted-foreground">
+				Nothing from wger is shipped in this app. Pictures are downloaded on demand to this
+				device only, cached in the local media store (never in your records, backups or
+				exports), and removed by Delete everything. The full CC BY-SA 4.0 text is bundled
+				above under Workout Guide artwork.
+			</p>
+			<p class="text-base leading-relaxed">
+				Licence: <span class="font-semibold">CC BY-SA 4.0</span>
+				<a
+					href="https://creativecommons.org/licenses/by-sa/4.0/"
+					target="_blank"
+					rel="noreferrer"
+					class="ml-2 font-semibold text-primary-text underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+				>
+					Licence text online
+				</a>
+				<a
+					href="https://wger.de"
+					target="_blank"
+					rel="noreferrer"
+					class="ml-2 font-semibold text-primary-text underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+				>
+					wger.de
+				</a>
+			</p>
+		</Card.Content>
+	</Card.Root>
+
+	<Card.Root class="mt-6 w-full">
+		<Card.Header>
 			<Card.Title class="font-heading text-2xl uppercase tracking-wide">Exercise artwork</Card.Title>
 			<Card.Description class="text-base">
 				{INVENTORY_COUNTS.artExercises} exercise art sets, {INVENTORY_COUNTS.artFiles} frames,

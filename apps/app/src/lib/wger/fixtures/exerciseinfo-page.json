@@ -1,0 +1,242 @@
+{
+  "count": 988,
+  "next": "https://wger.de/api/v2/exerciseinfo/?language=2&limit=100&offset=100",
+  "previous": null,
+  "results": [
+    {
+      "id": 50,
+      "uuid": "13234b53-ea0c-41f1-9069-776865ea8eff",
+      "category": {
+        "id": 8,
+        "name": "Arms"
+      },
+      "muscles": [
+        {
+          "id": 5,
+          "name": "Triceps brachii",
+          "name_en": "Triceps",
+          "is_front": false,
+          "image_url_main": "https://wger.de/static/images/muscles/main/muscle-5.8a2b934b5486.svg",
+          "image_url_secondary": "https://wger.de/static/images/muscles/secondary/muscle-5.68eb84d675a5.svg"
+        }
+      ],
+      "muscles_secondary": [
+        {
+          "id": 2,
+          "name": "Anterior deltoid",
+          "name_en": "Shoulders",
+          "is_front": true,
+          "image_url_main": "https://wger.de/static/images/muscles/main/muscle-2.e1e1205a3202.svg",
+          "image_url_secondary": "https://wger.de/static/images/muscles/secondary/muscle-2.74ea636ad97b.svg"
+        },
+        {
+          "id": 4,
+          "name": "Pectoralis major",
+          "name_en": "Chest",
+          "is_front": true,
+          "image_url_main": "https://wger.de/static/images/muscles/main/muscle-4.c9fa9a228bc8.svg",
+          "image_url_secondary": "https://wger.de/static/images/muscles/secondary/muscle-4.955e74ea6083.svg"
+        }
+      ],
+      "equipment": [
+        {
+          "id": 1,
+          "name": "Barbell"
+        }
+      ],
+      "license": {
+        "id": 2,
+        "full_name": "Creative Commons Attribution Share Alike 4",
+        "short_name": "CC-BY-SA 4",
+        "url": "https://creativecommons.org/licenses/by-sa/4.0/deed.en"
+      },
+      "license_author": "sevae",
+      "images": [
+        {
+          "id": 359,
+          "uuid": "695ced5c-9961-4076-add2-cb250d01089e",
+          "exercise": 50,
+          "image": "https://wger.de/media/exercise-images/50/695ced5c-9961-4076-add2-cb250d01089e.png",
+          "thumbnails": {
+            "small": "https://wger.de/media/exercise-images/50/695ced5c-9961-4076-add2-cb250d01089e.png.200x200_q85.jpg",
+            "medium": "https://wger.de/media/exercise-images/50/695ced5c-9961-4076-add2-cb250d01089e.png.400x400_q85.jpg"
+          },
+          "is_main": true,
+          "license": 2,
+          "license_title": "",
+          "license_object_url": "",
+          "license_author": "Franpol"
+        },
+        {
+          "id": 360,
+          "uuid": "44cf2c72-a78a-4d5e-a8b5-a02c6ea61fb4",
+          "exercise": 50,
+          "image": "https://wger.de/media/exercise-images/50/44cf2c72-a78a-4d5e-a8b5-a02c6ea61fb4.jpg",
+          "thumbnails": {
+            "small": "https://wger.de/media/exercise-images/50/44cf2c72-a78a-4d5e-a8b5-a02c6ea61fb4.jpg.200x200_q85.jpg",
+            "medium": "https://wger.de/media/exercise-images/50/44cf2c72-a78a-4d5e-a8b5-a02c6ea61fb4.jpg.400x400_q85.jpg"
+          },
+          "is_main": false,
+          "license": 2,
+          "license_title": "",
+          "license_object_url": "",
+          "license_author": "Franpol"
+        },
+        {
+          "id": 361,
+          "uuid": "60c68ac5-70c7-4ed6-bfc1-99bed63a472a",
+          "exercise": 50,
+          "image": "https://wger.de/media/exercise-images/50/60c68ac5-70c7-4ed6-bfc1-99bed63a472a.jpg",
+          "thumbnails": {
+            "small": "https://wger.de/media/exercise-images/50/60c68ac5-70c7-4ed6-bfc1-99bed63a472a.jpg.200x200_q85.jpg",
+            "medium": "https://wger.de/media/exercise-images/50/60c68ac5-70c7-4ed6-bfc1-99bed63a472a.jpg.400x400_q85.jpg"
+          },
+          "is_main": false,
+          "license": 2,
+          "license_title": "",
+          "license_object_url": "",
+          "license_author": "Franpol"
+        },
+        {
+          "id": 366,
+          "uuid": "69b519d8-4861-4bb1-b504-3887aa30e7d8",
+          "exercise": 50,
+          "image": "https://wger.de/media/exercise-images/50/69b519d8-4861-4bb1-b504-3887aa30e7d8.png",
+          "thumbnails": {
+            "small": "https://wger.de/media/exercise-images/50/69b519d8-4861-4bb1-b504-3887aa30e7d8.png.200x200_q85.jpg",
+            "medium": "https://wger.de/media/exercise-images/50/69b519d8-4861-4bb1-b504-3887aa30e7d8.png.400x400_q85.jpg"
+          },
+          "is_main": false,
+          "license": 2,
+          "license_title": "",
+          "license_object_url": "",
+          "license_author": "Franpol"
+        }
+      ],
+      "videos": [],
+      "translations": [
+        {
+          "id": 344,
+          "language": 2,
+          "name": "Barbell Triceps Extension",
+          "description": ""
+        },
+        {
+          "id": 2232,
+          "language": 13,
+          "name": "Estensione dei Tricipiti con Bilanciere",
+          "description": ""
+        },
+        {
+          "id": 4814,
+          "language": 12,
+          "name": "Extension des triceps à la barre",
+          "description": ""
+        },
+        {
+          "id": 2080,
+          "language": 4,
+          "name": "Extensión de triceps",
+          "description": ""
+        },
+        {
+          "id": 5260,
+          "language": 7,
+          "name": "Extensão de tríceps com barra",
+          "description": ""
+        },
+        {
+          "id": 45,
+          "language": 1,
+          "name": "Trizepsdrücken KH Über Kopf",
+          "description": ""
+        },
+        {
+          "id": 5236,
+          "language": 15,
+          "name": "Розгинання рук на трицепс зі штангою",
+          "description": ""
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "uuid": "1b020b3a-3732-4c7e-92fd-a0cec90ed69b",
+      "category": {
+        "id": 10,
+        "name": "Abs"
+      },
+      "muscles": [
+        {
+          "id": 11,
+          "name": "Biceps femoris",
+          "name_en": "Hamstrings",
+          "is_front": false,
+          "image_url_main": "https://wger.de/static/images/muscles/main/muscle-11.54ef31755917.svg",
+          "image_url_secondary": "https://wger.de/static/images/muscles/secondary/muscle-11.a2bc76fe157a.svg"
+        },
+        {
+          "id": 8,
+          "name": "Gluteus maximus",
+          "name_en": "Glutes",
+          "is_front": false,
+          "image_url_main": "https://wger.de/static/images/muscles/main/muscle-8.fbdfb46f3bc0.svg",
+          "image_url_secondary": "https://wger.de/static/images/muscles/secondary/muscle-8.605e4e1a0277.svg"
+        }
+      ],
+      "muscles_secondary": [
+        {
+          "id": 10,
+          "name": "Quadriceps femoris",
+          "name_en": "Quads",
+          "is_front": true,
+          "image_url_main": "https://wger.de/static/images/muscles/main/muscle-10.b1445ea1acf6.svg",
+          "image_url_secondary": "https://wger.de/static/images/muscles/secondary/muscle-10.55e36d852778.svg"
+        },
+        {
+          "id": 6,
+          "name": "Rectus abdominis",
+          "name_en": "Abs",
+          "is_front": true,
+          "image_url_main": "https://wger.de/static/images/muscles/main/muscle-6.592f938fa8c7.svg",
+          "image_url_secondary": "https://wger.de/static/images/muscles/secondary/muscle-6.370f77c2860e.svg"
+        }
+      ],
+      "equipment": [
+        {
+          "id": 10,
+          "name": "Kettlebell"
+        }
+      ],
+      "license": {
+        "id": 2,
+        "full_name": "Creative Commons Attribution Share Alike 4",
+        "short_name": "CC-BY-SA 4",
+        "url": "https://creativecommons.org/licenses/by-sa/4.0/deed.en"
+      },
+      "license_author": "deusinvictus",
+      "images": [],
+      "videos": [],
+      "translations": [
+        {
+          "id": 345,
+          "language": 2,
+          "name": "2 Handed Kettlebell Swing",
+          "description": ""
+        },
+        {
+          "id": 5253,
+          "language": 7,
+          "name": "Swing com kettlebell",
+          "description": ""
+        },
+        {
+          "id": 5230,
+          "language": 15,
+          "name": "Махи гирею двома руками",
+          "description": ""
+        }
+      ]
+    }
+  ]
+}

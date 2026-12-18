@@ -100,8 +100,9 @@
 			<p class="mt-2">
 				Also erased: {restTimerKeyCount} saved rest-timer
 				{restTimerKeyCount === 1 ? 'setting' : 'settings'}, storage-check markers, the sync
-				outbox, and markers for records you already deleted that are still waiting to sync
-				(tombstones). Tombstones are not counted in the totals above.
+				outbox, any cached wger exercise media with its saved API key, and markers for
+				records you already deleted that are still waiting to sync (tombstones).
+				Tombstones are not counted in the totals above.
 			</p>
 		</details>
 		<p class="mt-2 text-sm leading-snug text-muted-foreground">

@@ -1,0 +1,193 @@
+import * as v from 'valibot';
+
+/**
+ * wger API shapes, validated at the boundary with Valibot before any
+ * screen or cache sees them. Only the fields Kirifina reads are
+ * validated; unknown fields are ignored, so a newer wger release keeps
+ * working. Nothing here touches the network or storage.
+ */
+
+/** wger language id for English translations. */
+export const WGER_ENGLISH_LANGUAGE_ID = 2;
+
+export const WGER_DEFAULT_PAGE_SIZE = 20;
+export const WGER_MAX_PAGE_SIZE = 100;
+
+const WgerTranslationSchema = v.object({
+	language: v.number(),
+	name: v.string()
+});
+
+const WgerLicenseSchema = v.object({
+	id: v.optional(v.number()),
+	full_name: v.optional(v.nullable(v.string())),
+	short_name: v.optional(v.nullable(v.string())),
+	url: v.optional(v.nullable(v.string()))
+});
+
+const WgerImageSchema = v.object({
+	id: v.number(),
+	image: v.string(),
+	thumbnails: v.optional(
+		v.nullable(
+			v.object({
+				small: v.optional(v.nullable(v.string())),
+				medium: v.optional(v.nullable(v.string()))
+			})
+		)
+	),
+	is_main: v.optional(v.boolean(), false),
+	license_title: v.optional(v.nullable(v.string())),
+	license_object_url: v.optional(v.nullable(v.string())),
+	license_author: v.optional(v.nullable(v.string()))
+});
+
+const WgerCategorySchema = v.object({
+	id: v.optional(v.number()),
+	name: v.string()
+});
+
+export const WgerExerciseInfoSchema = v.object({
+	id: v.number(),
+	category: v.optional(v.nullable(WgerCategorySchema)),
+	license: v.optional(v.nullable(WgerLicenseSchema)),
+	license_author: v.optional(v.nullable(v.string())),
+	images: v.optional(v.array(WgerImageSchema), []),
+	translations: v.array(WgerTranslationSchema)
+});
+
+export const WgerExerciseInfoPageSchema = v.object({
+	count: v.number(),
+	next: v.nullable(v.string()),
+	previous: v.optional(v.nullable(v.string())),
+	results: v.array(WgerExerciseInfoSchema)
+});
+
+export type WgerExerciseInfoPageRaw = v.InferOutput<typeof WgerExerciseInfoPageSchema>;
+
+/** Attribution carried with every image: the licence name and link plus
+ * the author, all as the API reports them. Absent fields fall back to
+ * the exercise-level licence and author, never to an invented value. */
+export interface WgerAttribution {
+	author: string;
+	licenceShortName: string;
+	licenceUrl: string;
+}
+
+export interface WgerImageRef {
+	id: number;
+	/** Full-size image URL (absolute against the instance). */
+	imageUrl: string;
+	/** Smallest available thumbnail, else the full image. */
+	thumbnailUrl: string;
+	isMain: boolean;
+	attribution: WgerAttribution;
+}
+
+export interface WgerExerciseRef {
+	id: number;
+	name: string;
+	category: string | null;
+	attribution: WgerAttribution;
+	images: WgerImageRef[];
+}
+
+export interface WgerExerciseInfoPage {
+	count: number;
+	next: string | null;
+	exercises: WgerExerciseRef[];
+}
+
+function nonEmpty(value: string | null | undefined): string | null {
+	if (typeof value !== 'string') return null;
+	const trimmed = value.trim();
+	return trimmed.length > 0 ? trimmed : null;
+}
+
+/** Resolve a possibly relative API media URL against the instance. Only
+ * http(s) URLs are accepted, so a malicious payload cannot smuggle a
+ * javascript: or data: URL into an <img src> or a fetch. */
+export function resolveMediaUrl(instanceUrl: string, rawUrl: string): string | null {
+	const trimmed = rawUrl.trim();
+	if (trimmed.length === 0) return null;
+	let parsed: URL;
+	try {
+		parsed = new URL(trimmed, instanceUrl);
+	} catch {
+		return null;
+	}
+	if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+	return parsed.toString();
+}
+
+/** The English (or first named) translation, or null when none has a name. */
+export function exerciseName(
+	translations: readonly { language: number; name: string }[],
+	language = WGER_ENGLISH_LANGUAGE_ID
+): string | null {
+	const preferred = translations.find((t) => t.language === language && nonEmpty(t.name) !== null);
+	if (preferred) return preferred.name.trim();
+	for (const translation of translations) {
+		const name = nonEmpty(translation.name);
+		if (name !== null) return name;
+	}
+	return null;
+}
+
+export function attributionFor(
+	image: { license_title?: string | null; license_object_url?: string | null; license_author?: string | null },
+	exercise: {
+		license_author?: string | null;
+		license?: { short_name?: string | null; full_name?: string | null; url?: string | null } | null;
+	}
+): WgerAttribution {
+	return {
+		author: nonEmpty(image.license_author) ?? nonEmpty(exercise.license_author) ?? 'Unknown author',
+		licenceShortName:
+			nonEmpty(image.license_title) ??
+			nonEmpty(exercise.license?.short_name) ??
+			nonEmpty(exercise.license?.full_name) ??
+			'Unknown licence',
+		licenceUrl: nonEmpty(image.license_object_url) ?? nonEmpty(exercise.license?.url) ?? ''
+	};
+}
+
+/** Validate and map one exerciseinfo page. Throws with the Valibot issues
+ * on a malformed payload; the client turns that into an honest
+ * invalid-response error. */
+export function parseExerciseInfoPage(
+	raw: unknown,
+	options: { instanceUrl: string; language?: number }
+): WgerExerciseInfoPage {
+	const page = v.parse(WgerExerciseInfoPageSchema, raw);
+	const language = options.language ?? WGER_ENGLISH_LANGUAGE_ID;
+	const exercises: WgerExerciseRef[] = [];
+	for (const item of page.results) {
+		const name = exerciseName(item.translations, language);
+		if (name === null) continue;
+		const images: WgerImageRef[] = [];
+		for (const image of item.images ?? []) {
+			const imageUrl = resolveMediaUrl(options.instanceUrl, image.image);
+			if (imageUrl === null) continue;
+			const thumbnail =
+				resolveMediaUrl(options.instanceUrl, image.thumbnails?.medium ?? '') ??
+				resolveMediaUrl(options.instanceUrl, image.thumbnails?.small ?? '') ??
+				imageUrl;
+			images.push({
+				id: image.id,
+				imageUrl,
+				thumbnailUrl: thumbnail,
+				isMain: image.is_main ?? false,
+				attribution: attributionFor(image, item)
+			});
+		}
+		exercises.push({
+			id: item.id,
+			name,
+			category: item.category?.name ?? null,
+			attribution: attributionFor({}, item),
+			images
+		});
+	}
+	return { count: page.count, next: page.next, exercises };
+}

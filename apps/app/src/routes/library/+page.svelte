@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Search, X } from '@lucide/svelte';
+	import { Image, Search, X } from '@lucide/svelte';
 	import {
 		BodyRegions,
 		Equipments,
@@ -9,6 +9,8 @@
 		type ExerciseCatalogueEntry
 	} from '@kirifina/shared';
 	import ExerciseArt from '$lib/components/exercise-art.svelte';
+	import { getWgerProviderStore } from '$lib/ai/secure-key-store.ts';
+	import WgerMediaSection from '$lib/wger/wger-media-section.svelte';
 	import { Badge } from '$lib/components/ui/badge/index.js';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import * as Card from '$lib/components/ui/card/index.js';
@@ -30,6 +32,10 @@
 	let query = $state('');
 	let regionFilter = $state<BodyRegion[]>([]);
 	let equipmentFilter = $state<Equipment[]>([]);
+	// wger media (optional): checked once here so 302 rows never each read
+	// the key store, and only the selected exercise mounts a section.
+	let wgerEnabled = $state(false);
+	let wgerExercise = $state.raw<ExerciseCatalogueEntry | null>(null);
 
 	onMount(() => {
 		try {
@@ -39,6 +45,14 @@
 			status = 'error';
 			catalogueError = cause instanceof Error ? cause.message : String(cause);
 		}
+		void getWgerProviderStore()
+			.get()
+			.then((config) => {
+				wgerEnabled = config.enabled;
+			})
+			.catch(() => {
+				wgerEnabled = false;
+			});
 	});
 
 	const results = $derived(
@@ -217,6 +231,25 @@
 							<Badge variant="secondary">{equipmentLabel(exercise.equipment)}</Badge>
 						</div>
 					</div>
+					{#if wgerEnabled}
+						<div class="basis-full">
+							<Button
+								type="button"
+								variant="outline"
+								aria-expanded={wgerExercise?.id === exercise.id}
+								onclick={() =>
+									(wgerExercise = wgerExercise?.id === exercise.id ? null : exercise)}
+								class="min-h-11 px-3 text-base"
+							>
+								<Image aria-hidden="true" /> wger media
+							</Button>
+						</div>
+						{#if wgerExercise?.id === exercise.id}
+							<div class="basis-full">
+								<WgerMediaSection exerciseName={exercise.name} openByDefault />
+							</div>
+						{/if}
+					{/if}
 				</li>
 			{/each}
 		</ul>
