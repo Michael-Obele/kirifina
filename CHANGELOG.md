@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.3.1](https://github.com/Michael-Obele/kirifina/compare/v0.3.0...v0.3.1) (2026-12-18)
+
+
+### Features
+
+* **web:** direct OpenAI-compatible AI mode with on-device key storage ([e33f173](https://github.com/Michael-Obele/kirifina/commit/e33f173dd3f54b62c00f2007da05a9db6f3ee56d))
+* **web:** full exercise view from the Library ([d381614](https://github.com/Michael-Obele/kirifina/commit/d3816149dcc3ec1cdeac833a55506907c525354a))
+* **web:** Kirifina landing page ([b45f7cf](https://github.com/Michael-Obele/kirifina/commit/b45f7cf1b69cd2f3ea8681ba2ef0cde086ea0fd5))
+* **web:** optional wger media source with on-device key and cache ([8c7bd43](https://github.com/Michael-Obele/kirifina/commit/8c7bd43eca5b277a8850a5820b38be0298f8ddf3))
+
+
+### Bug Fixes
+
+* **ci:** canonical Apache-2.0 fallback for AI SDK packages in licence gate ([c3e219e](https://github.com/Michael-Obele/kirifina/commit/c3e219e05c0ee29d6a804ea4c21f83cbbfc190fe))
+* **ci:** quote netlify build command as a TOML literal string ([a26e1d5](https://github.com/Michael-Obele/kirifina/commit/a26e1d5dca9921991bb0cf9ece3e92d8c8ee8b3e))
+* **web:** B1 - Today records key, imported exercise names/muscles, chart semantics ([0519d42](https://github.com/Michael-Obele/kirifina/commit/0519d429eaa7db555310beba7634309cc89d4c15))
+* **web:** B2 - destructive flows close, routine delete, journal video probe ([034beae](https://github.com/Michael-Obele/kirifina/commit/034beae8216f1557ea5b7fc0e12ebd434adbff34))
+* **web:** B3 - reachable session action, compact timer, honest set controls ([4442db2](https://github.com/Michael-Obele/kirifina/commit/4442db2dde00e52102964ace42f103c2fb70698d))
+* **web:** B4 - five-destination nav, real Library, page-scroll picker with sticky start ([8aa78ba](https://github.com/Michael-Obele/kirifina/commit/8aa78badca472e05c186432efd430a85abfe7834))
+* **web:** B5 - focus, forms, headings and touch targets ([c65d595](https://github.com/Michael-Obele/kirifina/commit/c65d59555272f2b5fef66017407549e037ee6c3b))
+* **web:** B6 - profile goal control and plain-language copy ([89e59b5](https://github.com/Michael-Obele/kirifina/commit/89e59b5fcde9649dc4f079a647340678ed2ddb43))
+* **web:** final UX round - desktop action, dialog focus, heatmap, honest muscle labels ([efc0dd7](https://github.com/Michael-Obele/kirifina/commit/efc0dd73070b9c2c90c5ef76a1bc682f25abeea2))
+* **web:** landing page without app chrome and with trailing-slash support ([d49b7e3](https://github.com/Michael-Obele/kirifina/commit/d49b7e3bd8c0d72780c64f6dd2e09fda73aa7617))
+* **web:** pick wger matches that actually have media and say so honestly ([7447ddb](https://github.com/Michael-Obele/kirifina/commit/7447ddb75f2dd29e83e2d6d1d0297429ecbbac5d))
+
 ## [0.3.0](https://github.com/Michael-Obele/kirifina/compare/v0.2.0...v0.3.0) (2026-12-12)
 
 
